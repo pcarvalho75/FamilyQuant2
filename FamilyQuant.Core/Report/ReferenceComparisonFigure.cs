@@ -80,7 +80,7 @@ public static class ReferenceComparisonFigure
                     + " A " + N(radius) + " " + N(radius) + " 0 0 1 " + Point(radius, end) + " L " + Point(inner, end)
                     + " A " + N(inner) + " " + N(inner) + " 0 0 0 " + Point(inner, mid)
                     + " A " + N(inner) + " " + N(inner) + " 0 0 0 " + Point(inner, angle) + " Z";
-                scene.Path(path, Colour(f.Key), "#FFFFFF", 1.5); Tag(f, f.Percent.ToString("R", CultureInfo.InvariantCulture), p);
+                scene.Path(path, Colour(f.Key), FamilyColours.PublicationPaper, 1.5); Tag(f, f.Percent.ToString("R", CultureInfo.InvariantCulture), p);
                 string label = f.Key.StartsWith("panel:", StringComparison.Ordinal) ? f.Key[6..] : f.Label;
                 if (!narrow && f.Percent >= 14 && label.Length <= 18)
                 {
@@ -101,7 +101,7 @@ public static class ReferenceComparisonFigure
         for (int tick = 0; tick <= 4; tick++)
         {
             double value = tick * axisMax / 4, x = x0 + tick * (x1 - x0) / 4;
-            scene.Line(x, plotTop - 12, x, plotBottom + 4, "#E4E8EB", .5);
+            scene.Line(x, plotTop - 12, x, plotBottom + 4, FamilyColours.PublicationGrid, .5);
             scene.Text(x, plotBottom + 18, Short(value), 7, "middle");
         }
         for (int i = 0; i < count; i++)

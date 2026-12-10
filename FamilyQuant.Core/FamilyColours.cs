@@ -19,13 +19,18 @@ public sealed record FamilyColourRank(string Key, double? MeanShare);
 /// reassigned by a filtered figure. Keys are panel keys or database User IDs, never names.</summary>
 public sealed class FamilyColours
 {
-    // Qualitative palette, no yellow or gold. The first eight are the colours a paper figure shows
-    // together: Okabe-Ito blue, vermillion, green, purple and sky blue, then wine, teal and
-    // reddish purple. The two closer blues follow, so they are not among those eight.
+    // Publication paper and ink are part of the one shared figure palette.
+    public const string PublicationPaper = "#FFFFFF";
+    public const string PublicationInk = "#28323A";
+    public const string PublicationMuted = "#666666";
+    public const string PublicationGrid = "#E4E8EB";
+    // RC1a-2: the first seven form the manuscript's complete compared-family set. Their
+    // pairwise CIE76 separation is checked under normal, simulated protanopic and
+    // deuteranopic viewing. The earlier near-blue/green hues are parked after them.
     public static IReadOnlyList<string> Palette { get; } = Array.AsReadOnly(new[]
     {
-        "#0072B2", "#D55E00", "#009E73", "#CC79A7", "#56B4E9", "#882255", "#44AA99", "#AA4499",
-        "#4477AA", "#6699CC",
+        "#0072B2", "#EE6C2B", "#573CDD", "#22C38E", "#882255", "#75B6D7", "#981B1B",
+        "#AA4499", "#4477AA", "#6699CC",
     });
     public static IReadOnlyList<string> NeutralOrder { get; } = Array.AsReadOnly(new[]
         { "others", "shared between families", "unattributed", "contaminants" });

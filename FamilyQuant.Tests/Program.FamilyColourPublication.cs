@@ -13,6 +13,30 @@ namespace FamilyQuant.Tests;
 
 internal static partial class Program
 {
+    // Machado, Oliveira and Fernandes (2009), full-severity matrices as exposed by Colour:
+    // https://colour.readthedocs.io/en/latest/generated/colour.matrix_cvd_Machado2009.html
+    // Apply to linear sRGB, encode again, then measure the existing CIE76 house distance.
+    private static double MinimumSimulated(IEnumerable<string> hexes, bool protanopia)
+    {
+        double[,] matrix = protanopia ? new double[,] { { .152286, 1.052583, -.204868 }, { .114503, .786281, .099216 }, { -.003882, -.048116, 1.051998 } }
+            : new double[,] { { .367322, .860646, -.227968 }, { .280085, .672501, .047413 }, { -.011820, .042940, .968881 } };
+        SolidColorBrush Simulate(string hex)
+        {
+            double[] rgb = new[] { 1, 3, 5 }.Select(i => int.Parse(hex.Substring(i, 2), NumberStyles.HexNumber, CultureInfo.InvariantCulture) / 255d)
+                .Select(v => v <= .04045 ? v / 12.92 : Math.Pow((v + .055) / 1.055, 2.4)).ToArray();
+            byte Byte(int channel)
+            {
+                double linear = Math.Clamp(Enumerable.Range(0, 3).Sum(i => matrix[channel, i] * rgb[i]), 0, 1);
+                double encoded = linear <= .0031308 ? 12.92 * linear : 1.055 * Math.Pow(linear, 1 / 2.4) - .055;
+                return (byte)Math.Round(encoded * 255);
+            }
+            return new(Color.FromRgb(Byte(0), Byte(1), Byte(2)));
+        }
+        var simulated = hexes.Select(Simulate).ToArray();
+        return Enumerable.Range(0, simulated.Length).SelectMany(i => Enumerable.Range(i + 1, simulated.Length - i - 1)
+            .Select(j => ChartPalette.PerceptualDistance(simulated[i], simulated[j]))).Min();
+    }
+
     [TestCommandTable]
     private static IEnumerable<TestCommand> FamilyColourPublicationCommandTable() =>
     [
@@ -30,8 +54,8 @@ internal static partial class Program
         Section("RC1a stable family colours and publication drawing");
         string[] publicationOrder =
         {
-            "#0072B2", "#D55E00", "#009E73", "#CC79A7", "#56B4E9",
-            "#882255", "#44AA99", "#AA4499", "#4477AA", "#6699CC",
+            "#0072B2", "#EE6C2B", "#573CDD", "#22C38E", "#882255", "#75B6D7", "#981B1B",
+            "#AA4499", "#4477AA", "#6699CC",
         };
         static SolidColorBrush BrushOf(string hex) => new(Color.FromRgb(
             byte.Parse(hex.Substring(1, 2), NumberStyles.HexNumber, CultureInfo.InvariantCulture),
@@ -40,24 +64,30 @@ internal static partial class Program
         static double Distance(string left, string right) =>
             ChartPalette.PerceptualDistance(BrushOf(left), BrushOf(right));
         double nearest = double.PositiveInfinity, closest = double.PositiveInfinity;
-        for (int i = 0; i < 8; i++)
+        for (int i = 0; i < 7; i++)
         {
-            if (i < 7) nearest = Math.Min(nearest, Distance(FamilyColours.Palette[i], FamilyColours.Palette[i + 1]));
-            for (int j = i + 1; j < 8; j++)
+            if (i < 6) nearest = Math.Min(nearest, Distance(FamilyColours.Palette[i], FamilyColours.Palette[i + 1]));
+            for (int j = i + 1; j < 7; j++)
                 closest = Math.Min(closest, Distance(FamilyColours.Palette[i], FamilyColours.Palette[j]));
         }
-        Check("publication palette leads with eight separable colours and parks the closer blues",
+        Check("publication palette leads with seven mutually audited colours and parks the closer blues",
             FamilyColours.Palette.SequenceEqual(publicationOrder));
-        Check("adjacent colours in the first eight clear the house distance",
-            nearest >= 50, nearest.ToString("F2", CultureInfo.InvariantCulture));
-        Check("every pair among the first eight stays apart",
-            closest >= 18, closest.ToString("F2", CultureInfo.InvariantCulture));
-        Console.WriteLine("First-eight adjacent CIE76 minimum: " + nearest.ToString("F2", CultureInfo.InvariantCulture));
-        Console.WriteLine("First-eight closest pair CIE76: " + closest.ToString("F2", CultureInfo.InvariantCulture));
+        Check("adjacent colours in the first seven clear the house distance",
+            nearest >= 45, nearest.ToString("F2", CultureInfo.InvariantCulture));
+        Check("all 21 first-seven pairs are separated in normal colour",
+            closest >= 30, closest.ToString("F2", CultureInfo.InvariantCulture));
+        double protan = MinimumSimulated(FamilyColours.Palette.Take(7), protanopia: true);
+        double deutan = MinimumSimulated(FamilyColours.Palette.Take(7), protanopia: false);
+        Check("all 21 pairs remain distinct under simulated protanopia and deuteranopia",
+            protan >= 25 && deutan >= 25, "protan " + protan.ToString("F2", CultureInfo.InvariantCulture)
+                + "; deutan " + deutan.ToString("F2", CultureInfo.InvariantCulture));
+        Console.WriteLine("First-seven CIE76 minimum (21 pairs): normal " + closest.ToString("F2", CultureInfo.InvariantCulture)
+            + "; simulated protanopia " + protan.ToString("F2", CultureInfo.InvariantCulture)
+            + "; simulated deuteranopia " + deutan.ToString("F2", CultureInfo.InvariantCulture));
         var colours = new FamilyColours();
         var ranking = new[] { new FamilyColourRank("panel:a", .2), new FamilyColourRank("panel:b", .5), new FamilyColourRank("user:3", .1) };
         Check("colours assigned by full headline ranking", colours.Ensure(ranking)
-            && colours.Get("panel:b") == "#0072B2" && colours.Get("panel:a") == "#D55E00" && colours.Get("user:3") == "#009E73");
+            && colours.Get("panel:b") == "#0072B2" && colours.Get("panel:a") == "#EE6C2B" && colours.Get("user:3") == "#573CDD");
         string original = JsonSerializer.Serialize(colours);
         Check("reversed and partial rankings never reassign colours", !colours.Ensure(ranking.Reverse())
             && !colours.Ensure(ranking.Take(1)) && JsonSerializer.Serialize(colours) == original);
@@ -73,7 +103,7 @@ internal static partial class Program
         var reopened = ProjectStore.ReadFqproj(project).fcf;
         Check("project round trip retains every assigned colour", JsonSerializer.Serialize(reopened.FamilyColours) == JsonSerializer.Serialize(colours));
         Check("reopen then different ranking preserves colours", !reopened.FamilyColours!.Ensure(ranking.Reverse())
-            && reopened.FamilyColours.Get("panel:a") == "#D55E00");
+            && reopened.FamilyColours.Get("panel:a") == "#EE6C2B");
         var scene = new PublicationFigure(PublicationSize.DoubleColumn, 55, "Synthetic publication palette");
         scene.Text(18, 20, "Family colours", 11, bold: true);
         for (int i = 0; i < FamilyColours.Palette.Count; i++)

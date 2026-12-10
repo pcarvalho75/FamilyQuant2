@@ -18,6 +18,8 @@ namespace FamilyQuant;
 /// opacity and centre readings, never the source profiles or percentages.</summary>
 public sealed class ReferencePublicationView : FrameworkElement
 {
+    private static readonly Brush InkBrush = new SolidColorBrush((Color)ColorConverter.ConvertFromString(FamilyColours.PublicationInk));
+    private static readonly Brush PaperBrush = new SolidColorBrush((Color)ColorConverter.ConvertFromString(FamilyColours.PublicationPaper));
     private readonly ReferenceComparisonDrawing drawing;
     private readonly XElement[] marks;
     private readonly List<(Geometry Geometry, string Family)> hits = new();
@@ -31,7 +33,7 @@ public sealed class ReferencePublicationView : FrameworkElement
         MouseMove += (_, e) =>
         {
             Point point = e.GetPosition(this); point = new(point.X / scale, point.Y / scale);
-            string? key = hits.LastOrDefault(h => h.Geometry.FillContains(point) || h.Geometry.StrokeContains(new Pen(Brushes.Black, 5), point)).Family;
+            string? key = hits.LastOrDefault(h => h.Geometry.FillContains(point) || h.Geometry.StrokeContains(new Pen(InkBrush, 5), point)).Family;
             Highlight(key);
         };
         MouseLeave += (_, _) => Highlight(null);
@@ -61,7 +63,7 @@ public sealed class ReferencePublicationView : FrameworkElement
     }
     protected override void OnRender(DrawingContext dc)
     {
-        base.OnRender(dc); hits.Clear(); dc.DrawRectangle(Brushes.White, null, new Rect(RenderSize));
+        base.OnRender(dc); hits.Clear(); dc.DrawRectangle(PaperBrush, null, new Rect(RenderSize));
         scale = RenderSize.Width / drawing.Scene.Width; dc.PushTransform(new ScaleTransform(scale, scale));
         double Num(XElement e, string name, double fallback = 0) => double.TryParse(e.Attribute(name)?.Value, NumberStyles.Float, CultureInfo.InvariantCulture, out double value) ? value : fallback;
         Brush? Colour(string? value) => value is null or "none" ? null : new SolidColorBrush((Color)ColorConverter.ConvertFromString(value));
@@ -78,7 +80,7 @@ public sealed class ReferencePublicationView : FrameworkElement
             {
                 case "path": geometry = Geometry.Parse(mark.Attribute("d")!.Value); break;
                 case "circle": geometry = new EllipseGeometry(new Point(Num(mark, "cx"), Num(mark, "cy")), Num(mark, "r"), Num(mark, "r")); break;
-                case "line": dc.DrawLine(pen ?? new Pen(Brushes.Black, .6), new(Num(mark, "x1"), Num(mark, "y1")), new(Num(mark, "x2"), Num(mark, "y2"))); break;
+                case "line": dc.DrawLine(pen ?? new Pen(InkBrush, .6), new(Num(mark, "x1"), Num(mark, "y1")), new(Num(mark, "x2"), Num(mark, "y2"))); break;
                 case "text":
                     string text = mark.Value;
                     if (HighlightedFamily != null && mark.Attribute("data-label")?.Value is "centre-value" or "centre-label"
@@ -90,7 +92,7 @@ public sealed class ReferencePublicationView : FrameworkElement
                     }
                     var formatted = new FormattedText(text, CultureInfo.InvariantCulture, FlowDirection.LeftToRight,
                         new Typeface(new FontFamily("Arial"), FontStyles.Normal, mark.Attribute("font-weight")?.Value == "bold" ? FontWeights.Bold : FontWeights.Normal, FontStretches.Normal),
-                        Num(mark, "font-size", 8), fill ?? Brushes.Black, VisualTreeHelper.GetDpi(this).PixelsPerDip);
+                        Num(mark, "font-size", 8), fill ?? InkBrush, VisualTreeHelper.GetDpi(this).PixelsPerDip);
                     double x = Num(mark, "x"), y = Num(mark, "y") - formatted.Baseline;
                     string anchor = mark.Attribute("text-anchor")?.Value ?? "start";
                     if (anchor == "middle") x -= formatted.Width / 2; else if (anchor == "end") x -= formatted.Width;

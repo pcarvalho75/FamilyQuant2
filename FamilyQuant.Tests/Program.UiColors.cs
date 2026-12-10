@@ -77,7 +77,8 @@ internal static partial class Program
         foreach (string file in UiSourceFiles(Path.Combine(root, project)))
         {
             string relative = Path.GetRelativePath(root, file).Replace('\\', '/');
-            if (relative is "FamilyQuant/Themes/Tokens.xaml" or "FamilyQuant/ChartPalette.cs" || relative == protectedExport) continue;
+            if (relative is "FamilyQuant/Themes/Tokens.xaml" or "FamilyQuant/ChartPalette.cs" or "FamilyQuant.Core/FamilyColours.cs"
+                || relative == protectedExport) continue;
             string source = File.ReadAllText(file);
             foreach (int index in UiColorLiteralPositions(source).Distinct().OrderBy(i => i))
             {
