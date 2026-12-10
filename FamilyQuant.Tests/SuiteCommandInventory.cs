@@ -547,6 +547,7 @@ internal static class SuiteCommandInventory
         SuiteCommandRule.Covered("--test-report-selection", "FamilyQuant.Tests.Program.RunReportSelectionTests()"),
         SuiteCommandRule.Covered("--test-report-source-census-cache", "FamilyQuant.Tests.Program.ReportSourceCensusCacheTests()"),
         SuiteCommandRule.Covered("--test-report-sta", "FamilyQuant.Tests.Program.ReportStaChecks(System.String)"),
+        SuiteCommandRule.Covered("--test-family-colour-publication", "FamilyQuant.Tests.Program.FamilyColourPublicationTests()"),
         SuiteCommandRule.Covered("--test-report-stored", "FamilyQuant.Tests.Program.ReportStoredChecks()"),
         SuiteCommandRule.Covered("--test-report-study-boundary", "FamilyQuant.Tests.Program.ReportStudyBoundaryTests()"),
         SuiteCommandRule.Covered("--test-report-study-figures", "FamilyQuant.Tests.Program.ReportStudyFigureTests(System.String)"),
