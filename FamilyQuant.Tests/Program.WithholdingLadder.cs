@@ -1,0 +1,394 @@
+using System;
+using System.Collections.Generic;
+using System.Globalization;
+using System.IO;
+using System.IO.Compression;
+using System.Linq;
+using System.Net;
+using System.Net.Http;
+using System.Text;
+using System.Text.Json;
+using System.Text.RegularExpressions;
+using System.Threading;
+using System.Threading.Tasks;
+using FamilyQuant.DeNovo;
+
+namespace FamilyQuant.Tests;
+
+internal static partial class Program
+{
+    /// <summary>Set by the synthetic check so the command fetches lineages from a fixture instead of UniProt.</summary>
+    private static HttpMessageHandler? withholdingLadderHandler;
+
+    [TestCommandTable]
+    private static IEnumerable<TestCommand> WithholdingLadderCommands() =>
+    [
+        new("--withholding-ladder", 100, TestCommandPhase.Raw,
+            args => args.Length > 0 && args[0] == "--withholding-ladder", (args, _) => RunWithholdingLadder(args)),
+        new("--test-withholding-ladder", 100, TestCommandPhase.Normalized, args => args is ["--test-withholding-ladder"], (_, workDir) =>
+        {
+            WithholdingLadderTests(Path.Combine(workDir, "withholding-ladder"));
+            Console.WriteLine($"===== {passed} passed, {failed} failed, {skipped} skipped =====");
+            return failed == 0 ? 0 : 1;
+        }),
+    ];
+
+    /// <summary>--withholding-ladder project.fqproj taxon-id new-output-directory [--no-fetch]. Works on a copy of the
+    /// project in the output directory; the lineages UniProt returns are stored in that copy.</summary>
+    private static int RunWithholdingLadder(string[] args)
+    {
+        bool noFetch = args.Contains("--no-fetch", StringComparer.Ordinal);
+        string[] positional = args.Skip(1).Where(a => a != "--no-fetch").ToArray();
+        if (positional.Length != 3 || !int.TryParse(positional[1], NumberStyles.None, CultureInfo.InvariantCulture, out int taxon) || taxon <= 0)
+            throw new ArgumentException("--withholding-ladder <project.fqproj> <taxon-id> <new-output-directory> [--no-fetch]");
+        string project = Path.GetFullPath(positional[0]);
+        string output = Path.GetFullPath(positional[2]);
+        if (Directory.Exists(output) || File.Exists(output)) throw new IOException("Use a new output directory.");
+        string original = TestFileHash.Upper(project);
+        Directory.CreateDirectory(output);
+        string copy = Path.Combine(output, Path.GetFileNameWithoutExtension(project) + "-withholding-copy" + ProjectStore.Extension);
+        File.Copy(project, copy);
+        var (curation, rows, manifest) = ProjectStore.ReadFqproj(copy);
+
+        IReadOnlyList<int> needed = WithholdingLadder.RequiredTaxa(curation, taxon);
+        TaxonLineageCache? lineages = manifest.TaxonLineages is { } stored && stored.Covers(needed) ? stored : null;
+        string lineageOrigin = lineages != null ? "read from the project" : string.Empty;
+        string? unavailable = null;
+        if (lineages == null && noFetch) unavailable = "fetching was not requested (--no-fetch)";
+        else if (lineages == null)
+        {
+            try
+            {
+                lineages = WithholdingLadder.FetchLineagesAsync(needed, withholdingLadderHandler).GetAwaiter().GetResult();
+                manifest.TaxonLineages = lineages;
+                ProjectStore.WriteFqproj(copy, curation, rows, manifest);
+                lineageOrigin = "fetched and stored in the project copy";
+            }
+            catch (Exception ex) when (ex is HttpRequestException or InvalidDataException or IOException or TaskCanceledException or JsonException)
+            {
+                unavailable = ex.Message;
+                lineages = null;
+            }
+        }
+
+        WithholdingLadderPlan plan = WithholdingLadder.Plan(curation, taxon, lineages, unavailable);
+        WithholdingLadderResult result = WithholdingLadder.Run(rows, manifest, curation, plan, log: Console.WriteLine);
+        var files = new List<string>();
+        foreach (WithholdingLadder.ExportTable table in WithholdingLadder.Tables(result))
+        {
+            File.WriteAllText(Path.Combine(output, table.FileName), table.Csv(), new UTF8Encoding(false));
+            files.Add(table.FileName);
+        }
+        File.WriteAllBytes(Path.Combine(output, "withholding_ladder.xlsx"), WithholdingLadder.Workbook(result));
+        files.Add("withholding_ladder.xlsx");
+        EnsureApplication();
+        files.AddRange(WithholdingLadderFigures.Write(result, output).Select(path => Path.GetFileName(path)));
+        File.WriteAllText(Path.Combine(output, "summary.json"), JsonSerializer.Serialize(new
+        {
+            SourceProject = project, SourceSha256 = original, ProjectCopy = copy, SampleTaxon = taxon, plan.SampleName,
+            Lineages = lineages == null ? "unavailable: " + unavailable : lineageOrigin, plan.LineageSource, plan.UniProtRelease,
+            plan.UsedFallback, plan.Notes, result.Method, result.IdentityThreshold, Runs = result.Runs.Count, Families = result.Families.Count,
+            Steps = plan.Steps, result.Counts, Files = files,
+        }, new JsonSerializerOptions { WriteIndented = true }), new UTF8Encoding(false));
+        if (TestFileHash.Upper(project) != original) throw new InvalidOperationException("The source project changed during the ladder.");
+
+        Console.WriteLine("Lineages: " + (lineages == null ? "unavailable (" + unavailable + "); fallback used" : lineageOrigin + ", UniProt release " + plan.UniProtRelease));
+        foreach (string note in plan.Notes) Console.WriteLine("Note: " + note);
+        foreach (WithholdingStep step in plan.Steps)
+        {
+            var recoveries = result.Families.Select(f => result.Recovery(step.Index, f.FamilyUserId)?.Fraction.Mean).Where(v => v.HasValue).Select(v => v!.Value).ToList();
+            Console.WriteLine("Step " + step.Index.ToString(CultureInfo.InvariantCulture) + " " + step.Label + " " + step.TaxonName + " (" + step.Basis + "): withheld "
+                + step.WithheldTargets.ToString(CultureInfo.InvariantCulture) + " targets, " + step.RemainingTargets.ToString(CultureInfo.InvariantCulture)
+                + " remain; families with recovery >= 90%: " + recoveries.Count(v => v >= .9).ToString(CultureInfo.InvariantCulture)
+                + " of " + recoveries.Count.ToString(CultureInfo.InvariantCulture));
+        }
+        Console.WriteLine("Output: " + output);
+        return 0;
+    }
+
+    // ---- Synthetic fixture with known answers -------------------------------------------------------------
+
+    private const int KoSample = 1001, KoNothing = 5001;
+
+    /// <summary>Taxonomy entries the fake UniProt answers with: id, name, rank, ancestors from the root.</summary>
+    private static readonly (int Id, string Name, string Rank, int[] Ancestors)[] KoTaxa =
+    {
+        (1001, "Genusa speciesa", "species", new[] { 1, 999, 1000 }),
+        (1002, "Genusa speciesb", "species", new[] { 1, 999, 1000 }),
+        (2001, "Genusb speciesd", "species", new[] { 1, 999, 2000 }),
+        (3001, "Outsidea speciesc", "species", new[] { 1, 3999, 3000 }),
+        (9606, "Homo sapiens", "species", new[] { 1, 207598, 9605 }),
+        (5001, "Nullus speciesn", "species", new[] { 1, 5999, 5000 }),
+    };
+
+    private static readonly Dictionary<int, (string Name, string Rank)> KoNodes = new()
+    {
+        [1] = ("root", "no rank"), [999] = ("Fakeinae", "subfamily"), [1000] = ("Genusa", "genus"), [2000] = ("Genusb", "genus"),
+        [3999] = ("Otherinae", "subfamily"), [3000] = ("Outsidea", "genus"), [207598] = ("Homininae", "subfamily"),
+        [9605] = ("Homo", "genus"), [5999] = ("Nullinae", "subfamily"), [5000] = ("Nullus", "genus"),
+    };
+
+    private sealed class KoTaxonomyHandler : HttpMessageHandler
+    {
+        public int Requests;
+        protected override Task<HttpResponseMessage> SendAsync(HttpRequestMessage request, CancellationToken cancellationToken)
+        {
+            Interlocked.Increment(ref Requests);
+            string query = Uri.UnescapeDataString(request.RequestUri!.Query);
+            var asked = Regex.Matches(query, @"tax_id:(\d+)").Select(m => int.Parse(m.Groups[1].Value, CultureInfo.InvariantCulture)).ToHashSet();
+            object Node(int id) => new { taxonId = id, scientificName = KoNodes[id].Name, rank = KoNodes[id].Rank };
+            var results = KoTaxa.Where(t => asked.Contains(t.Id)).Select(t => new
+            {
+                taxonId = t.Id, scientificName = t.Name, rank = t.Rank, active = true,
+                lineage = t.Ancestors.Select(Node).ToArray(),
+            }).ToArray();
+            var response = new HttpResponseMessage(HttpStatusCode.OK)
+            {
+                Content = new StringContent(JsonSerializer.Serialize(new { results }), Encoding.UTF8, "application/json"),
+            };
+            response.Headers.Add("x-uniprot-release", "2026_04");
+            return Task.FromResult(response);
+        }
+    }
+
+    // Ten-residue peptides without I or L; a primed copy differs at one position (90% identity).
+    private const string KoP1 = "WVDNMRTHEC", KoP1h = "WVDNMKTHEC", KoQ1 = "YFKGHWQDSE", KoQ1h = "YFKGHWQDTE";
+    private const string KoP2 = "CHMWEYRQNT", KoP2h = "CHMWEYKQNT", KoP3 = "DFGTWSKEYH";
+    private const string KoP4 = "HQCYNWMTGF";
+    private const string KoP5 = "EKTFMYGWRD", KoP5h = "EKTFMYGWKD", KoP6 = "NRDWCTHFQY", KoP8 = "TYWHGKFMNE";
+    private const string KoP7 = "GMEFRCWTDK", KoP9 = "KCTGYEFWHN", KoU1 = "WWYYCCMMHH";
+    // Twelve residues: one homolog at 11 of 12 (92%), another at 10 of 12 (83%), both past the 80% gate.
+    private const string KoP10 = "RCYDTHWGENMK", KoP10a = "RCYDTHWGQNMK", KoP10b = "RCYDTHWGQNMR";
+
+    private static FastaItemExtended KoProtein(string id, string description, int family, params string[] peptides) => new()
+    {
+        SequenceIdentifier = id,
+        Description = description,
+        Sequence = "MA" + string.Concat(peptides.Select(p => p + "PPPPP")),
+        UserID = family,
+    };
+
+    private static FamilyClusterFile KoCuration()
+    {
+        string Os(int taxon) => "OS=" + KoTaxa.Single(t => t.Id == taxon).Name + " OX=" + taxon.ToString(CultureInfo.InvariantCulture);
+        var targets = new List<FastaItemExtended>
+        {
+            KoProtein("sp|KA0001|A1", "Recovered toxin " + Os(1001), 1, KoP1, KoQ1),
+            KoProtein("sp|KA0002|A2", "Recovered toxin " + Os(3001), 1, KoP1h, KoQ1h),
+            KoProtein("sp|KB0001|B1", "Leaking toxin " + Os(1001), 2, KoP2),
+            KoProtein("sp|KC0001|C1", "Receiving toxin " + Os(3001), 3, KoP2h, KoP3),
+            KoProtein("sp|KJ0001|J1", "Receiving toxin " + Os(1001) + " " + Os(3001), 3, "GGGGGGGGGG"),
+            KoProtein("sp|KD0001|D1", "Lonely toxin " + Os(1001), 4, KoP4),
+            KoProtein("sp|KE0001|E1", "Sharing toxin " + Os(1001), 5, KoP5),
+            KoProtein("sp|KE0002|E2", "Sharing toxin " + Os(3001), 5, KoP5h, KoP6),
+            KoProtein("sp|KF0001|F1", "Neighbour toxin " + Os(2001), 6, KoP5h, KoP8),
+            KoProtein("sp|KG0001|G1", "Genus toxin " + Os(1002), 8, KoP9),
+            KoProtein("sp|KM0001|M1", "Tiered toxin " + Os(1001), 9, KoP10),
+            KoProtein("sp|KN0001|N1", "Close toxin " + Os(3001), 10, KoP10a),
+            KoProtein("sp|KO0001|O1", "Distant toxin " + Os(3001), 11, KoP10b),
+            KoProtein("sp|KH0001|H1", "Unplaced toxin OS=Genusa speciesz OX=4242", 4, "SSSSSSSSSS"),
+            KoProtein(SequenceLabels.ContaminantPrefix + "KRT1", "Keratin " + Os(9606), 7, KoP7),
+        };
+        var items = targets.Concat(targets.Select(t => new FastaItemExtended
+        {
+            SequenceIdentifier = SequenceLabels.DecoyPrefix + t.SequenceIdentifier,
+            Description = t.Description,
+            Sequence = new string(t.Sequence.Reverse().ToArray()),
+            UserID = t.UserID,
+        })).ToList();
+        return new FamilyClusterFile { MyExtendedFastaItems = items };
+    }
+
+    private static List<QuantRow> KoRows()
+    {
+        var rows = new List<QuantRow>();
+        int scan = 0;
+        void Add(string side, string sequence, double run1, double run2)
+        {
+            foreach (var (run, signal) in new[] { ("ko_run_01.raw", run1), ("ko_run_02.raw", run2) })
+                rows.Add(new QuantRow
+                {
+                    Side = side, Run = run, Scan = ++scan, Charge = 2, PrecursorMz = 600 + scan, Sequence = sequence,
+                    IsotopeAreas = new[] { signal * .5, signal * .3, signal * .2 }, EnvelopeSum = signal,
+                });
+        }
+        string id = NativeQuantFractions.SideIdentified, dn = NativeQuantFractions.SideDeNovo;
+        Add(id, KoP1, 100, 120); Add(dn, KoQ1, 40, 60);
+        Add(id, KoP2, 50, 70); Add(id, KoP3, 30, 30);
+        Add(id, KoP4, 40, 20);
+        Add(id, KoP5, 60, 80); Add(id, KoP6, 25, 35); Add(id, KoP8, 15, 5);
+        Add(id, KoP7, 10, 10); Add(id, KoP9, 20, 22); Add(id, KoU1, 5, 7);
+        Add(id, KoP10, 12, 18);
+        return rows;
+    }
+
+    private static double KoLeak(WithholdingLadderResult result, int step, int from, string to, int run) =>
+        result.Leak.Where(c => c.Step == step && c.FromFamily == from && c.To == to && c.Run == result.Runs[run]).Sum(c => c.Fraction);
+
+    private static bool KoNear(double a, double b) => Math.Abs(a - b) <= 1e-12;
+
+    private static void WithholdingLadderTests(string folder)
+    {
+        Section("KO1 withholding ladder (in-place knockout), synthetic known answers");
+        if (Directory.Exists(folder)) Directory.Delete(folder, true);
+        Directory.CreateDirectory(folder);
+        FamilyClusterFile curation = KoCuration();
+        List<QuantRow> rows = KoRows();
+        var manifest = new QuantManifest();
+
+        // Lineages from the fixture service: one taxon (4242) is not returned and is listed, not guessed.
+        var handler = new KoTaxonomyHandler();
+        IReadOnlyList<int> needed = WithholdingLadder.RequiredTaxa(curation, KoSample);
+        TaxonLineageCache lineages = WithholdingLadder.FetchLineagesAsync(needed, handler).GetAwaiter().GetResult();
+        Check("KO1 lineages record the UniProt release and list the taxon UniProt did not return",
+            lineages.Release == "2026_04" && lineages.NotReturned.SequenceEqual(new[] { 4242 })
+            && lineages.Find(1001)!.Path.Select(n => n.TaxonId).SequenceEqual(new[] { 1, 999, 1000, 1001 }) && handler.Requests == 1,
+            string.Join(";", lineages.NotReturned));
+
+        WithholdingLadderPlan plan = WithholdingLadder.Plan(curation, KoSample, lineages);
+        Check("KO1 steps are the full database and the sample's species, genus and subfamily",
+            plan.Steps.Select(s => s.Label + ":" + s.TaxonId).SequenceEqual(new[] { "Full database:", "Species:1001", "Genus:1000", "Subfamily:999" })
+            && !plan.UsedFallback && plan.SampleName == "Genusa speciesa");
+        string Withheld(int step) => string.Join(" ", plan.Steps[step].WithheldIdentifiers.Where(i => !SequenceLabels.IsDecoy(i)).OrderBy(i => i, StringComparer.Ordinal));
+        Check("KO1 species withholds the sample's own proteins and their decoys; a joined entry also from another taxon stays",
+            Withheld(1) == "sp|KA0001|A1 sp|KB0001|B1 sp|KD0001|D1 sp|KE0001|E1 sp|KM0001|M1" && plan.Steps[1].WithheldDecoys == 5
+            && !plan.Steps[1].WithheldIdentifiers.Contains("sp|KJ0001|J1"), Withheld(1));
+        Check("KO1 genus adds the other species of the genus, and the unreturned taxon by the first word of OS=",
+            Withheld(2) == "sp|KA0001|A1 sp|KB0001|B1 sp|KD0001|D1 sp|KE0001|E1 sp|KG0001|G1 sp|KH0001|H1 sp|KM0001|M1"
+            && plan.Steps[2].FallbackDecidedTargets == 1, Withheld(2));
+        Check("KO1 subfamily adds the sister genus; the unreturned taxon cannot be placed there and stays, counted",
+            Withheld(3) == "sp|KA0001|A1 sp|KB0001|B1 sp|KD0001|D1 sp|KE0001|E1 sp|KF0001|F1 sp|KG0001|G1 sp|KM0001|M1"
+            && plan.Steps[3].UndeterminedTargets == 1, Withheld(3));
+
+        WithholdingLadderResult result = WithholdingLadder.Run(rows, manifest, curation, plan);
+        Check("KO1 the leak matrix rows are full-database non-contaminant families, largest first",
+            result.Families.Select(f => f.FamilyUserId).SequenceEqual(new[] { 1, 5, 2, 3, 4, 8, 9, 6 }) && result.ContaminantFamilies.SequenceEqual(new[] { 7 }),
+            string.Join(",", result.Families.Select(f => f.FamilyUserId)));
+        Check("KO1 full database: the leak matrix is the identity",
+            result.Leak.Where(c => c.Step == 0).All(c => c.ToFamily == c.FromFamily && c.Signal == c.BaseSignal));
+        bool sums = result.Leak.GroupBy(c => (c.Step, c.Run, c.FromFamily)).All(g => KoNear(g.Sum(c => c.Fraction), 1)
+            && KoNear(g.Sum(c => c.IdentifiedContained + c.IdentifiedHomology + c.DeNovo), g.First().BaseSignal))
+            && result.LeakSummary.GroupBy(s => (s.Step, s.FromFamily)).All(g => KoNear(g.Sum(s => s.Fraction.Mean!.Value), 1));
+        Check("KO1 every row of L adds up to 100% of the family's full-database signal, by run and as means", sums);
+
+        string Family(int id) => WithholdingDestination.Family(id);
+        Check("KO1 recovered: a withheld protein's peptides come back through a homolog in the same family",
+            KoNear(KoLeak(result, 1, 1, Family(1), 0), 1) && KoNear(KoLeak(result, 1, 1, Family(1), 1), 1)
+            && result.Leak.Single(c => c.Step == 1 && c.FromFamily == 1 && c.Run == result.Runs[0]).IdentifiedHomology == 100
+            && result.Leak.Single(c => c.Step == 1 && c.FromFamily == 1 && c.Run == result.Runs[0]).DeNovo == 40);
+        Check("KO1 leak: a homolog only in another family moves the signal there",
+            KoNear(KoLeak(result, 1, 2, Family(3), 0), 1) && KoNear(KoLeak(result, 1, 2, Family(2), 0), 0)
+            && result.Recovery(1, 2)!.Fraction.Mean == 0);
+        Check("KO1 unattributed: no homolog leaves the signal unattributed",
+            KoNear(KoLeak(result, 1, 4, WithholdingDestination.Unattributed, 0), 1) && KoNear(KoLeak(result, 1, 4, WithholdingDestination.Unattributed, 1), 1));
+        Check("KO1 shared: a peptide whose homologs lie in two families becomes shared",
+            KoNear(KoLeak(result, 1, 5, WithholdingDestination.Shared, 0), 60.0 / 85) && KoNear(KoLeak(result, 1, 5, Family(5), 1), 35.0 / 115)
+            && KoNear(result.Recovery(1, 5)!.Fraction.Mean!.Value, (25.0 / 85 + 35.0 / 115) / 2));
+        Check("KO1 recovery and its sample SD over runs follow the per-run values",
+            result.Recovery(1, 5)!.Fraction.RunCount == 2
+            && KoNear(result.Recovery(1, 5)!.Fraction.StandardDeviation!.Value, Math.Abs(25.0 / 85 - 35.0 / 115) / Math.Sqrt(2)));
+        Check("KO1 genus: a genus-only protein's peptide is lost; subfamily: the sister genus's family is lost and the shared peptide returns",
+            KoNear(KoLeak(result, 2, 8, WithholdingDestination.Unattributed, 0), 1) && KoNear(KoLeak(result, 3, 6, WithholdingDestination.Unattributed, 0), 1)
+            && KoNear(KoLeak(result, 3, 5, Family(5), 0), 1));
+        Check("KO1 a peptide that lost its containing protein is searched with the de novo options: every remaining protein past the identity gate counts, so homologs in two families make it shared",
+            KoNear(KoLeak(result, 1, 9, WithholdingDestination.Shared, 0), 1) && KoNear(KoLeak(result, 1, 9, WithholdingDestination.Shared, 1), 1));
+        var tiered = new QuantManifest
+        {
+            FamilyMapping = new FamilyMappingProvenance
+            {
+                MinIdentity = Homology.HomologyOptions.DefaultMinIdentity,
+                Science = new Homology.HomologyScienceOptions
+                {
+                    QueryRole = Homology.HomologyQueryRole.DeNovo,
+                    ScoreTier = new Homology.HomologyScoreTierOptions { Enabled = true, MaximumPamScoreDrop = 0 },
+                },
+            },
+        };
+        WithholdingLadderResult tieredResult = WithholdingLadder.Run(rows, tiered, curation, plan);
+        Check("KO1 the stored de novo options are used: with the recorded best-score tier only the closer homolog's family is credited",
+            KoNear(KoLeak(tieredResult, 1, 9, Family(10), 0), 1) && KoNear(KoLeak(tieredResult, 1, 9, Family(10), 1), 1));
+        WithholdingRecallSummary? recall = result.RecallSummary.SingleOrDefault(r => r.Step == 1 && r.FamilyUserId == 1);
+        Check("KO1 withheld signal and the part the homology route brings back are measured per family",
+            recall != null && KoNear(recall.WithheldFraction.Mean!.Value, (100.0 / 140 + 120.0 / 180) / 2) && recall.BroughtBackFraction.Mean == 1
+            && result.RecallSummary.Single(r => r.Step == 1 && r.FamilyUserId == 2).BroughtBackFraction.Mean == 0);
+        WithholdingStepCounts species = result.Counts.Single(c => c.Step == 1);
+        Check("KO1 route counts: five identified sequences lose containment and four of them map by homology",
+            species.IdentifiedHomologySequences == 5 && species.IdentifiedHomologyMapped == 4 && result.Counts.Single(c => c.Step == 0).IdentifiedHomologySequences == 0,
+            species.IdentifiedHomologySequences + "/" + species.IdentifiedHomologyMapped);
+        Check("KO1 composition shares, shared, unattributed and contaminants add up to the run's measured signal",
+            result.Composition.GroupBy(c => (c.Step, c.Run)).All(g => KoNear(g.Sum(c => c.StepShare), 1) && KoNear(g.Sum(c => c.FullShare), 1)));
+        Check("KO1 coherence: the full-database step has zero Aitchison distance; a leak moves the ratios",
+            result.Coherence.Where(c => c.Step == 0).All(c => c.AitchisonDistance == 0) && result.Coherence.Where(c => c.Step == 1).All(c => c.AitchisonDistance > 0));
+
+        // A sample whose lineage holds none of the curation's proteins: its steps withhold nothing.
+        TaxonLineageCache nullLineages = WithholdingLadder.FetchLineagesAsync(WithholdingLadder.RequiredTaxa(curation, KoNothing), handler).GetAwaiter().GetResult();
+        WithholdingLadderPlan nothingPlan = WithholdingLadder.Plan(curation, KoNothing, nullLineages);
+        WithholdingLadderResult nothing = WithholdingLadder.Run(rows, manifest, curation, nothingPlan);
+        var stepTables = WithholdingLadder.Tables(nothing);
+        string CompositionColumns(int step, bool full) => string.Join("\n", stepTables.Single(t => t.FileName == "composition_by_run.csv").Rows
+            .Where(r => r[0] == step.ToString(CultureInfo.InvariantCulture)).Select(r => r[2] + "," + r[3] + "," + (full ? r[7] + "," + r[9] : r[8] + "," + r[10])));
+        Check("KO1 a step that withholds nothing: L is the identity and the composition equals the full one to the last digit",
+            nothingPlan.Steps.Skip(1).All(s => s.WithheldTargets == 0) && nothingPlan.Steps.Count == 4
+            && nothing.Leak.Where(c => c.Step > 0).All(c => c.ToFamily == c.FromFamily && c.Signal == c.BaseSignal)
+            && nothing.Composition.Where(c => c.Step > 0).All(c => c.StepSignal == c.FullSignal && c.StepShare.Equals(c.FullShare))
+            && Enumerable.Range(1, 3).All(s => CompositionColumns(s, false) == CompositionColumns(0, true))
+            && nothing.Coherence.All(c => c.AitchisonDistance == 0));
+
+        // Without UniProt: species by OX=, genus by the first word of OS=, said so; no subfamily step.
+        WithholdingLadderPlan fallback = WithholdingLadder.Plan(curation, KoSample, null, "offline");
+        Check("KO1 fallback: species by OX= and genus by OS= give the same withheld sets here, and the plan says so",
+            fallback.UsedFallback && fallback.Steps.Count == 3 && fallback.Notes.Any(n => n.Contains("offline", StringComparison.Ordinal))
+            && fallback.Steps[1].Basis.StartsWith("fallback", StringComparison.Ordinal)
+            && fallback.Steps[1].WithheldIdentifiers.SetEquals(plan.Steps[1].WithheldIdentifiers)
+            && fallback.Steps[2].WithheldIdentifiers.SetEquals(plan.Steps[2].WithheldIdentifiers),
+            string.Join(" | ", fallback.Notes));
+
+        // Exports repeat byte for byte; the workbook has one sheet per readout and step.
+        var tables = WithholdingLadder.Tables(result);
+        byte[] workbook = WithholdingLadder.Workbook(result);
+        Check("KO1 CSV tables and the workbook repeat byte for byte",
+            tables.Select(t => t.Csv()).SequenceEqual(WithholdingLadder.Tables(result).Select(t => t.Csv()))
+            && workbook.AsSpan().SequenceEqual(WithholdingLadder.Workbook(result)));
+        using (var zip = new ZipArchive(new MemoryStream(workbook)))
+        {
+            string book = new StreamReader(zip.GetEntry("xl/workbook.xml")!.Open()).ReadToEnd();
+            Check("KO1 workbook sheets: steps, leak, recovery and composition per step, coherence",
+                new[] { "Steps", "S0 Leak", "S1 Leak", "S3 Recovery", "S2 Composition", "Coherence" }.All(n => book.Contains("name=\"" + n + "\"", StringComparison.Ordinal)));
+        }
+        Check("KO1 heat map rows add up to one with other families pooled",
+            WithholdingLadder.LeakHeatMap(result, 2).Rows.All(r => KoNear(r.Means.Sum(m => m ?? 0), 1)));
+
+        // The command: a copy, lineages stored in the copy, the input untouched, the figures drawn.
+        string project = Path.Combine(folder, "ko-project" + ProjectStore.Extension);
+        ProjectStore.WriteFqproj(project, KoCuration(), KoRows(), new QuantManifest());
+        string before = TestFileHash.Upper(project);
+        string output = Path.Combine(folder, "ladder");
+        withholdingLadderHandler = new KoTaxonomyHandler();
+        int exit;
+        try { exit = RunWithholdingLadder(new[] { "--withholding-ladder", project, "1001", output }); }
+        finally { withholdingLadderHandler = null; }
+        string copy = Path.Combine(output, "ko-project-withholding-copy" + ProjectStore.Extension);
+        TaxonLineageCache? cached = ProjectStore.ReadFqproj(copy).manifest.TaxonLineages;
+        Check("KO1 command: the project copy stores the lineages with the UniProt release; the input is unchanged and holds none",
+            exit == 0 && cached?.Release == "2026_04" && cached.Covers(needed) && TestFileHash.Upper(project) == before
+            && ProjectStore.ReadFqproj(project).manifest.TaxonLineages == null);
+        Check("KO1 command writes the CSVs, the workbook, the recovery figure and the genus heat map",
+            new[] { "ladder_steps.csv", "leak_matrix.csv", "recovery.csv", "composition.csv", "coherence.csv", "withholding_ladder.xlsx",
+                "recovery_by_step.png", "leak_matrix_genus.png", "summary.json" }.All(f => File.Exists(Path.Combine(output, f))));
+        string again = Path.Combine(folder, "ladder-again");
+        RunWithholdingLadder(new[] { "--withholding-ladder", copy, "1001", again, "--no-fetch" });
+        Check("KO1 a second run reads the stored lineages without fetching and repeats every CSV byte for byte",
+            File.ReadAllText(Path.Combine(again, "summary.json")).Contains("read from the project", StringComparison.Ordinal)
+            && tables.All(t => File.ReadAllText(Path.Combine(again, t.FileName)) == File.ReadAllText(Path.Combine(output, t.FileName))));
+        string offline = Path.Combine(folder, "ladder-offline");
+        RunWithholdingLadder(new[] { "--withholding-ladder", project, "1001", offline, "--no-fetch" });
+        Check("KO1 without lineages the command falls back and says so in its output",
+            File.ReadAllText(Path.Combine(offline, "ladder_steps.csv")).Contains("fallback: OX= equals the sample taxon", StringComparison.Ordinal)
+            && File.ReadAllText(Path.Combine(offline, "summary.json")).Contains("--no-fetch", StringComparison.Ordinal));
+        using (var zip = ZipFile.OpenRead(project))
+            Check("KO1 a project without a ladder writes no lineage field in its manifest",
+                !new StreamReader(zip.GetEntry(ProjectStore.ManifestEntryName)!.Open()).ReadToEnd().Contains("TaxonLineages", StringComparison.Ordinal));
+        Check("KO1 Help says what the check does not cover", HelpContent.Build(null, NormalizationMode.IdentifiedSignal, SharedPeptidePolicy.FamilyUnique)
+            .Contains("A search against the reduced database could identify fewer or different peptides", StringComparison.Ordinal));
+    }
+}

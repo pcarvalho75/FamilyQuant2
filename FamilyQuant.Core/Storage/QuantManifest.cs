@@ -214,6 +214,11 @@ namespace FamilyQuant
         [System.Text.Json.Serialization.JsonIgnore(Condition = System.Text.Json.Serialization.JsonIgnoreCondition.WhenWritingNull)]
         public FamilyPeptideLocalizationResult? FamilyPeptideLocalization { get; set; }
 
+        /// <summary>The UniProt taxonomy lineages and release a withholding ladder was planned from, kept so a
+        /// later ladder reads them instead of asking again. Absent until stored, and then omitted from the JSON.</summary>
+        [System.Text.Json.Serialization.JsonIgnore(Condition = System.Text.Json.Serialization.JsonIgnoreCondition.WhenWritingNull)]
+        public TaxonLineageCache? TaxonLineages { get; set; }
+
         /// <summary>The complete compute-time spectrum evidence table, including accepted source calls
         /// that did not yield a stored XIC and RAW-selected precursor metadata. Version-2 projects keep
         /// this collection in the streaming <c>spectrum_comparison.jsonl.gz</c> entry rather than in
