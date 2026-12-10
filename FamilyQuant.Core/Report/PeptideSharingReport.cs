@@ -105,8 +105,8 @@ public static class PeptideSharingReport
     public static ReportTable Summary(string csv)
     {
         var table = ReportCsvTable.Build(Id, Title, csv,
-            "PSM only is the headline. PSM and de novo is supplementary. Values are percent of each run's measured envelope base; SD is sample SD in percentage points. " +
-            "Family ratios are protein-unique / family-unique. Contaminant-only families are separate. Per-run numerators, bases and exact fractions are in peptide_sharing.csv and its native workbook sheet. " +
+            "PSM only is the headline. PSM and de novo is supplementary. Percentage values use each run's measured envelope base; their sample SD is in percentage points. " +
+            "Family ratios are protein-unique / family-unique, with dimensionless ratio SD. Contaminant-only families are separate. Per-run numerators, bases and exact fractions are in peptide_sharing.csv and its native workbook sheet. " +
             "For the supplementary base, " + PeptideSharingStudy.DeNovoDefinition + ". Percentages print six decimal places; the largest residual bucket absorbs display rounding so the four closure rows sum to 100.000000%. Exact fractions are unchanged. Empty values are unavailable, including SD with fewer than two available runs.",
             "basis", "scope", "rule", "statistic", "value", "unit", "sample_sd", "available_runs");
         return table with
