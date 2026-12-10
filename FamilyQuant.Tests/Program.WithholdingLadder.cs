@@ -34,7 +34,8 @@ internal static partial class Program
     ];
 
     /// <summary>--withholding-ladder project.fqproj taxon-id new-output-directory [--no-fetch]. Works on a copy of the
-    /// project in the output directory; the lineages UniProt returns are stored in that copy.</summary>
+    /// project in the output directory; the lineages UniProt returns, and family colours assigned for the figures,
+    /// are stored in that copy.</summary>
     private static int RunWithholdingLadder(string[] args)
     {
         bool noFetch = args.Contains("--no-fetch", StringComparer.Ordinal);
@@ -61,7 +62,6 @@ internal static partial class Program
             {
                 lineages = WithholdingLadder.FetchLineagesAsync(needed, withholdingLadderHandler).GetAwaiter().GetResult();
                 manifest.TaxonLineages = lineages;
-                ProjectStore.WriteFqproj(copy, curation, rows, manifest);
                 lineageOrigin = "fetched and stored in the project copy";
             }
             catch (Exception ex) when (ex is HttpRequestException or InvalidDataException or IOException or TaskCanceledException or JsonException)
@@ -71,8 +71,35 @@ internal static partial class Program
             }
         }
 
+        // The report's family names and colour keys when its composition basis is available; else the family names
+        // and User ID keys.
+        IReadOnlyDictionary<int, string>? labels = null;
+        Func<int, string> colourKey = FamilyColours.UserKey;
+        string basisNote = "report composition basis";
+        try
+        {
+            var basis = FamilyQuant.Report.ReportCompositionBasis.Select(curation, manifest);
+            labels = basis.Labels;
+            colourKey = id => basis.Map?.UserFamilies.GetValueOrDefault(id)?.PanelFamilyKey is string key ? FamilyColours.PanelKey(key) : FamilyColours.UserKey(id);
+        }
+        catch (Exception ex) when (ex is InvalidOperationException or InvalidDataException or ArgumentException)
+        {
+            basisNote = "family names and User ID colours (" + ex.Message + ")";
+        }
+
         WithholdingLadderPlan plan = WithholdingLadder.Plan(curation, taxon, lineages, unavailable);
-        WithholdingLadderResult result = WithholdingLadder.Run(rows, manifest, curation, plan, log: Console.WriteLine);
+        WithholdingLadderResult result = WithholdingLadder.Run(rows, manifest, curation, plan, log: Console.WriteLine, labels: labels);
+
+        // Colours are assigned once from the full-database headline and kept in the project; a family the headline does
+        // not rank takes the next colours in this ladder's full-database order.
+        bool coloured = false;
+        try { coloured = FamilyColours.AssignFromHeadline(curation, manifest); }
+        catch (Exception ex) when (ex is InvalidOperationException or InvalidDataException or ArgumentException) { basisNote += "; headline colours unavailable: " + ex.Message; }
+        curation.FamilyColours ??= new FamilyColours();
+        double total = result.Families.Sum(f => f.FullSignal);
+        coloured |= curation.FamilyColours.Ensure(result.Families.Select(f => new FamilyColourRank(colourKey(f.FamilyUserId), total > 0 ? f.FullSignal / total : null))
+            .Where(r => !curation.FamilyColours.ByFamily.ContainsKey(r.Key)).GroupBy(r => r.Key, StringComparer.Ordinal).Select(g => g.First()));
+        if (coloured || lineageOrigin.StartsWith("fetched", StringComparison.Ordinal)) ProjectStore.WriteFqproj(copy, curation, rows, manifest);
         StoredAgreement storedShares = StoredRunSharesAgreement(result, manifest, curation);
         var files = new List<string>();
         foreach (WithholdingLadder.ExportTable table in WithholdingLadder.Tables(result))
@@ -82,13 +109,22 @@ internal static partial class Program
         }
         File.WriteAllBytes(Path.Combine(output, "withholding_ladder.xlsx"), WithholdingLadder.Workbook(result));
         files.Add("withholding_ladder.xlsx");
-        EnsureApplication();
-        files.AddRange(WithholdingLadderFigures.Write(result, output).Select(path => Path.GetFileName(path)));
+        string Label(int id) => result.Labels.TryGetValue(id, out string? name) && name.Length > 0 ? name : WithholdingDestination.Family(id);
+        string? Colour(int id) => curation.FamilyColours.ByFamily.TryGetValue(colourKey(id), out string? colour) ? colour : null;
+        var figures = new List<FamilyQuant.Report.PublicationFigureFiles>
+        {
+            FamilyQuant.Report.PublicationFigureWriter.Write(WithholdingLadder.RecoveryFigure(result, Label, Colour), Path.Combine(output, "recovery_by_step")),
+        };
+        if (plan.Steps.FirstOrDefault(s => s.Rank == "genus") is { } genus)
+            figures.Add(FamilyQuant.Report.PublicationFigureWriter.Write(WithholdingLadder.LeakHeatMapFigure(result, genus.Index, Label, Colour),
+                Path.Combine(output, "leak_matrix_genus")));
+        files.AddRange(figures.SelectMany(f => new[] { f.Svg, f.Png, f.Pdf }).Select(path => Path.GetFileName(path)));
         File.WriteAllText(Path.Combine(output, "summary.json"), JsonSerializer.Serialize(new
         {
             SourceProject = project, SourceSha256 = original, ProjectCopy = copy, SampleTaxon = taxon, plan.SampleName,
             Lineages = lineages == null ? "unavailable: " + unavailable : lineageOrigin, plan.LineageSource, plan.UniProtRelease,
-            plan.UsedFallback, plan.Notes, result.Method, result.IdentityThreshold, Runs = result.Runs.Count, Families = result.Families.Count,
+            plan.UsedFallback, plan.Notes, Labels = basisNote, ColoursStoredInCopy = coloured, result.Method, result.IdentityThreshold,
+            Runs = result.Runs.Count, Families = result.Families.Count,
             Steps = plan.Steps, result.Counts, FullStepAgainstStoredRunShares = storedShares, Files = files,
         }, new JsonSerializerOptions { WriteIndented = true }), new UTF8Encoding(false));
         if (TestFileHash.Upper(project) != original) throw new InvalidOperationException("The source project changed during the ladder.");
@@ -413,12 +449,20 @@ internal static partial class Program
         finally { withholdingLadderHandler = null; }
         string copy = Path.Combine(output, "ko-project-withholding-copy" + ProjectStore.Extension);
         TaxonLineageCache? cached = ProjectStore.ReadFqproj(copy).manifest.TaxonLineages;
+        FamilyClusterFile copied = ProjectStore.ReadFqproj(copy).fcf;
         Check("KO1 command: the project copy stores the lineages with the UniProt release; the input is unchanged and holds none",
             exit == 0 && cached?.Release == "2026_04" && cached.Covers(needed) && TestFileHash.Upper(project) == before
             && ProjectStore.ReadFqproj(project).manifest.TaxonLineages == null);
+        string recoverySvg = File.ReadAllText(Path.Combine(output, "recovery_by_step.svg"));
+        Check("KO1 figures use the family colours stored in the copy: the largest family takes the first colour, labels sit at the line ends",
+            copied.FamilyColours?.Get(FamilyColours.UserKey(1)) == FamilyColours.Palette[0]
+            && recoverySvg.Contains("stroke=\"" + FamilyColours.Palette[0] + "\"", StringComparison.Ordinal)
+            && recoverySvg.Contains("Recovered toxin  100%", StringComparison.Ordinal)
+            && File.ReadAllText(Path.Combine(output, "leak_matrix_genus.svg")).Contains("Same family", StringComparison.Ordinal));
         Check("KO1 command writes the CSVs, the workbook, the recovery figure and the genus heat map",
             new[] { "ladder_steps.csv", "leak_matrix.csv", "recovery.csv", "composition.csv", "coherence.csv", "withholding_ladder.xlsx",
-                "recovery_by_step.png", "leak_matrix_genus.png", "summary.json" }.All(f => File.Exists(Path.Combine(output, f))));
+                "recovery_by_step.svg", "recovery_by_step.png", "recovery_by_step.pdf", "leak_matrix_genus.svg", "leak_matrix_genus.png",
+                "leak_matrix_genus.pdf", "summary.json" }.All(f => File.Exists(Path.Combine(output, f))));
         string again = Path.Combine(folder, "ladder-again");
         RunWithholdingLadder(new[] { "--withholding-ladder", copy, "1001", again, "--no-fetch" });
         Check("KO1 a second run reads the stored lineages without fetching and repeats every CSV byte for byte",

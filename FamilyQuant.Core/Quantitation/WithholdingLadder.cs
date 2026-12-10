@@ -45,10 +45,11 @@ namespace FamilyQuant
         public string To { get; set; } = string.Empty;
         public int? ToFamily { get; set; }
         public double BaseSignal { get; set; }
-        public double Signal { get; set; }
         public double IdentifiedKept { get; set; }
         public double IdentifiedHomology { get; set; }
         public double DeNovo { get; set; }
+        /// <summary>Identified parts, then de novo: the order the family table adds them in.</summary>
+        public double Signal => IdentifiedKept + IdentifiedHomology + DeNovo;
         public double Fraction => BaseSignal > 0 ? Signal / BaseSignal : double.NaN;
     }
 
@@ -210,9 +211,10 @@ namespace FamilyQuant
             "per run; mean and sample SD (n-1) over runs where the base is positive. v1 2026-12-10";
 
         /// <summary>Runs the ladder over a stored project's quantitation and curation. Only reads its inputs.</summary>
+        /// <param name="labels">Family display names by User ID (for example the report's), or null for the family names.</param>
         public static WithholdingLadderResult Run(IReadOnlyList<QuantRow> rows, QuantManifest manifest,
             FamilyClusterFile curation, WithholdingLadderPlan plan, OperationContext? operation = null,
-            Action<string>? log = null)
+            Action<string>? log = null, IReadOnlyDictionary<int, string>? labels = null)
         {
             ArgumentNullException.ThrowIfNull(rows);
             ArgumentNullException.ThrowIfNull(manifest);
@@ -233,7 +235,7 @@ namespace FamilyQuant
             {
                 Plan = plan,
                 ContaminantFamilies = contaminants.OrderBy(id => id).ToList(),
-                Labels = DisplayLabels(FamilyNaming.Names(targets)),
+                Labels = DisplayLabels(labels?.ToDictionary(p => p.Key, p => p.Value) ?? FamilyNaming.Names(targets)),
             };
 
             log?.Invoke("Step 0, " + plan.Steps[0].Label + ": searching " + items.Count.ToString(System.Globalization.CultureInfo.InvariantCulture) + " proteins");
@@ -408,11 +410,15 @@ namespace FamilyQuant
                 foreach (IGrouping<string, int> run in runs)
                 {
                     var cells = new Dictionary<(int From, string To), WithholdingLeakCell>();
-                    var bases = new Dictionary<int, double>();
+                    // Identified and de novo sums are kept apart and added at the end, as the family table adds them,
+                    // so the full-database step reproduces its numbers to the last digit.
+                    var bases = new Dictionary<int, (double Identified, double DeNovo)>();
                     var recall = new Dictionary<int, WithholdingRecall>();
-                    var fullParts = new Dictionary<string, double>(StringComparer.Ordinal);
-                    var stepParts = new Dictionary<string, double>(StringComparer.Ordinal);
-                    double measured = 0;
+                    var fullParts = new Dictionary<string, (double Identified, double DeNovo)>(StringComparer.Ordinal);
+                    var stepParts = new Dictionary<string, (double Identified, double DeNovo)>(StringComparer.Ordinal);
+                    (double Identified, double DeNovo) measured = (0, 0);
+                    static (double Identified, double DeNovo) Add((double Identified, double DeNovo) sum, bool identified, double value) =>
+                        identified ? (sum.Identified + value, sum.DeNovo) : (sum.Identified, sum.DeNovo + value);
                     foreach (int i in run)
                     {
                         NativePeptideQuant peptide = fullAttribution.Peptides[i].Peptide;
@@ -420,21 +426,21 @@ namespace FamilyQuant
                         IReadOnlyList<int> before = fullAttribution.Peptides[i].FamilyUserIds;
                         IReadOnlyList<int> after = attribution.Peptides[i].FamilyUserIds;
                         string to = Destination(after, contaminants);
-                        measured += signal;
+                        bool side = Identified(peptide);
+                        measured = Add(measured, side, signal);
                         string from = Destination(before, contaminants);
-                        fullParts[from] = fullParts.GetValueOrDefault(from) + signal;
-                        stepParts[to] = stepParts.GetValueOrDefault(to) + signal;
+                        fullParts[from] = Add(fullParts.GetValueOrDefault(from), side, signal);
+                        stepParts[to] = Add(stepParts.GetValueOrDefault(to), side, signal);
                         if (before.Count != 1 || !families.Contains(before[0])) continue;
 
                         int x = before[0];
-                        bases[x] = bases.GetValueOrDefault(x) + signal;
+                        bases[x] = Add(bases.GetValueOrDefault(x), side, signal);
                         if (!cells.TryGetValue((x, to), out WithholdingLeakCell? cell))
                             cells[(x, to)] = cell = new WithholdingLeakCell
                             {
                                 Step = step.Index, Run = run.Key, FromFamily = x, To = to,
                                 ToFamily = after.Count == 1 && !contaminants.Contains(after[0]) ? after[0] : null,
                             };
-                        cell.Signal += signal;
                         switch (Route(peptide, mapping))
                         {
                             case WithholdingRoute.IdentifiedKept: cell.IdentifiedKept += signal; break;
@@ -457,7 +463,8 @@ namespace FamilyQuant
                     foreach (WithholdingFamily family in result.Families)
                     {
                         int x = family.FamilyUserId;
-                        double b = bases.GetValueOrDefault(x);
+                        var part = bases.GetValueOrDefault(x);
+                        double b = part.Identified + part.DeNovo;
                         // X to X is always written, so a family that lost everything shows 0 rather than no row.
                         if (b > 0 && !cells.ContainsKey((x, WithholdingDestination.Family(x))))
                             cells[(x, WithholdingDestination.Family(x))] = new WithholdingLeakCell
@@ -467,11 +474,14 @@ namespace FamilyQuant
                     foreach (WithholdingLeakCell cell in cells.Values.OrderBy(c => result.Families.FindIndex(f => f.FamilyUserId == c.FromFamily))
                         .ThenBy(c => DestinationOrder(c, c.FromFamily)).ThenBy(c => c.ToFamily ?? 0))
                     {
-                        cell.BaseSignal = bases.GetValueOrDefault(cell.FromFamily);
+                        var part = bases.GetValueOrDefault(cell.FromFamily);
+                        cell.BaseSignal = part.Identified + part.DeNovo;
                         result.Leak.Add(cell);
                     }
 
-                    AddComposition(result, step.Index, run.Key, measured, fullParts, stepParts, contaminants);
+                    static Dictionary<string, double> Totals(Dictionary<string, (double Identified, double DeNovo)> parts) =>
+                        parts.ToDictionary(p => p.Key, p => p.Value.Identified + p.Value.DeNovo, StringComparer.Ordinal);
+                    AddComposition(result, step.Index, run.Key, measured.Identified + measured.DeNovo, Totals(fullParts), Totals(stepParts), contaminants);
                 }
             }
             Summarise(result);
