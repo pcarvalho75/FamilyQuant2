@@ -1,0 +1,226 @@
+using FamilyQuant.Report;
+using DocumentFormat.OpenXml.Packaging;
+using System;
+using System.Collections.Generic;
+using System.Globalization;
+using System.IO;
+using System.Linq;
+using System.Text.Json;
+
+namespace FamilyQuant.Tests;
+
+internal static partial class Program
+{
+    [TestCommandTable]
+    private static IEnumerable<TestCommand> ReferenceComparisonCommandTable() =>
+    [
+        new("--test-reference-comparison", 10, TestCommandPhase.Raw,
+            args => args.Length > 0 && args[0] == "--test-reference-comparison", (_, _) =>
+            {
+                ReferenceComparisonTests();
+                Console.WriteLine($"===== {passed} passed, {failed} failed, {skipped} skipped =====");
+                return failed == 0 ? 0 : 1;
+            }),
+    ];
+
+    private static (ReferenceComposition Reference, ReferenceFamilyValue[] Headline) ReferenceFixture()
+    {
+        double[] a = { 30, 25, 15, 10, 8, 7, 5 }, b = { 25, 30, 10, 15, 5, 8, 7 };
+        var reference = new ReferenceComposition { Id = "known-seven", Name = "Synthetic published profile", Citation = "Synthetic citation",
+            BasisNote = "Synthetic percentage basis", NormalizeTo = "CreditedFamilies",
+            Rows = b.Select((v, i) => new ReferenceCompositionRow { Label = "Published " + (i + 1), Percent = v, FamilyKey = "user:" + (i + 1) }).ToList() };
+        reference.Rows[0].Percent = 10;
+        reference.Rows.Add(new() { Label = "Folded into first", Percent = 15, FamilyKey = "user:1" });
+        reference.Rows.Add(new() { Label = "Unmapped", Percent = 1 });
+        reference.Rows.Add(new() { Label = "Absent in FamilyQuant", Percent = 2, FamilyKey = "user:8" });
+        reference.Rows.Add(new() { Label = "Trace row", Percent = null, FamilyKey = "user:9" });
+        var headline = a.Select((v, i) => new ReferenceFamilyValue("user:" + (i + 1), "Family " + (i + 1), v))
+            .Concat(new[] { new ReferenceFamilyValue("user:8", "Family 8", 0), new("user:9", "Family 9", 0), new("user:10", "Family 10", 4) }).ToArray();
+        return (reference, headline);
+    }
+
+    private static void ReferenceComparisonTests()
+    {
+        Section("RC1 published composition - hand checked seven-family profiles");
+        var fixture = ReferenceFixture();
+        var result = ReferenceComparisonStudy.Compare(fixture.Reference, fixture.Headline);
+        Check("seven-family overlap is 87 percent", result.N == 7 && Math.Abs(result.Overlap!.Value - 87) < 1e-12);
+        // Untied rank differences are [1,-1,1,-1,2,-1,-1], squared sum 10:
+        // rho = 1 - 6*10/(7*(49-1)) = 23/28.
+        Check("seven-family rho is hand-checked 23/28", Math.Abs(result.Rho!.Value - 23d / 28) < 1e-12);
+        Check("both rescaled sums are 100", Math.Abs(result.Families.Sum(f => f.FamilyQuantPercent) - 100) < 1e-12
+            && Math.Abs(result.Families.Sum(f => f.ReferencePercent) - 100) < 1e-12);
+        Check("two rows visibly sum into one family", result.Families.Single(f => f.Key == "user:1").PublishedPercent == 25
+            && fixture.Reference.Rows.Count(r => r.FamilyKey == "user:1") == 2);
+        Check("difference and ratio use rescaled values", result.Families.Single(f => f.Key == "user:1") is { Difference: 5, Ratio: 1.2 });
+        Check("input sum 103 stays as entered", result.InputSum == 103);
+        Check("unmapped, absent and traces rows have explicit reasons", result.Excluded.Any(r => r.Label == "Unmapped" && r.Reason.Contains("Unmapped"))
+            && result.Excluded.Any(r => r.Label == "Absent in FamilyQuant" && r.Reason.Contains("zero"))
+            && result.Excluded.Any(r => r.Label == "Trace row" && r.Reason == "traces, not compared"));
+        Check("FamilyQuant-only family is listed outside the comparison", result.Excluded.Any(r => r.FamilyKey == "user:10" && r.Reason.Contains("No numeric reference")));
+        var swapped = new ReferenceComposition { Name = "Swapped", Rows = result.Families.Select(f => new ReferenceCompositionRow
+            { Label = f.Label, FamilyKey = f.Key, Percent = f.HeadlinePercent }).ToList() };
+        var reverse = ReferenceComparisonStudy.Compare(swapped, result.Families.Select(f => new ReferenceFamilyValue(f.Key, f.Label, f.PublishedPercent)).ToArray());
+        Check("swapping profiles preserves overlap and rho", Math.Abs(result.Overlap!.Value - reverse.Overlap!.Value) < 1e-12
+            && Math.Abs(result.Rho!.Value - reverse.Rho!.Value) < 1e-12);
+        ReferenceComparisonResult Three(double[] x, double[] y) => ReferenceComparisonStudy.Compare(new ReferenceComposition { Name = "Tie fixture",
+            Rows = y.Select((v, i) => new ReferenceCompositionRow { Label = "R" + i, FamilyKey = "user:" + i, Percent = v }).ToList() },
+            x.Select((v, i) => new ReferenceFamilyValue("user:" + i, "F" + i, v)).ToArray());
+        Check("average tie ranks give sqrt(3)/2", Math.Abs(Three(new[] { 1d, 1, 2 }, new[] { 1d, 2, 3 }).Rho!.Value - Math.Sqrt(3) / 2) < 1e-12);
+        Check("constant rank vector has no rho", Three(new[] { 1d, 1, 1 }, new[] { 1d, 2, 3 }).RhoStatus == "not computed (constant ranks)");
+        var small = Three(new[] { 1d, 2 }, new[] { 2d, 1 });
+        Check("below three families rho is not computed", small.N == 2 && small.Rho == null && small.RhoStatus == "not computed (n < 3)");
+        Check("zero intersection is explicit and finite", Three(new[] { 0d, 0 }, new[] { 2d, 1 }) is { N: 0, Overlap: null, Rho: null });
+        var unchanged = JsonSerializer.Serialize(fixture.Reference);
+        fixture.Reference.Variants.Add(new() { Id = "variant-one", Name = "Alternative mapping", Reason = "Synthetic reason",
+            Mappings = new() { ["Published 1"] = null, ["Folded into first"] = null } });
+        var expanded = ReferenceComparisonStudy.Expand(fixture.Reference);
+        var variantResult = ReferenceComparisonStudy.Compare(expanded[1], fixture.Headline);
+        Check("named variant retains raw values and prints its reason", expanded.Count == 2 && expanded[1].Rows.Select(r => r.Percent).SequenceEqual(fixture.Reference.Rows.Select(r => r.Percent))
+            && expanded[1].BasisNote.Contains("Synthetic reason") && variantResult.N == 6 && variantResult.Excluded.Any(r => r.Label == "Published 1"));
+        Check("comparison does not normalize the raw table in place", result.Reference.Rows.Single(r => r.Label == "Published 1").Percent == 10);
+        bool Refuses(Action action) { try { action(); return false; } catch (InvalidDataException) { return true; } }
+        var duplicate = JsonSerializer.Deserialize<ReferenceComposition>(unchanged)!;
+        duplicate.Rows.Add(new() { Label = "published 1", Percent = 0 });
+        Check("duplicate labels are refused ignoring case", Refuses(() => ReferenceComparisonStudy.Validate(duplicate)));
+        duplicate = JsonSerializer.Deserialize<ReferenceComposition>(unchanged)!; duplicate.Rows[0].Percent = -1;
+        Check("negative percent refused", Refuses(() => ReferenceComparisonStudy.Validate(duplicate)));
+        duplicate.Rows[0].Percent = double.NaN;
+        Check("nonfinite percent refused", Refuses(() => ReferenceComparisonStudy.Validate(duplicate)));
+        duplicate = JsonSerializer.Deserialize<ReferenceComposition>(unchanged)!;
+        foreach (var row in duplicate.Rows) row.FamilyKey = "user:1";
+        Check("at least two distinct mapped families required", Refuses(() => ReferenceComparisonStudy.Validate(duplicate)));
+        var file = new FamilyClusterFile { ReferenceCompositions = new() { fixture.Reference }, MyExtendedFastaItems = Enumerable.Range(1, 10)
+            .Select(i => new FastaItemExtended { SequenceIdentifier = "reference_target_" + i, Sequence = "ACDEFGHIK", Description = "Synthetic family " + i, UserID = i, USearchID = i }).ToList() };
+        var options = ReferenceComparisonStudy.Options(file);
+        string csv = ReferenceCompositionText.Write(fixture.Reference);
+        var read = ReferenceCompositionText.Read(csv, options);
+        Check("raw CSV round trip keeps values, traces, citation and mapping", read.Rows.Select(r => r.Percent).SequenceEqual(fixture.Reference.Rows.Select(r => r.Percent))
+            && read.Rows.Select(r => r.FamilyKey).SequenceEqual(fixture.Reference.Rows.Select(r => r.FamilyKey)) && read.Citation == fixture.Reference.Citation);
+        string tsv = "#name\tTSV fixture\n#citation\tA citation\n#basis\tA basis\ncategory\tpercent\tfamily\na\t50\t1\nb\t53\t2\nc\ttraces\t\n";
+        var tsvRead = ReferenceCompositionText.Read(tsv, options);
+        Check("TSV permits raw sum 103 and traces", tsvRead.Rows[2].Percent == null && tsvRead.Rows.Sum(r => r.Percent ?? 0) == 103);
+        Check("unknown or ambiguous mapping refuses instead of guessing", Refuses(() => ReferenceComparisonStudy.Resolve("unknown", options)));
+        var table = ReportReferenceComparison.Table(result);
+        var csvTable = ReportCsvTable.Build(table.Id, table.Title, ReportReferenceComparison.Csv(table), table.Caption);
+        Check("shared table equals CSV row for row", table.Rows.Zip(csvTable.Rows).All(p => p.First.SequenceEqual(p.Second)) && table.Rows.Count == csvTable.Rows.Count);
+        Check("all outputs retain input total warning and selected base", table.Rows.Any(r => r[0] == "Warning") && table.Caption.Contains(result.BaseName)
+            && table.Rows.Any(r => r[1] == "Input numeric sum (%)" && r[3] == "103"));
+        string folder = Path.Combine(Path.GetTempPath(), "FamilyQuant.Reference.Tests", Guid.NewGuid().ToString("N")); Directory.CreateDirectory(folder);
+        string project = Path.Combine(folder, "reference.fqproj");
+        ProjectStore.WriteFqproj(project, file, Array.Empty<QuantRow>(), new QuantManifest());
+        var reopen = ProjectStore.ReadFqproj(project).fcf;
+        Check("fqproj round trip retains reference and named variant", JsonSerializer.Serialize(reopen.ReferenceCompositions) == JsonSerializer.Serialize(file.ReferenceCompositions));
+        string saveAs = Path.Combine(folder, "save-as.fqproj"); ProjectStore.WriteFqproj(saveAs, reopen, Array.Empty<QuantRow>(), new QuantManifest());
+        Check("Save as retains references", ProjectStore.ReadFqproj(saveAs).fcf.ReferenceCompositions!.Count == 1);
+        string fcf = Path.Combine(folder, "families.fcf"); file.Save(fcf, familiesOnly: true);
+        Check("families-only fcf excludes references", FamilyClusterFile.Load(fcf).ReferenceCompositions == null);
+        var document = new ReportDocument { Sections = new[] { new ReportSection(ReportSectionIds.Results, "Results", new ReportBlock[] { table }) } };
+        var sheets = ReportTableSupplements.Complete(document, Array.Empty<ReportSupplementSheet>());
+        Check("reference has one exact workbook sheet", sheets.Count == 1 && sheets[0].Table.Rows.Zip(table.Rows).All(p => p.First.SequenceEqual(p.Second)));
+        var workbook = ReadSupplement(ReportSupplementWorkbook.BuildBytes(document, sheets));
+        Check("workbook preserves the shared comparison cells", table.Rows.All(row => workbook.Values.Any(grid => grid.Any(cells => cells.SequenceEqual(row)))));
+        using var stream = new MemoryStream(WordReportWriter.BuildBytes(document)); using var word = WordprocessingDocument.Open(stream, false);
+        var wordRows = word.MainDocumentPart!.Document!.Body!.Descendants<DocumentFormat.OpenXml.Wordprocessing.TableRow>().Skip(1)
+            .Select(r => r.Elements<DocumentFormat.OpenXml.Wordprocessing.TableCell>().Select(c => c.InnerText).ToArray()).ToArray();
+        Check("Word preserves shared per-family rows and numbers", table.Rows.Where(r => r[0] == "Compared").All(row => wordRows.Any(cells => cells.SequenceEqual(row))));
+        var colourMap = new FamilyColours(); colourMap.Ensure(fixture.Headline.Select(f => new FamilyColourRank(f.Key, f.HeadlinePercent)));
+        var second = new ReferenceComposition { Id = "second-seven", Name = "Synthetic reference B", Citation = "Second synthetic citation", BasisNote = "Synthetic count basis", NormalizeTo = fixture.Reference.NormalizeTo,
+            Rows = fixture.Headline.Take(7).Select(f => new ReferenceCompositionRow { Label = f.Label, Percent = f.HeadlinePercent, FamilyKey = f.Key }).ToList() };
+        var secondResult = ReferenceComparisonStudy.Compare(second, fixture.Headline);
+        var drawing = ReferenceComparisonFigure.Build(new[] { result, secondResult }, colourMap);
+        Check("three-profile figure independently closes every common profile to 100", drawing.Profiles.Count == 3
+            && drawing.Profiles.All(p => Math.Abs(p.Values.Sum(v => v.Percent) - 100) < 1e-12));
+        var figurePaths = PublicationFigureWriter.Write(drawing.Scene, Path.Combine(folder, "comparison-first"));
+        Console.WriteLine("First comparison SVG: " + figurePaths.Svg); Console.WriteLine("First comparison PNG: " + figurePaths.Png);
+        var single = ReferenceComparisonFigure.Build(new[] { result, secondResult }, colourMap, PublicationSize.SingleColumn);
+        var singlePaths = PublicationFigureWriter.Write(single.Scene, Path.Combine(folder, "comparison-single-column"), 150);
+        Check("single-column scene exports all three formats at 85 mm", single.Scene.WidthMm == 85 && File.Exists(singlePaths.Pdf)
+            && File.ReadAllText(singlePaths.Svg).Contains("width=\"85mm\""));
+        EnsureApplication();
+        var nativeView = new ReferencePublicationView(drawing);
+        nativeView.Measure(new System.Windows.Size(900, double.PositiveInfinity));
+        nativeView.Arrange(new System.Windows.Rect(new System.Windows.Point(), nativeView.DesiredSize));
+        var nativeBitmap = new System.Windows.Media.Imaging.RenderTargetBitmap(900, (int)Math.Ceiling(nativeView.DesiredSize.Height), 96, 96, System.Windows.Media.PixelFormats.Pbgra32);
+        nativeBitmap.Render(nativeView);
+        nativeView.Highlight("user:1"); nativeBitmap.Render(nativeView);
+        Check("program preview paints the shared vector scene and exposes exact linked readings", nativeBitmap.PixelWidth == 900 && nativeView.HighlightedFamily == "user:1"
+            && nativeView.ToolTip.ToString()!.Contains("30%", StringComparison.Ordinal));
+        var figureDoc = document with { Sections = new[] { new ReportSection(ReportSectionIds.Results, "Results", new ReportBlock[] { table, ReportReferenceComparison.Table(secondResult), drawing.Inputs }) } };
+        var figureLayout = ReportSupplementLayout.Apply(figureDoc, new Dictionary<string, string>());
+        var figureSheets = ReportTableSupplements.Complete(figureLayout.Document, figureLayout.Sheets);
+        var payload = HtmlReportPayloadBuilder.Build(figureLayout.Document, figureSheets, context: new HtmlReportContext { ReferenceDrawings = new[] { drawing } });
+        Check("native HTML carries both exact tables and an interactive SVG", payload.ReferenceComparisons.Count == 2 && payload.ReferenceDrawings.Count == 1
+            && payload.ReferenceDrawings[0].Svg.Contains("data-family") && payload.ReferenceDrawings[0].Svg.Contains("data-field"));
+        var svgMarks = System.Xml.Linq.XElement.Parse(payload.ReferenceDrawings[0].Svg).Elements().Where(e => e.Attribute("data-field") != null).ToArray();
+        Check("every native scientific chart mark binds to a workbook source", svgMarks.Length > 0 && svgMarks.All(e =>
+            payload.Fields[e.Attribute("data-field")!.Value].Source.Kind == "workbook-cell" && payload.Fields[e.Attribute("data-field")!.Value].Value.HasValue));
+        Check("native figure metrics bind to the exact Word cells", System.Xml.Linq.XElement.Parse(payload.ReferenceDrawings[0].Svg).Elements()
+            .Where(e => e.Attribute("data-label")?.Value == "pairwise-metrics").All(e => new[] { "data-overlap-field", "data-rho-field", "data-n-field" }
+                .All(a => payload.Fields[e.Attribute(a)!.Value].Source.Kind == "word-cell")));
+        const string browserCheck = "const host=d.getElementById('reference-native-figures'), svg=host.querySelector('svg');"
+            + "const mark=svg.querySelector('[data-family][data-field]');mark.dispatchEvent(new w.Event('pointerenter'));"
+            + "const linked=Array.from(svg.querySelectorAll('[data-family]')).filter(e=>e.dataset.family&&e.dataset.family!==mark.dataset.family).every(e=>e.style.opacity==='0.16');"
+            + "const centre=svg.querySelector('[data-label=centre-value]').textContent;mark.dispatchEvent(new w.Event('pointerleave'));"
+            + "return {nativeSvg:!!svg, tables:d.querySelectorAll('#reference-native-tables table').length===2, linkedHighlight:linked, centreReading:centre!=='100%',"
+            + "tracedMetrics:!!svg.querySelector('[data-overlap-field][data-rho-field][data-n-field]'), appVisible:!d.getElementById('app').hidden};";
+        HtmlReportBrowserChecks(Path.Combine(folder, "native-browser"), new[] { (Name: "reference-wide", Payload: payload, Width: 1366), (Name: "reference-narrow", Payload: payload, Width: 390) }, browserCheck);
+        Check("comparison tables remain in Word beyond the ordinary detail cutoff", figureLayout.Document.Sections[0].Blocks.OfType<ReportTable>()
+            .Count(t => t.Id.StartsWith(ReportReferenceComparison.Prefix, StringComparison.Ordinal)) == 2);
+        var testView = new CurationViewModel(file); var previous = file.ReferenceCompositions;
+        Check("reference metadata edit is one reversible project change", testView.ApplyReferenceCompositions(new[] { second }) && testView.UndoStack.Count == 1);
+        testView.UndoStack[^1].Restore(file);
+        Check("Undo restores reference metadata without changing family IDs", ReferenceEquals(file.ReferenceCompositions, previous) && file.MyExtendedFastaItems.Select(p => p.UserID).SequenceEqual(Enumerable.Range(1, 10)));
+        EnsureApplication();
+        var ui = new ReferenceComparisonWindow(file, new QuantManifest(), _ => { });
+        Check("reference editor has stored list, mapping grid and explained controls", ui.ReferenceList.Items.Count == 1 && ui.Rows.Columns.Count == 3
+            && ui.Rows.ToolTip != null && ui.BaseEditor.ToolTip != null && ui.VariantEditor.ToolTip != null && ui.SaveButton.ToolTip != null);
+        ui.Close();
+        var nativeStudy = new FamilyRunSharesResult { MembershipSha256 = FamilyStudyMembership.Fingerprint(file), Policy = SharedPeptidePolicy.FamilyUnique,
+            Runs = new() { new() { Run = "reference_run1", AssignedSignal = 104, MeasuredSignal = 200, IdentifiedSignal = 200, TotalIonCurrent = 1000 },
+                new() { Run = "reference_run2", AssignedSignal = 1040, MeasuredSignal = 4000, IdentifiedSignal = 4000, TotalIonCurrent = 10000 } },
+            Families = fixture.Headline.Select(f => new FamilyRunShareSummary { FamilyUserId = int.Parse(f.Key[5..], CultureInfo.InvariantCulture), MeanShare = f.HeadlinePercent / 104,
+                AvailableRunCount = 2, StandardDeviation = 0, MeanShareOfMeasuredSignal = f.HeadlinePercent * .00375, MeanShareOfTic = f.HeadlinePercent / 1000,
+                PooledShare = f.HeadlinePercent / 104, PooledSignal = f.HeadlinePercent!.Value * 11,
+                Runs = new() { new() { Run = "reference_run1", Signal = f.HeadlinePercent!.Value, IdentifiedSignal = f.HeadlinePercent, ShareOfAssignedSignal = f.HeadlinePercent / 104,
+                        ShareOfMeasuredSignal = f.HeadlinePercent / 200, ShareOfTic = f.HeadlinePercent / 1000 },
+                    new() { Run = "reference_run2", Signal = f.HeadlinePercent!.Value * 10, IdentifiedSignal = f.HeadlinePercent * 10, ShareOfAssignedSignal = f.HeadlinePercent / 104,
+                        ShareOfMeasuredSignal = f.HeadlinePercent / 400, ShareOfTic = f.HeadlinePercent / 1000 } } }).ToList() };
+        var storedManifest = new QuantManifest { FamilyRunShares = nativeStudy };
+        var reportHeadline = ReferenceComparisonStudy.Headline(file, storedManifest, "CreditedFamilies");
+        Check("comparison headline equals the native stored mean", Math.Abs(reportHeadline.Single(f => f.Key == "user:1").HeadlinePercent!.Value - nativeStudy.Families[0].MeanShare!.Value * 100) < 1e-12);
+        var measuredHeadline = ReferenceComparisonStudy.Headline(file, storedManifest, "IdentifiedAndDeNovo");
+        Check("selected-base mean uses the report accessor, never pooled shares", Math.Abs(measuredHeadline.Single(f => f.Key == "user:1").HeadlinePercent!.Value - 11.25) < 1e-12
+            && Math.Abs(measuredHeadline.Single(f => f.Key == "user:1").HeadlinePercent!.Value - 100d * 330 / 4200) > 1);
+        var sourceFile = file.DeepCopy(); sourceFile.ReferenceCompositions = null;
+        string cliInput = Path.Combine(folder, "cli-input.fqproj"), cliRef = Path.Combine(folder, "cli-reference.csv"), cliOutput = Path.Combine(folder, "cli-output");
+        ProjectStore.WriteFqproj(cliInput, sourceFile, new[] { Qr("identified", "reference_run1", 1, 2, "ACDEFGHIK", 100, 150),
+            Qr("identified", "reference_run2", 2, 2, "ACDEFGHIK", 1000, 1500) }, storedManifest);
+        File.WriteAllText(cliRef, ReferenceCompositionText.Write(fixture.Reference));
+        byte[] inputBefore = System.Security.Cryptography.SHA256.HashData(File.ReadAllBytes(cliInput));
+        Check("reproducibility command completes the native saved-project route", ReferenceComparisonCommand(new[] { "--reference-comparison", cliInput, cliRef, cliOutput }) == 0);
+        Check("reproducibility command never writes the source project", inputBefore.SequenceEqual(System.Security.Cryptography.SHA256.HashData(File.ReadAllBytes(cliInput)))
+            && ProjectStore.ReadFqproj(cliInput).fcf.ReferenceCompositions == null);
+        string exportedHtml = File.ReadAllText(Path.Combine(cliOutput, "comparison.html"));
+        Check("named mapping variants are reported together", exportedHtml.Contains("mapping variants", StringComparison.Ordinal)
+            && Directory.GetFiles(Path.Combine(cliOutput, "comparison_data"), "reference_variants_*.csv").Length == 1);
+        Check("command writes four outputs and a reference-bearing project copy", File.Exists(Path.Combine(cliOutput, "comparison.docx")) && File.Exists(Path.Combine(cliOutput, "comparison.html"))
+            && File.Exists(Path.Combine(cliOutput, "comparison_supplement.xlsx")) && Directory.GetFiles(Path.Combine(cliOutput, "comparison_data"), "reference_comparison_*.csv").Length == 2
+            && ProjectStore.ReadFqproj(Path.Combine(cliOutput, "reference_copy.fqproj")).fcf.ReferenceCompositions![0].Variants.Count == 1);
+        Check("all HTML reference numbers independently trace to saved Word and workbook", ReportNumberTrace.RunHtml(Path.Combine(cliOutput, "comparison.html"), cliOutput,
+            Path.Combine(folder, "reference-html-trace.csv"), Path.Combine(cliOutput, "reference_copy.fqproj")) == 0);
+        var (panelFile, _, panelHits, panelAssigned, panelManifest) = EffectivePanelFixture();
+        EffectivePanelFamilyStudy.Store(panelManifest, panelAssigned, panelHits, panelFile);
+        string storedBefore = JsonSerializer.Serialize(panelManifest);
+        var panelValues = ReferenceComparisonStudy.Headline(panelFile, panelManifest, "CreditedFamilies");
+        Check("panel comparison reuses the effective headline, not summed source families", panelValues.Single(f => f.Key == "panel:main").HeadlinePercent == 50);
+        var panelOptions = ReferenceComparisonStudy.Options(panelFile);
+        Check("panel aliases and source User IDs resolve to one canonical family", panelOptions.Count == 2
+            && new[] { "main", "alias", "panel:alias", "Main group", "11", "22", "user:22" }.All(key => ReferenceComparisonStudy.Resolve(key, panelOptions) == "panel:main"));
+        var panelReference = new ReferenceComposition { Name = "Panel comparison fixture", NormalizeTo = "CreditedFamilies", Rows = new()
+            { new() { Label = "Main", Percent = 60, FamilyKey = "panel:main" }, new() { Label = "Other", Percent = 40, FamilyKey = "panel:other" } } };
+        Check("panel profile comparison has known overlap 90 and leaves stored numbers unchanged", ReferenceComparisonStudy.Build(panelFile, panelManifest, panelReference).Overlap == 90
+            && JsonSerializer.Serialize(panelManifest) == storedBefore);
+        Console.WriteLine("Reference fixture: " + folder);
+    }
+}

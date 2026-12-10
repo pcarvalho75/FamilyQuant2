@@ -47,6 +47,13 @@ public sealed class PublicationFigure
     public void Path(string path, string fill, string stroke = "none", double width = .8) =>
         marks.Add(new XElement(Svg + "path", new XAttribute("d", path), new XAttribute("fill", fill),
             new XAttribute("stroke", stroke), new XAttribute("stroke-width", N(width)), new XAttribute("stroke-linejoin", "round")));
+    public void TagLast(string familyKey, string label, string value = "", string profile = "")
+    {
+        if (marks.Count == 0) throw new InvalidOperationException("Draw a mark before tagging it.");
+        var mark = marks[^1];
+        mark.SetAttributeValue("data-family", familyKey); mark.SetAttributeValue("data-label", label);
+        mark.SetAttributeValue("data-value", value); mark.SetAttributeValue("data-profile", profile);
+    }
     public string BuildSvg() => new XDocument(new XElement(Svg + "svg",
         new XAttribute("width", N(WidthMm) + "mm"), new XAttribute("height", N(HeightMm) + "mm"),
         new XAttribute("viewBox", "0 0 " + N(Width) + " " + N(Height)), new XAttribute("font-family", "Arial, sans-serif"),

@@ -19,7 +19,7 @@ internal static class FamiliesOnlyJson
         if (info.Type != typeof(FastaItemExtended) && info.Type != typeof(FamilyClusterFile)) return;
         foreach (var property in info.Properties)
             if (info.Type == typeof(FastaItemExtended) && property.Name == nameof(FastaItemExtended.XICUser)
-                || info.Type == typeof(FamilyClusterFile) && property.Name is nameof(FamilyClusterFile.ReportDetails) or nameof(FamilyClusterFile.ReportInputProvenance) or nameof(FamilyClusterFile.FamilyColours))
+                || info.Type == typeof(FamilyClusterFile) && property.Name is nameof(FamilyClusterFile.ReportDetails) or nameof(FamilyClusterFile.ReportInputProvenance) or nameof(FamilyClusterFile.FamilyColours) or nameof(FamilyClusterFile.ReferenceCompositions))
                 property.ShouldSerialize = (_, _) => false;
     }
 }

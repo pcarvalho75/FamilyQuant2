@@ -87,6 +87,7 @@ namespace FamilyQuant
         {
             if (RestoreFamilyPanel(fcf)) return;
             if (RestoreReportDetails(fcf)) return;
+            if (RestoreReferences(fcf)) return;
             if (RestoreEvidence(fcf)) return;
             RestoreEvidenceIdentityUnlock(fcf);
             foreach (var item in fcf.MyExtendedFastaItems)

@@ -65,6 +65,18 @@ public static class ReportProjectExporter
         result = ReportStoredResults.Apply(result, manifest, labels, grouping, curation);
         var compositionBasis = ReportCompositionBasis.Select(curation, manifest, labels);
         result = compositionBasis.Apply(result);
+        var referenceComparisons = ReportReferenceComparison.Build(curation, manifest);
+        result = ReportReferenceComparison.Apply(result, referenceComparisons);
+        var referenceColours = curation.FamilyColours ?? new FamilyColours();
+        IReadOnlyList<ReferenceComparisonDrawing> referenceDrawings = Array.Empty<ReferenceComparisonDrawing>();
+        if (referenceComparisons.Count > 0)
+        {
+            referenceColours.Ensure(FamilyColours.Headline(curation, manifest));
+            referenceDrawings = ReferenceComparisonFigure.All(referenceComparisons, referenceColours);
+            var referenceSections = result.Sections.Select(s => s.Id == ReportSectionIds.Results
+                ? s with { Blocks = s.Blocks.Concat(referenceDrawings.Select(d => (ReportBlock)d.Inputs)).ToArray() } : s).ToArray();
+            result = new(referenceSections, result.CsvExports);
+        }
         if (compositionBasis.UsesPanel && ReportFindings.InputFromProject(curation, compositionBasis.Studies,
             compositionBasis.Grouping, compositionBasis.Labels) is { } panelFindings)
         {
@@ -101,8 +113,15 @@ public static class ReportProjectExporter
         Data(7, "Rendering report figures");
         var studies = ReportStudyFigures.BuildForBasis(manifest, curation, pngFolder, compositionBasis, topProteinsPerPanelFamily: 1,
             reportGrouping: grouping, operation: operation, otherFigureCount: plan.Charts.Count);
+        var referenceFigures = referenceDrawings.Select((drawing, index) =>
+        {
+            operation?.ThrowIfCancellationRequested();
+            var files = PublicationFigureWriter.Write(drawing.Scene, Path.Combine(pngFolder, "reference_" + index.ToString(CultureInfo.InvariantCulture) + "_" + Guid.NewGuid().ToString("N")));
+            return new ReportPlacedFigure(ReportSectionIds.Results, new ReportFigure("figure:" + drawing.Id, "Published composition comparison",
+                File.ReadAllBytes(files.Png), drawing.Inputs.Caption, files.PixelWidth, files.PixelHeight));
+        }).ToArray();
         var figures = ReportFigureRenderer.Render(plan, pngFolder, operation: operation, figureOffset: studies.Figures.Count,
-            figureTotal: plan.Charts.Count + studies.Figures.Count).Concat(studies.Figures).ToArray();
+            figureTotal: plan.Charts.Count + studies.Figures.Count).Concat(studies.Figures).Concat(referenceFigures).ToArray();
         var unavailable = plan.Unavailable.Concat(studies.Unavailable).ToArray();
         Data(8, "Assembling captions and supplement");
         document = document with
@@ -145,6 +164,8 @@ public static class ReportProjectExporter
         var figureCaptions = plan.Charts.ToDictionary(c => "figure:" + c.FileName,
             c => c.CaptionInput ?? throw new InvalidOperationException("Caption data are unavailable for " + c.FileName), StringComparer.Ordinal);
         foreach (var binding in studies.CaptionBindings) figureCaptions.Add(binding.Key, binding.Value);
+        foreach (var drawing in referenceDrawings) figureCaptions.Add("figure:" + drawing.Id,
+            new FigureCaptionInput("Published composition comparison", drawing.Inputs.Caption, Array.Empty<CaptionNumber>()));
         var tableCaptions = document.Sections.SelectMany(s => s.Blocks).OfType<ReportTable>().ToDictionary(t => t.Id,
             t => new TableCaptionInput(t.Title, string.IsNullOrWhiteSpace(t.Caption)
                 ? "Read across each row using the named columns and units" : t.Caption,
@@ -157,6 +178,7 @@ public static class ReportProjectExporter
                 : Evidence.PanelAssignmentEvidenceStore.RequireCurrent(curation).Select(PanelAuditCsv.ToAuditEvidence).ToArray()),
         };
         foreach (var (auditFile, auditCsv) in Evidence.EvidenceExports.ReportFiles(curation)) exports.Add(auditFile, auditCsv);
+        for (int i = 0; i < referenceDrawings.Count; i++) exports.Add("reference_figure_" + (i + 1).ToString(CultureInfo.InvariantCulture) + ".csv", ReportReferenceComparison.Csv(referenceDrawings[i].Inputs));
         if (sourceWorld != null && studies.Figures.Any(f => f.Figure.Id.StartsWith("figure:family_signal_sources", StringComparison.Ordinal)))
             exports.Add("family_sources_support.csv", ReportStudyExports.SourceSupport(sourceWorld));
         var layout = ReportSupplementLayout.Apply(document, exports);
@@ -175,6 +197,7 @@ public static class ReportProjectExporter
             HtmlContext = new()
             {
                 ChartAnalytics = data, // U3b uses the same analytics instance as the Word/native charts.
+                ReferenceDrawings = referenceDrawings,
                 UsesPanel = compositionBasis.UsesPanel, IsIdentity = compositionBasis.IsIdentity,
                 IsAdditive = compositionBasis.Studies.FamilyRunShares?.Policy != SharedPeptidePolicy.CountInEveryFamily,
                 StoredStudies = compositionBasis.Studies, PanelKeys = panelKeys,
