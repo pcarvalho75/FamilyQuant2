@@ -6578,6 +6578,11 @@
           if('ResizeObserver'in window){const observer=new ResizeObserver(()=>{const width=u3dHost.clientWidth;if(width!==u3dWidth){u3dWidth=width;requestAnimationFrame(renderU3dSensitivity);}});observer.observe(u3dHost);}
           renderU3dSensitivity();
           /* U3d end */
+          if (data.peptideSharing && !data.composition.families.length) {
+            $("report-normalization").hidden = true;
+            $("composition-title").closest("section").hidden = true;
+            $("family-contribution-section").hidden = true;
+          }
           $("app").hidden = false;
           const topbar = document.querySelector(".topbar");
           const updateStickySpace = () => {
