@@ -28,6 +28,7 @@ public static class ReportProjectExporter
     {
         if (rows.Count == 0) throw new InvalidOperationException("No full XIC results are stored. Compute and save results before exporting a report.");
         FamilyStudyMembership.RequireCurrent(curation, manifest);
+        if (manifest.PeptideSharing is { } sharing) PeptideSharingStudy.RequireCurrent(sharing, rows, curation);
         var sourceStudies = manifest;
         void Data(int item, string title) => operation?.Report("report-data", "Data step " + item.ToString(CultureInfo.InvariantCulture)
             + " of 8: " + title, item, 8);

@@ -1,0 +1,148 @@
+using System;
+using System.Collections.Generic;
+using System.Globalization;
+using System.Linq;
+using System.Text;
+using System.IO;
+
+namespace FamilyQuant.Report;
+
+/// <summary>One stored-cell projection for PU1's CSV, workbook, Word and native HTML table.</summary>
+public static class PeptideSharingReport
+{
+    public const string Id = "peptide-sharing";
+    public const string CsvFile = "peptide_sharing.csv";
+    public const string Title = "Protein-unique against family-unique signal";
+    public static readonly string[] Columns = { "basis", "scope", "rule", "statistic", "run", "numerator", "base", "value", "unit", "sample_sd", "available_runs", "value_fraction", "sample_sd_fraction", "definition", "homology_source", "attribution_source" };
+
+    public static IReadOnlyDictionary<int, string> Labels(PeptideSharingResult study, FamilyClusterFile project)
+    {
+        var labels = ReportFamilyNames.SourceLabels(project);
+        if (project.FamilyPanel == null) return labels;
+        var map = Evidence.PanelAssignmentEvidenceStore.GetCurrentFamilyMap(project);
+        if (!study.UsesPanelFamilies)
+        {
+            foreach (var member in map.UserFamilies.Values.Where(m => !m.HasConflict && m.PanelFamilyKey != null))
+                labels[member.FamilyUserId] = ReportFamilyNames.DisplayName(project.FamilyPanel,
+                    project.FamilyPanel.Families.Single(f => f.Key == member.PanelFamilyKey), project.ReportFamilyNames);
+            return labels;
+        }
+        return EffectivePanelFamilyStudy.Slots(project, map).ToDictionary(s => s.StudyFamilyId, s => s.PanelFamilyKey is string key
+            ? ReportFamilyNames.DisplayName(project.FamilyPanel!, project.FamilyPanel!.Families.Single(f => f.Key == key), project.ReportFamilyNames)
+            : s.DisplayName);
+    }
+
+    public static string Csv(PeptideSharingResult study, IReadOnlyDictionary<int, string> labels)
+    {
+        var text = new StringBuilder();
+        void Row(IEnumerable<string> values) => text.AppendJoin(',', values.Select(CsvFormatting.AlwaysQuoted)).Append('\n');
+        Row(Columns);
+        var closure = ClosedDisplays(study);
+        string Number(double? value, bool percentage = false) => value.HasValue
+            ? (value.Value * (percentage ? 100 : 1)).ToString(percentage ? "G6" : "R", CultureInfo.InvariantCulture) : "";
+        foreach (var series in OrderedSeries(study))
+        {
+            string scope = series.FamilyUserId is int id ? (string.IsNullOrWhiteSpace(labels.GetValueOrDefault(id)) ? "Family" : labels[id]) + " (F" + id.ToString(CultureInfo.InvariantCulture) + ")"
+                : series.Population == "Ion current" ? "Overall ion current" : "Identified " + series.Population.ToLowerInvariant();
+            bool percent = series.Unit == "%";
+            string Format(double? value) => value.HasValue ? (value.Value * (percent ? 100 : 1)).ToString(percent ? "F6" : "G6", CultureInfo.InvariantCulture) : "";
+            void Emit(string statistic, string run, double? numerator, double? denominator, double? value, double? sd) => Row(new[]
+            {
+                series.Basis, scope, series.Metric, statistic, run, Number(numerator), Number(denominator),
+                !series.FamilyUserId.HasValue && series.Population == "Ion current" && closure.TryGetValue((series.Basis, statistic, run, series.Metric), out string? closed) ? closed : Format(value), series.Unit, Format(sd),
+                series.Runs.Count(r => r.Fraction.HasValue).ToString(CultureInfo.InvariantCulture), Number(value), Number(sd),
+                study.Method, study.DeNovoHitSource, study.FamilyAttributionSource,
+            });
+            if (series.AcrossRuns)
+            {
+                var reading = series.Runs.Single();
+                Emit("Across runs", reading.Run, reading.Numerator, reading.Base, reading.Fraction, null);
+            }
+            else
+            {
+                Emit("Run mean", "", null, null, series.Mean, series.SampleSd);
+                foreach (var reading in series.Runs) Emit("Per run", reading.Run, reading.Numerator, reading.Base, reading.Fraction, null);
+            }
+        }
+        return text.ToString();
+    }
+
+    private static Dictionary<(string Basis, string Statistic, string Run, string Metric), string> ClosedDisplays(PeptideSharingResult study)
+    {
+        var displays = new Dictionary<(string, string, string, string), string>();
+        string[] names = { "Family-unique", "Shared between families", "Unattributed", "Contaminants" };
+        foreach (string basis in new[] { "PSM only", "PSM and de novo" })
+        {
+            var series = names.Select(name => study.Series.Single(s => s.Basis == basis && s.Metric == name
+                && s.Population == "Ion current" && !s.FamilyUserId.HasValue)).ToArray();
+            void Close(string statistic, string run, double?[] fractions)
+            {
+                if (fractions.Any(f => !f.HasValue)) return;
+                if (Math.Abs(fractions.Sum(f => f!.Value) - 1) > 1e-10) throw new InvalidDataException("Peptide sharing does not close on its stated base.");
+                decimal[] values = fractions.Select(f => Math.Round((decimal)f!.Value * 100, 6, MidpointRounding.ToEven)).ToArray();
+                // Keep the family-unique display independently rounded. The largest residual bucket
+                // absorbs at most a few units of the last printed decimal, without changing stored data.
+                int largest = Enumerable.Range(1, 3).OrderByDescending(i => values[i]).First();
+                values[largest] += 100 - values.Sum();
+                if (values[largest] < 0) throw new InvalidDataException("Peptide-sharing display rounding produced a negative bucket.");
+                for (int i = 0; i < names.Length; i++) displays[(basis, statistic, run, names[i])] = values[i].ToString("F6", CultureInfo.InvariantCulture);
+            }
+            Close("Run mean", "", series.Select(s => s.Mean).ToArray());
+            for (int i = 0; i < series[0].Runs.Count; i++)
+                Close("Per run", series[0].Runs[i].Run, series.Select(s => s.Runs[i].Fraction).ToArray());
+        }
+        return displays;
+    }
+
+    private static IEnumerable<PeptideSharingSeries> OrderedSeries(PeptideSharingResult study)
+    {
+        var ranks = study.Series.Where(s => s.Basis == "PSM only" && s.FamilyUserId.HasValue && s.Metric == "Family-unique")
+            .ToDictionary(s => s.FamilyUserId!.Value, s => s.Mean ?? -1);
+        return study.Series.OrderBy(s => s.Basis == "PSM only" ? 0 : 1).ThenBy(s => s.FamilyUserId.HasValue ? 1 : s.Population == "Ion current" ? 0 : 2)
+            .ThenByDescending(s => s.FamilyUserId.HasValue ? ranks.GetValueOrDefault(s.FamilyUserId.Value) : 0).ThenBy(s => s.FamilyUserId);
+    }
+
+    public static ReportTable Summary(string csv)
+    {
+        var table = ReportCsvTable.Build(Id, Title, csv,
+            "PSM only is the headline. PSM and de novo is supplementary. Values are percent of each run's measured envelope base; SD is sample SD in percentage points. " +
+            "Family ratios are protein-unique / family-unique. Contaminant-only families are separate. Per-run numerators, bases and exact fractions are in peptide_sharing.csv and its native workbook sheet. " +
+            "For the supplementary base, " + PeptideSharingStudy.DeNovoDefinition + ". Percentages print six decimal places; the largest residual bucket absorbs display rounding so the four closure rows sum to 100.000000%. Exact fractions are unchanged. Empty values are unavailable, including SD with fewer than two available runs.",
+            "basis", "scope", "rule", "statistic", "value", "unit", "sample_sd", "available_runs");
+        return table with
+        {
+            Columns = new[] { "Base", "Population / family", "Rule", "Mean / pooled", "Sample SD", "Runs" },
+            Rows = table.Rows.Where(r => r[3] != "Per run").Select(r => (IReadOnlyList<string>)new[]
+                { r[0], r[1] + (r[3] == "Across runs" ? " across runs" : ""), r[2] + " (" + r[5] + ")", r[4], r[6], r[7] }).ToArray(),
+        };
+    }
+
+    public static ReportResultPacket Apply(ReportResultPacket original, PeptideSharingResult study, IReadOnlyDictionary<int, string> labels)
+    {
+        string csv = Csv(study, labels);
+        var exports = new Dictionary<string, string>(original.CsvExports, StringComparer.Ordinal) { [CsvFile] = csv };
+        return new(original.Sections.Select(s => s.Id == ReportSectionIds.Results
+            ? s with { Blocks = s.Blocks.Concat(new ReportBlock[] { Summary(csv), new ReportParagraph("peptide-sharing-method", study.Method + " " + study.DeNovoHitSource + " " + study.FamilyAttributionSource) }).ToArray() }
+            : s).ToArray(), exports);
+    }
+
+    /// <summary>Standalone native table bundle used by the copy-only study command.</summary>
+    public static HtmlReportPayload Write(PeptideSharingResult study, FamilyClusterFile project, string outputDirectory)
+    {
+        Directory.CreateDirectory(outputDirectory);
+        var packet = Apply(new(new[]
+        {
+            new ReportSection(ReportSectionIds.Results, "Results", Array.Empty<ReportBlock>()),
+            new ReportSection(ReportSectionIds.Supplements, "Supplements", Array.Empty<ReportBlock>()),
+        }, new Dictionary<string, string>()), study, Labels(study, project));
+        string word = Path.Combine(outputDirectory, "peptide_sharing.docx");
+        var layout = ReportSupplementLayout.Apply(new ReportDocument { Title = Title, Sections = packet.Sections }, packet.CsvExports);
+        var sheets = ReportTableSupplements.Complete(layout.Document, layout.Sheets);
+        File.WriteAllText(Path.Combine(outputDirectory, CsvFile), packet.CsvExports[CsvFile], new UTF8Encoding(false));
+        WordReportWriter.Write(word, layout.Document);
+        ReportSupplementWorkbook.Write(ReportSupplementWorkbook.PathForReport(word), layout.Document, sheets);
+        var html = HtmlReportPayloadBuilder.Build(layout.Document, sheets, wordFileName: Path.GetFileName(word));
+        HtmlReportWriter.Write(HtmlReportWriter.PathForReport(word), html);
+        return html;
+    }
+}

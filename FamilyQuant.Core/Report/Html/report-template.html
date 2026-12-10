@@ -3221,6 +3221,21 @@
           </div>
           <div id="contribution-pie-view" hidden></div>
         </section>
+        <section class="section" id="peptide-sharing-section" hidden>
+          <style>
+            #peptide-sharing-table { overflow: auto; max-height: 34rem; margin-top: 1rem; border: 1px solid var(--edge); border-radius: .5rem; }
+            #peptide-sharing-table table { width: 100%; border-collapse: collapse; font-size: .85rem; }
+            #peptide-sharing-table th, #peptide-sharing-table td { padding: .65rem .85rem; text-align: left; border-bottom: 1px solid var(--edge); white-space: nowrap; }
+            #peptide-sharing-table th { position: sticky; top: 0; background: var(--surface); z-index: 1; font-weight: 600; }
+            #peptide-sharing-table td:nth-child(n+6) { text-align: right; font-variant-numeric: tabular-nums; }
+            #peptide-sharing-controls { display: flex; gap: 1rem; flex-wrap: wrap; margin: 1rem 0; }
+          </style>
+          <h2>Protein-unique against family-unique signal</h2>
+          <p class="chart-legend">PSM only is the headline; PSM and de novo is supplementary. Each base is measured peptide-envelope ion current. Values and sample SD are percent and percentage points unless marked ratio. Contaminant-only families are separate. A de novo peptide counts as protein-unique only if all its best-score homology hits fall in one protein.</p>
+          <div id="peptide-sharing-controls"><label>Base <select id="peptide-sharing-base"><option>PSM only</option><option>PSM and de novo</option><option>Both bases</option></select></label><label>Rows <select id="peptide-sharing-view"><option>Summary</option><option>All per-run detail</option></select></label></div>
+          <details open><summary>Run means, per-run values and sharing counts</summary><div id="peptide-sharing-table" role="region" tabindex="0" aria-label="Peptide sharing native values"></div></details>
+          <details><summary>Study definition and stored homology provenance</summary><div id="peptide-sharing-notes"></div></details>
+        </section>
         <div id="family-figures" class="figure-grid"></div>
         </div>
         <div class="report-panel" id="panel-coverage" role="tabpanel" aria-labelledby="tab-coverage" tabindex="0" hidden>
@@ -3607,6 +3622,16 @@
           }
           function bind(id, f) {
             $(id).replaceChildren(field(f));
+          }
+          if (data.peptideSharing) {
+            const host = $("peptide-sharing-table"), table = node("table"), head = node("thead"), header = node("tr"), body = node("tbody");
+            data.peptideSharing.columns.forEach(title => header.append(node("th", "", title)));
+            head.append(header);
+            const rows = data.peptideSharing.rows.map(row => { const tr = node("tr"); row.forEach(id => tr.append(field(id, "td", false))); body.append(tr); return { element: tr, basis: fields[row[0]].text, statistic: fields[row[3]].text }; });
+            const filter = () => rows.forEach(row => { row.element.hidden = ($("peptide-sharing-base").value !== "Both bases" && row.basis !== $("peptide-sharing-base").value) || ($("peptide-sharing-view").value === "Summary" && row.statistic === "Per run"); });
+            $("peptide-sharing-base").onchange = filter; $("peptide-sharing-view").onchange = filter; filter();
+            data.peptideSharing.notes.forEach(id => $("peptide-sharing-notes").append(field(id, "p", false)));
+            table.append(head, body); host.append(table); $("peptide-sharing-section").hidden = false;
           }
           $("project-title").textContent = "Explore your results";
           function displayField(id, tag = "span") {

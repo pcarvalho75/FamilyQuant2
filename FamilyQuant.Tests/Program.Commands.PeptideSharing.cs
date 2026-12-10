@@ -1,0 +1,43 @@
+using System;
+using System.Collections.Generic;
+using System.IO;
+using FamilyQuant.Report;
+
+namespace FamilyQuant.Tests;
+
+internal static partial class Program
+{
+    [TestCommandTable]
+    private static IEnumerable<TestCommand> PeptideSharingExportCommands() =>
+    [
+        new("--peptide-sharing", 10, TestCommandPhase.Raw,
+            args => args.Length > 0 && args[0] == "--peptide-sharing", (args, _) =>
+            {
+                if (args.Length != 3) throw new ArgumentException("Usage: --peptide-sharing <computed-project.fqproj> <outdir>");
+                PeptideSharingExport(args[1], args[2]);
+                return 0;
+            }),
+    ];
+
+    private static void PeptideSharingExport(string input, string outputDirectory)
+    {
+        input = Path.GetFullPath(input); outputDirectory = Path.GetFullPath(outputDirectory);
+        string copy = Path.Combine(outputDirectory, "peptide_sharing.fqproj");
+        if (!string.Equals(Path.GetExtension(input), ".fqproj", StringComparison.OrdinalIgnoreCase)) throw new ArgumentException("Peptide sharing needs a computed .fqproj project.");
+        if (string.Equals(input, copy, StringComparison.OrdinalIgnoreCase)) throw new ArgumentException("The study copy must differ from the input project.");
+        string before = FileFingerprint.Sha256(input);
+        Directory.CreateDirectory(outputDirectory);
+        File.Copy(input, copy, overwrite: true);
+        var (curation, rows, manifest) = ProjectStore.ReadFqproj(copy);
+        if (rows.Count == 0) throw new InvalidDataException("The project has no stored computed quantitation.");
+        PeptideSharingStudy.Store(manifest, rows, curation);
+        ProjectStore.WriteFqproj(copy, curation, rows, manifest);
+        PeptideSharingReport.Write(manifest.PeptideSharing!, curation, outputDirectory);
+        if (FileFingerprint.Sha256(input) != before) throw new InvalidOperationException("Peptide sharing changed the input project.");
+        Console.WriteLine("Study copy: " + copy);
+        Console.WriteLine(manifest.PeptideSharing!.Method);
+        Console.WriteLine(manifest.PeptideSharing.DeNovoHitSource);
+        Console.WriteLine(manifest.PeptideSharing.FamilyAttributionSource);
+        Console.WriteLine("Outputs: peptide_sharing.csv, peptide_sharing.docx, peptide_sharing_supplement.xlsx, peptide_sharing.html");
+    }
+}

@@ -136,6 +136,8 @@ namespace FamilyQuant
             }
 
             sb.AppendLine();
+            sb.AppendLine("Protein-unique against family-unique signal compares two rules on the stored measured peptide envelope, without reading RAW files. PSM only is the headline; PSM and de novo is supplementary. Exact database containment with I/L folded defines identified protein uniqueness; " + PeptideSharingStudy.DeNovoDefinition + ". A family-unique peptide reaches one family even when several proteins in that family contain it. Shared, unattributed and contaminant-only signal remain separate. Per-run values are averaged with sample SD; zero bases and single-run SD are unavailable. The CSV, workbook, Word and Families HTML table use the same stored study.");
+            sb.AppendLine();
             sb.AppendLine("WHY THE FAMILIES DO NOT ADD UP TO 100%");
             sb.AppendLine("--------------------------------------");
             sb.AppendLine("In \"" + NormalizationMode.IdentifiedSignal.ShortName() + "\" they do, by construction:");

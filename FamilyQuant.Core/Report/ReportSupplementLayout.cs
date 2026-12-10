@@ -54,7 +54,8 @@ public static class ReportSupplementLayout
             string owner = ExportSection(export.Key);
             var table = ReportCsvTable.Build(id, export.Key, export.Value,
                 "Native program export. The values and empty availability cells are retained as written by the source exporter.");
-            sheets.Add(new(id, owner, SheetName(id, export.Key), table));
+            sheets.Add(new(id, owner, SheetName(id, export.Key), table)
+                { SourceTableId = export.Key == PeptideSharingReport.CsvFile ? PeptideSharingReport.Id : null });
         }
         var supplement = sections.FindIndex(s => s.Id == ReportSectionIds.Supplements);
         if (supplement >= 0)
@@ -159,6 +160,7 @@ public static class ReportSupplementLayout
 
     private static bool MoveToWorkbook(ReportTable table)
     {
+        if (table.Id == PeptideSharingReport.Id) return false;
         if (table.SupplementOnly) return true;
         if (table.Id is "composition-assigned" or "composition-measured" or "family-run-shares" or "signal-summary" or "protein-count-support" or "others-members") return true;
         if (table.Id.StartsWith("panel-block:", StringComparison.Ordinal)

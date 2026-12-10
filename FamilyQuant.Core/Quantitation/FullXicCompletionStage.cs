@@ -74,6 +74,15 @@ namespace FamilyQuant
                 FamilyPeptideAttribution assigned = FamilyEnvelopeQuant.AttributePeptides(
                     FamilyEnvelopeQuant.PreparePeptides(result.Rows), familyAttribution);
                 FamilyCompositionStudy.StoreRunShares(manifest, assigned);
+                if (options.FamilyCuration != null)
+                {
+                    try { PeptideSharingStudy.Store(manifest, result.Rows, options.FamilyCuration, familyAttribution, operation); }
+                    catch (Exception ex) when (ex is not OperationCanceledException)
+                    {
+                        manifest.PeptideSharing = null;
+                        result.Notes.Add("Peptide sharing unavailable: " + ex.Message);
+                    }
+                }
                 Study(4, "Subclass parts");
                 if (familyHits != null && options.FamilyCuration != null)
                 {
