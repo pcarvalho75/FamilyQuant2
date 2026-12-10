@@ -1,9 +1,11 @@
 using FamilyQuant.Report;
 using System;
 using System.Collections.Generic;
+using System.Globalization;
 using System.IO;
 using System.Linq;
 using System.Text.Json;
+using System.Windows.Media;
 using System.Windows.Media.Imaging;
 using System.Xml.Linq;
 
@@ -26,6 +28,32 @@ internal static partial class Program
     private static void FamilyColourPublicationTests()
     {
         Section("RC1a stable family colours and publication drawing");
+        string[] publicationOrder =
+        {
+            "#0072B2", "#D55E00", "#009E73", "#CC79A7", "#56B4E9",
+            "#882255", "#44AA99", "#AA4499", "#4477AA", "#6699CC",
+        };
+        static SolidColorBrush BrushOf(string hex) => new(Color.FromRgb(
+            byte.Parse(hex.Substring(1, 2), NumberStyles.HexNumber, CultureInfo.InvariantCulture),
+            byte.Parse(hex.Substring(3, 2), NumberStyles.HexNumber, CultureInfo.InvariantCulture),
+            byte.Parse(hex.Substring(5, 2), NumberStyles.HexNumber, CultureInfo.InvariantCulture)));
+        static double Distance(string left, string right) =>
+            ChartPalette.PerceptualDistance(BrushOf(left), BrushOf(right));
+        double nearest = double.PositiveInfinity, closest = double.PositiveInfinity;
+        for (int i = 0; i < 8; i++)
+        {
+            if (i < 7) nearest = Math.Min(nearest, Distance(FamilyColours.Palette[i], FamilyColours.Palette[i + 1]));
+            for (int j = i + 1; j < 8; j++)
+                closest = Math.Min(closest, Distance(FamilyColours.Palette[i], FamilyColours.Palette[j]));
+        }
+        Check("publication palette leads with eight separable colours and parks the closer blues",
+            FamilyColours.Palette.SequenceEqual(publicationOrder));
+        Check("adjacent colours in the first eight clear the house distance",
+            nearest >= 50, nearest.ToString("F2", CultureInfo.InvariantCulture));
+        Check("every pair among the first eight stays apart",
+            closest >= 18, closest.ToString("F2", CultureInfo.InvariantCulture));
+        Console.WriteLine("First-eight adjacent CIE76 minimum: " + nearest.ToString("F2", CultureInfo.InvariantCulture));
+        Console.WriteLine("First-eight closest pair CIE76: " + closest.ToString("F2", CultureInfo.InvariantCulture));
         var colours = new FamilyColours();
         var ranking = new[] { new FamilyColourRank("panel:a", .2), new FamilyColourRank("panel:b", .5), new FamilyColourRank("user:3", .1) };
         Check("colours assigned by full headline ranking", colours.Ensure(ranking)

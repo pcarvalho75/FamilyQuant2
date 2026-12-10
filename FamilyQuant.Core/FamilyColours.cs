@@ -19,10 +19,14 @@ public sealed record FamilyColourRank(string Key, double? MeanShare);
 /// reassigned by a filtered figure. Keys are panel keys or database User IDs, never names.</summary>
 public sealed class FamilyColours
 {
-    // Qualitative blue/green/vermilion/purple palette; no yellow or gold. First four derive from
-    // the Okabe-Ito palette; the remaining hues extend it without encoding any family identity.
+    // Qualitative palette, no yellow or gold. The first eight are the colours a paper figure shows
+    // together: Okabe-Ito blue, vermillion, green, purple and sky blue, then wine, teal and
+    // reddish purple. The two closer blues follow, so they are not among those eight.
     public static IReadOnlyList<string> Palette { get; } = Array.AsReadOnly(new[]
-        { "#0072B2", "#D55E00", "#009E73", "#CC79A7", "#56B4E9", "#AA4499", "#4477AA", "#44AA99", "#882255", "#6699CC" });
+    {
+        "#0072B2", "#D55E00", "#009E73", "#CC79A7", "#56B4E9", "#882255", "#44AA99", "#AA4499",
+        "#4477AA", "#6699CC",
+    });
     public static IReadOnlyList<string> NeutralOrder { get; } = Array.AsReadOnly(new[]
         { "others", "shared between families", "unattributed", "contaminants" });
     private static readonly string[] Neutrals = { "#777777", "#999999", "#BBBBBB", "#555555" };
