@@ -73,6 +73,7 @@ internal static partial class Program
 
         WithholdingLadderPlan plan = WithholdingLadder.Plan(curation, taxon, lineages, unavailable);
         WithholdingLadderResult result = WithholdingLadder.Run(rows, manifest, curation, plan, log: Console.WriteLine);
+        StoredAgreement storedShares = StoredRunSharesAgreement(result, manifest, curation);
         var files = new List<string>();
         foreach (WithholdingLadder.ExportTable table in WithholdingLadder.Tables(result))
         {
@@ -88,12 +89,13 @@ internal static partial class Program
             SourceProject = project, SourceSha256 = original, ProjectCopy = copy, SampleTaxon = taxon, plan.SampleName,
             Lineages = lineages == null ? "unavailable: " + unavailable : lineageOrigin, plan.LineageSource, plan.UniProtRelease,
             plan.UsedFallback, plan.Notes, result.Method, result.IdentityThreshold, Runs = result.Runs.Count, Families = result.Families.Count,
-            Steps = plan.Steps, result.Counts, Files = files,
+            Steps = plan.Steps, result.Counts, FullStepAgainstStoredRunShares = storedShares, Files = files,
         }, new JsonSerializerOptions { WriteIndented = true }), new UTF8Encoding(false));
         if (TestFileHash.Upper(project) != original) throw new InvalidOperationException("The source project changed during the ladder.");
 
         Console.WriteLine("Lineages: " + (lineages == null ? "unavailable (" + unavailable + "); fallback used" : lineageOrigin + ", UniProt release " + plan.UniProtRelease));
         foreach (string note in plan.Notes) Console.WriteLine("Note: " + note);
+        Console.WriteLine("Full-database step against the stored per-run family shares: " + storedShares.Note);
         foreach (WithholdingStep step in plan.Steps)
         {
             var recoveries = result.Families.Select(f => result.Recovery(step.Index, f.FamilyUserId)?.Fraction.Mean).Where(v => v.HasValue).Select(v => v!.Value).ToList();
@@ -104,6 +106,35 @@ internal static partial class Program
         }
         Console.WriteLine("Output: " + output);
         return 0;
+    }
+
+    /// <summary>The full-database step's per-run family-unique signal beside the project's stored per-run family shares,
+    /// when they are stored on the family-unique policy for the current grouping.</summary>
+    private sealed record StoredAgreement(int Compared, int Equal, double MaximumRelativeDifference, string Note);
+
+    private static StoredAgreement StoredRunSharesAgreement(WithholdingLadderResult result, QuantManifest manifest, FamilyClusterFile curation)
+    {
+        FamilyRunSharesResult? shares = manifest.FamilyRunShares;
+        if (shares == null) return new(0, 0, 0, "not stored");
+        if (shares.Policy != SharedPeptidePolicy.FamilyUnique) return new(0, 0, 0, "stored on another shared-peptide policy");
+        if (!string.Equals(shares.MembershipSha256, FamilyStudyMembership.Fingerprint(curation), StringComparison.OrdinalIgnoreCase))
+            return new(0, 0, 0, "stored for another grouping");
+        var ours = result.Leak.Where(c => c.Step == 0).GroupBy(c => c.Run.ToUpperInvariant() + "|" + c.FromFamily.ToString(CultureInfo.InvariantCulture))
+            .ToDictionary(g => g.Key, g => g.First().BaseSignal, StringComparer.Ordinal);
+        var contaminants = result.ContaminantFamilies.ToHashSet();
+        int compared = 0, equal = 0;
+        double worst = 0;
+        foreach (FamilyRunShareSummary family in shares.Families.Where(f => !contaminants.Contains(f.FamilyUserId)))
+            foreach (FamilyRunShare run in family.Runs)
+            {
+                double mine = ours.GetValueOrDefault(DeNovoReconciler.NormalizeRunName(run.Run).ToUpperInvariant() + "|" + family.FamilyUserId.ToString(CultureInfo.InvariantCulture));
+                if (mine == 0 && run.Signal == 0) continue;
+                compared++;
+                if (mine == run.Signal) equal++;
+                worst = Math.Max(worst, Math.Abs(mine - run.Signal) / Math.Max(Math.Abs(mine), Math.Abs(run.Signal)));
+            }
+        return new(compared, equal, worst, equal.ToString(CultureInfo.InvariantCulture) + " of " + compared.ToString(CultureInfo.InvariantCulture)
+            + " family-run signals equal; largest relative difference " + worst.ToString("R", CultureInfo.InvariantCulture));
     }
 
     // ---- Synthetic fixture with known answers -------------------------------------------------------------
@@ -159,6 +190,9 @@ internal static partial class Program
     private const string KoP7 = "GMEFRCWTDK", KoP9 = "KCTGYEFWHN", KoU1 = "WWYYCCMMHH";
     // Twelve residues: one homolog at 11 of 12 (92%), another at 10 of 12 (83%), both past the 80% gate.
     private const string KoP10 = "RCYDTHWGENMK", KoP10a = "RCYDTHWGQNMK", KoP10b = "RCYDTHWGQNMR";
+    // Identified with an N-terminal modification written "n[...]", which the sequence normalizer reads as a leading N:
+    // its proteins carry it by their best homologous window, not by exact containment.
+    private const string KoP12 = "YHGSDWMKFT", KoP12h = "YHGSDWMKYT", KoP12Modified = "n[42.0106]" + KoP12;
 
     private static FastaItemExtended KoProtein(string id, string description, int family, params string[] peptides) => new()
     {
@@ -173,8 +207,8 @@ internal static partial class Program
         string Os(int taxon) => "OS=" + KoTaxa.Single(t => t.Id == taxon).Name + " OX=" + taxon.ToString(CultureInfo.InvariantCulture);
         var targets = new List<FastaItemExtended>
         {
-            KoProtein("sp|KA0001|A1", "Recovered toxin " + Os(1001), 1, KoP1, KoQ1),
-            KoProtein("sp|KA0002|A2", "Recovered toxin " + Os(3001), 1, KoP1h, KoQ1h),
+            KoProtein("sp|KA0001|A1", "Recovered toxin " + Os(1001), 1, KoP1, KoQ1, KoP12),
+            KoProtein("sp|KA0002|A2", "Recovered toxin " + Os(3001), 1, KoP1h, KoQ1h, KoP12h),
             KoProtein("sp|KB0001|B1", "Leaking toxin " + Os(1001), 2, KoP2),
             KoProtein("sp|KC0001|C1", "Receiving toxin " + Os(3001), 3, KoP2h, KoP3),
             KoProtein("sp|KJ0001|J1", "Receiving toxin " + Os(1001) + " " + Os(3001), 3, "GGGGGGGGGG"),
@@ -218,7 +252,7 @@ internal static partial class Program
         Add(id, KoP4, 40, 20);
         Add(id, KoP5, 60, 80); Add(id, KoP6, 25, 35); Add(id, KoP8, 15, 5);
         Add(id, KoP7, 10, 10); Add(id, KoP9, 20, 22); Add(id, KoU1, 5, 7);
-        Add(id, KoP10, 12, 18);
+        Add(id, KoP10, 12, 18); Add(id, KoP12Modified, 10, 20);
         return rows;
     }
 
@@ -264,17 +298,23 @@ internal static partial class Program
         Check("KO1 the leak matrix rows are full-database non-contaminant families, largest first",
             result.Families.Select(f => f.FamilyUserId).SequenceEqual(new[] { 1, 5, 2, 3, 4, 8, 9, 6 }) && result.ContaminantFamilies.SequenceEqual(new[] { 7 }),
             string.Join(",", result.Families.Select(f => f.FamilyUserId)));
+        FamilyPeptideAttribution production = FamilyEnvelopeQuant.AttributePeptides(FamilyEnvelopeQuant.PreparePeptides(rows),
+            FamilyEnvelopeQuant.BuildAttributionFromCuration(rows, curation));
+        StoredAgreement agreement = StoredRunSharesAgreement(result,
+            new QuantManifest { FamilyRunShares = FamilyCompositionStudy.BuildRunShares(production) }, curation);
+        Check("KO1 the full-database step equals the production per-run family table, signal for signal",
+            agreement.Compared == 16 && agreement.Equal == agreement.Compared, agreement.Note);
         Check("KO1 full database: the leak matrix is the identity",
             result.Leak.Where(c => c.Step == 0).All(c => c.ToFamily == c.FromFamily && c.Signal == c.BaseSignal));
         bool sums = result.Leak.GroupBy(c => (c.Step, c.Run, c.FromFamily)).All(g => KoNear(g.Sum(c => c.Fraction), 1)
-            && KoNear(g.Sum(c => c.IdentifiedContained + c.IdentifiedHomology + c.DeNovo), g.First().BaseSignal))
+            && KoNear(g.Sum(c => c.IdentifiedKept + c.IdentifiedHomology + c.DeNovo), g.First().BaseSignal))
             && result.LeakSummary.GroupBy(s => (s.Step, s.FromFamily)).All(g => KoNear(g.Sum(s => s.Fraction.Mean!.Value), 1));
         Check("KO1 every row of L adds up to 100% of the family's full-database signal, by run and as means", sums);
 
         string Family(int id) => WithholdingDestination.Family(id);
         Check("KO1 recovered: a withheld protein's peptides come back through a homolog in the same family",
             KoNear(KoLeak(result, 1, 1, Family(1), 0), 1) && KoNear(KoLeak(result, 1, 1, Family(1), 1), 1)
-            && result.Leak.Single(c => c.Step == 1 && c.FromFamily == 1 && c.Run == result.Runs[0]).IdentifiedHomology == 100
+            && result.Leak.Single(c => c.Step == 1 && c.FromFamily == 1 && c.Run == result.Runs[0]).IdentifiedHomology == 110
             && result.Leak.Single(c => c.Step == 1 && c.FromFamily == 1 && c.Run == result.Runs[0]).DeNovo == 40);
         Check("KO1 leak: a homolog only in another family moves the signal there",
             KoNear(KoLeak(result, 1, 2, Family(3), 0), 1) && KoNear(KoLeak(result, 1, 2, Family(2), 0), 0)
@@ -307,13 +347,17 @@ internal static partial class Program
         WithholdingLadderResult tieredResult = WithholdingLadder.Run(rows, tiered, curation, plan);
         Check("KO1 the stored de novo options are used: with the recorded best-score tier only the closer homolog's family is credited",
             KoNear(KoLeak(tieredResult, 1, 9, Family(10), 0), 1) && KoNear(KoLeak(tieredResult, 1, 9, Family(10), 1), 1));
+        Check("KO1 an identified peptide the database never contained exactly is routed by its full-database targets, and counted",
+            result.Counts.All(c => c.IdentifiedContainedInFullDatabase == 10 && c.IdentifiedSequences == 12)
+            && result.Leak.Where(c => c.Step == 1 && c.FromFamily == 1).All(c => c.IdentifiedKept == 0),
+            string.Join(",", result.Counts.Select(c => c.IdentifiedContainedInFullDatabase + "/" + c.IdentifiedSequences)));
         WithholdingRecallSummary? recall = result.RecallSummary.SingleOrDefault(r => r.Step == 1 && r.FamilyUserId == 1);
         Check("KO1 withheld signal and the part the homology route brings back are measured per family",
-            recall != null && KoNear(recall.WithheldFraction.Mean!.Value, (100.0 / 140 + 120.0 / 180) / 2) && recall.BroughtBackFraction.Mean == 1
+            recall != null && KoNear(recall.WithheldFraction.Mean!.Value, (110.0 / 150 + 140.0 / 200) / 2) && recall.BroughtBackFraction.Mean == 1
             && result.RecallSummary.Single(r => r.Step == 1 && r.FamilyUserId == 2).BroughtBackFraction.Mean == 0);
         WithholdingStepCounts species = result.Counts.Single(c => c.Step == 1);
-        Check("KO1 route counts: five identified sequences lose containment and four of them map by homology",
-            species.IdentifiedHomologySequences == 5 && species.IdentifiedHomologyMapped == 4 && result.Counts.Single(c => c.Step == 0).IdentifiedHomologySequences == 0,
+        Check("KO1 route counts: six identified sequences lose every full-database target and five of them map by homology",
+            species.IdentifiedHomologySequences == 6 && species.IdentifiedHomologyMapped == 5 && species.IdentifiedKeptSequences == 6 && result.Counts.Single(c => c.Step == 0).IdentifiedHomologySequences == 0,
             species.IdentifiedHomologySequences + "/" + species.IdentifiedHomologyMapped);
         Check("KO1 composition shares, shared, unattributed and contaminants add up to the run's measured signal",
             result.Composition.GroupBy(c => (c.Step, c.Run)).All(g => KoNear(g.Sum(c => c.StepShare), 1) && KoNear(g.Sum(c => c.FullShare), 1)));

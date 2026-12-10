@@ -91,35 +91,35 @@ namespace FamilyQuant
                 new("ladder_steps.csv", "Ladder steps",
                     new[] { "step", "step_label", "rank", "taxon_id", "taxon_name", "basis", "withheld_targets", "withheld_decoys",
                         "withheld_contaminants", "fallback_decided_targets", "undetermined_targets", "remaining_targets",
-                        "identified_sequences", "identified_contained_sequences", "identified_homology_sequences",
+                        "identified_sequences", "identified_contained_in_full_database", "identified_kept_sequences", "identified_homology_sequences",
                         "identified_homology_mapped", "de_novo_sequences", "de_novo_mapped" },
                     result.Plan.Steps.Select(s =>
                     {
                         WithholdingStepCounts c = counts.GetValueOrDefault(s.Index) ?? new WithholdingStepCounts();
                         return (IReadOnlyList<string>)new[] { N(s.Index), s.Label, s.Rank, N(s.TaxonId), s.TaxonName, s.Basis, N(s.WithheldTargets),
                             N(s.WithheldDecoys), N(s.WithheldContaminants), N(s.FallbackDecidedTargets), N(s.UndeterminedTargets),
-                            N(s.RemainingTargets), N(c.IdentifiedSequences), N(c.IdentifiedContainedSequences),
+                            N(s.RemainingTargets), N(c.IdentifiedSequences), N(c.IdentifiedContainedInFullDatabase), N(c.IdentifiedKeptSequences),
                             N(c.IdentifiedHomologySequences), N(c.IdentifiedHomologyMapped), N(c.DeNovoSequences), N(c.DeNovoMapped) };
                     }).ToArray()),
 
                 new("leak_matrix.csv", "Leak matrix, mean over runs (fractions of the row family's full-database signal)",
                     new[] { "step", "step_label", "from_family_user_id", "from_family", "to", "to_family_user_id", "to_family",
-                        "mean_fraction", "sd_fraction", "runs", "mean_identified_contained", "mean_identified_homology", "mean_de_novo" },
+                        "mean_fraction", "sd_fraction", "runs", "mean_identified_kept", "mean_identified_homology", "mean_de_novo" },
                     result.LeakSummary.Select(s => (IReadOnlyList<string>)new[] { N(s.Step), StepLabel(s.Step), N(s.FromFamily),
                         FamilyLabel(s.FromFamily), s.To, N(s.ToFamily), FamilyLabel(s.ToFamily), R(s.Fraction.Mean),
-                        R(s.Fraction.StandardDeviation), N(s.Fraction.RunCount), R(s.IdentifiedContained.Mean),
+                        R(s.Fraction.StandardDeviation), N(s.Fraction.RunCount), R(s.IdentifiedKept.Mean),
                         R(s.IdentifiedHomology.Mean), R(s.DeNovo.Mean) }).ToArray()),
 
                 new("leak_matrix_by_run.csv", "Leak matrix by run (ion current, measured envelope)",
                     new[] { "step", "step_label", "run", "from_family_user_id", "from_family", "to", "to_family_user_id", "base_signal",
-                        "signal", "fraction", "identified_contained", "identified_homology", "de_novo" },
+                        "signal", "fraction", "identified_kept", "identified_homology", "de_novo" },
                     result.Leak.Select(c => (IReadOnlyList<string>)new[] { N(c.Step), StepLabel(c.Step), c.Run, N(c.FromFamily),
                         FamilyLabel(c.FromFamily), c.To, N(c.ToFamily), R(c.BaseSignal), R(c.Signal), R(c.Fraction),
-                        R(c.IdentifiedContained), R(c.IdentifiedHomology), R(c.DeNovo) }).ToArray()),
+                        R(c.IdentifiedKept), R(c.IdentifiedHomology), R(c.DeNovo) }).ToArray()),
 
                 new("recovery.csv", "Recovery per family (L[X to X]) with its route split and the withheld signal brought back",
                     new[] { "step", "step_label", "family_user_id", "family", "full_signal", "mean_recovery", "sd_recovery", "runs",
-                        "mean_identified_contained", "mean_identified_homology", "mean_de_novo", "mean_withheld_fraction",
+                        "mean_identified_kept", "mean_identified_homology", "mean_de_novo", "mean_withheld_fraction",
                         "sd_withheld_fraction", "mean_brought_back_of_withheld", "sd_brought_back_of_withheld", "runs_with_withheld" },
                     result.Plan.Steps.SelectMany(s => result.Families.Select(f =>
                     {
@@ -127,7 +127,7 @@ namespace FamilyQuant
                         WithholdingRecallSummary? w = result.RecallSummary.FirstOrDefault(x => x.Step == s.Index && x.FamilyUserId == f.FamilyUserId);
                         return (IReadOnlyList<string>)new[] { N(s.Index), s.Label, N(f.FamilyUserId), FamilyLabel(f.FamilyUserId), R(f.FullSignal),
                             R(r?.Fraction.Mean), R(r?.Fraction.StandardDeviation), N(r?.Fraction.RunCount ?? 0),
-                            R(r?.IdentifiedContained.Mean), R(r?.IdentifiedHomology.Mean), R(r?.DeNovo.Mean),
+                            R(r?.IdentifiedKept.Mean), R(r?.IdentifiedHomology.Mean), R(r?.DeNovo.Mean),
                             R(w?.WithheldFraction.Mean), R(w?.WithheldFraction.StandardDeviation),
                             R(w?.BroughtBackFraction.Mean), R(w?.BroughtBackFraction.StandardDeviation), N(w?.BroughtBackFraction.RunCount ?? 0) };
                     })).ToArray()),
