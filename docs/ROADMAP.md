@@ -1,23 +1,21 @@
 # FamilyQuant 2.0 roadmap (remaining work only)
 
-Version 23, 2026-11-14 14:53 (Pacific), release 2.1.20. Theme: families made only of contaminants leave the family ranking and the pie, into one explicit "contaminants" row.
+Version 24, 2026-12-10 15:00 (Pacific), no release. Theme: the analyses the manuscript needs, built as FamilyQuant features (reference comparison, protein-unique against family-unique signal, a withholding ladder) and the paper's benchmark on 2.1.20.
 Finished rows leave this file and go to `docs/ROADMAP-archive.md`; the needle restarts at zero with each version.
 
-Version 22 delivered 11 of 12 steps, now in the archive: 2.1.19 (the report exports after Fetch UniProt families; empty Review grouping tabs hidden). Its last open step, AP5, is carried here.
+Version 23 delivered 19 of 20 steps, now in the archive: 2.1.20 (contaminant-only families in one row, Save families as (.fcf), From TIC to families, five base names, the TIC remainder split, log-log diversity; CT3, CT4). Its last open step, AP5, is carried here.
 
 ## The goal, in Paulo's and Ana's words
 
-- Ana, 11-14: "A tripsina está aparecendo no summary de famílias, mas ela é contaminante, nesta família só tem 3 proteínas de boi e porco, nenhuma de veneno, como pode ter passado nos filtros que eliminam contaminante da quantificação?"
-- Paulo, 11-14: "please fix and release new version"
-
-What the desk found (11-14): family 14873 holds `contaminant_Q29463|TRY2_BOVIN`, `contaminant_P00761|TRYP_PIG` and `contaminant_P00760|TRY1_BOVIN`, all correctly marked. Contaminants are excluded from grouping, from protein counts and from the Family checklist counts, and View hides them; but the family signal shares (Results chart, pie, HTML, Word and workbook reports) rank a family made only of contaminants like any other (Help: display filters "never change a number"). On the desk's copy of her project, 47 contaminant-only families carry signal, 0.192% of all measured peptide signal; trypsin alone 0.139%, in her top 15.
+- Paulo, 12-10, relayed by the manuscript session: "Yes, build them" (the three analyses below, as FamilyQuant features).
+- The manuscript session, 12-10: every reviewer critique resolved, the abstract's numbers from FamilyQuant itself, on one stated base that closes to 100%.
 
 ## Rules every worker follows
 
 1. **Only the program makes results.** Python may investigate or check a number, never make one that reaches a person.
 2. **No exception lists.** No family, protein, Pfam or keyword literal in a rule; evidence and data decide, and what a user chooses is stored in the project. Nothing the user sees names an organism, a venom, a toxin or a sample's numbers (D21; the suite tests it). Protein family and domain names (for example serum albumin, whey acidic protein domain) are protein names, not samples (desk ruling 11-06 on Z12p2c).
 3. **No function is lost.** The feature ledger is the contract: only Paulo can drop a row. A rename keeps the function; a ledger row that pins an old name is mapped in the ledger's "Added contracts after the frozen source" section, never edited to make a check pass.
-4. **Numbers stay equal unless a step says otherwise.** In this version no step changes a stored quantity or which family a protein gets; CT1 moves the signal of contaminant-only families into one contaminants row and changes no other value.
+4. **Numbers stay equal unless a step says otherwise.** In this version no step changes a stored quantity, a family assignment or any existing report number: RC1, PU1 and KO1 add new studies beside them.
 5. **Deployable at every merge.** One step per commit, with its test; tests go into DefaultSuite. Builders run focused checks; the desk runs the whole suite once per release (D61 mode).
 6. **A step counts as done when the reviewer approves it** (Paulo, 11-05 13:41: "many approvals and no green boxes?"). Each release still ships only after its own full suite (RL11 in this version) is green on the merged commit; a suite failure reopens the step it points to until the fix is approved.
 7. **A family panel is user data.** Ana's families, domains, subclasses and decisions live in her file and the project, never in code.
@@ -26,21 +24,20 @@ What the desk found (11-14): family 14873 holds `contaminant_Q29463|TRY2_BOVIN`,
 10. **No em dashes or en dashes** in anything written, UI text included.
 11. **Steps stay small.** A step that hides several pieces of work is split, so the needle shows real progress.
 12. **Never install on this PC** (D31): Setup runs in test mode only.
-13. **Ana's data stays with Anthropic models.** The desk and FQGroup read only the desk's copies under `D:/FamilyQuant-data/out-desk`; counts leave, rows do not; nothing of hers is committed (D121).
+13. **Ana's data stays with Anthropic models.** The desk, FQGroup and FQKnock read only the desk's copies under `D:/FamilyQuant-data/out-desk`; counts leave, rows do not; nothing of hers is committed (D121).
 
 ## The team
 
-| Name | Engine | Role in version 23 | Worktree |
+| Name | Engine | Role in version 24 | Worktree |
 |---|---|---|---|
-| Orchestrator | Claude, main session | Routes the review, merges, runs the release, keeps this file and the board true; runs the real-data walk (CT2) and writes the message to Ana (AQ5) | |
-| FQHtml (HT) | Sol 6.1 xhigh | CT1, then LG1 (it built the Fold buckets' pie in 2.1.18) | `D:/FamilyQuant-wt/html-tabs` |
-| FQRev (RV) | Grok 4.7 xhigh | Reviews CT1, TM1, WD1 and LG1 and fixes small defects itself | `D:/FamilyQuant-wt/review` |
-| FQDeNovo (DN) | Sol 6.1 xhigh | FS1, the package (RL12) and the website folder's version line (SI4) | `D:/FamilyQuant-wt/denovo` |
-| FQGroup (OJ) | Opus 5.5 xhigh, Juliana's account | RS1, SC1 and the deck's screens on her data (D121) | `D:/FamilyQuant-wt/group` |
-| FQSimple (SM) | Sol 6.1 xhigh | TM1, WD1 | `D:/FamilyQuant-wt/simple` |
-| FQKimi (KM) | Kimi K3.1 Pro | Reviews RS1 and FS1 | `D:/FamilyQuant-wt/review-kimi` |
+| Orchestrator | Claude, main session | Runs the benchmark on 2.1.20 (BM1) and each new study on it (RC2, PU2, KO2), routes reviews, merges, keeps this file and the board true, answers the manuscript session | |
+| FQRef (RF) | Sol 6.1 xhigh | RC1, compare with a published composition | `D:/FamilyQuant-wt/ref` |
+| FQUniq (UQ) | Sol 6.1 xhigh | PU1, protein-unique against family-unique signal | `D:/FamilyQuant-wt/unique` |
+| FQKnock (KN) | Opus 5.5 xhigh, Juliana's account | KO1, the withholding ladder (in-place knockout); may read the desk's benchmark copy (D121) | `D:/FamilyQuant-wt/knock` |
+| FQRevG (RG) | Grok 4.7 xhigh | Reviews and fixes small defects | launched with the first READY |
+| FQRevK (RK) | Kimi K3.1 Pro | Reviews the step Grok did not take | launched with the first READY |
 
-FQGroup may read the desk's copies of Ana's data (D121); every other worker sees code and synthetic data only.
+FQKnock may read the desk's copy of Ana's benchmark under `D:/FamilyQuant-data/out-desk/paper` (D121); every other worker sees code and synthetic data only.
 
 ## Design rules for the look (hard requirements)
 
@@ -54,63 +51,42 @@ FQGroup may read the desk's copies of Ana's data (D121); every other worker sees
 
 ## Workstreams
 
-Every row is a small step with its own done-check. A step is done when FQRev approves it (rule 6). Ids never change.
+Every row is a small step with its own done-check. A step is done when a reviewer approves it (rule 6). Ids never change.
 
-### W45 Contaminant families out of the ranking (FQHtml, Orchestrator)
-
-| ID | Step | Diff | Hrs | Blocked by | Opens | Done-check | Worker | Status | Prog | Cred | ETA |
-|---|---|---|---:|---|---|---|---|---|---:|---:|---:|
-| CT1 | A family whose target members are all contaminants (`SequenceLabels.IsContaminant`) is not ranked as a family: its signal goes to one row "contaminants", beside "shared between families" and "unattributed", in the Results family chart (bars and Pie), the HTML report (bars, Pie, ring) and the Word and workbook family tables; the total still closes to 100% and no other family's value changes (D133). A family mixing contaminants and other proteins stays a family. Help says so in one sentence. A failing synthetic test first | M | 1.2 |  | CT2, CT3, RL11 | The test fails on master and passes on the branch; the contaminants row equals the sum of the contaminant-only families; every other row is unchanged | HT | FQHtml | 0 | 0 |  |
-| CT2 | The desk's check on her data: the 2.1.19 walk's project (v22/xp4) quantified and exported with the candidate | L | 0.5 | CT1 | RL12, AQ5 | The trypsin family is gone from the ranking; the contaminants row is 0.19%; the venom families' shares equal 2.1.19's | Orchestrator | Orchestrator | 0 | 0 |  |
-| CT3 | Found by CT2 on her copy: the database-protein diversity study ("Proteins needed to explain", its CSV, the Word table, the HTML log-log chart and the Results chart) still listed the 47 contaminant-only families one by one (59 rows; 2.1.19 had the 13 ranked families). It keeps exactly the families the report ranks. A failing synthetic test first | L | 0.5 | CT1 | RL11 | The test fails on 1f2850e5 and passes on the branch; on her copy the table holds the 12 ranked venom families with their 2.1.19 numbers and no contaminant-only family | HT | FQHtml | 0 | 0 |  |
-| CT4 | Seen by FQGroup on her data: the HTML family bar part label prints the contaminants row's de novo part as "9.76E-06 %". Percent part labels never print E notation (three significant digits in plain decimal); payload numbers unchanged. A failing synthetic test first | L | 0.3 | CT3 | RL11 | The test fails on 809dbd48 and passes on the branch; on her copy the label reads 0.00000976 % | HT | FQHtml | 0 | 0 |  |
-
-### W47 Ana's V19 deck (FQGroup, FQSimple, FQDeNovo, FQHtml, Orchestrator)
-
-Ana's deck `FamilyQuant_V19.pptx` (11-14, 10 slides on 2.1.19). Slide 3 is the trypsin (CT1). Paulo, 11-14: "there are some other stuff, can you pack it in this version and then prepare a reposnse to her like you always did with powerpoint".
+### W48 The paper's numbers and analyses (Orchestrator, FQRef, FQUniq, FQKnock)
 
 | ID | Step | Diff | Hrs | Blocked by | Opens | Done-check | Worker | Status | Prog | Cred | ETA |
-|---|---|---|---:|---|---|---|---|---|---:|---:|---:|
-| FS1 | Slide 1: two saved files. File gets "Save families as (.fcf)...": the curated and grouped families with their evidence and her list, without any sample's quantitation, so the curated tool and the results project are separate files and Quantify never overwrites the curated one (D134). The .fqproj stays the results project. P0: what the existing Families (.fcf) export already writes | M | 1.0 |  | RL11, AQ6 | A synthetic test: the saved .fcf reopens with the same families and evidence and no quantitation; a render of the File menu | DN | FQDeNovo | 0 | 0 |  |
-| RS1 | Slides 4 and 5: the Results screen shows, from the program's own numbers, the cascade she built by hand: TIC 100%; isotope envelopes measured (% of TIC); PSM and de novo (% of measured envelopes and % of TIC, with the PSM and de novo parts); credited to families (% of PSM and de novo and % of TIC, with the PSM and de novo parts); and the counts (peptide representatives, per injection, non-redundant, families reached) (D138). P0: where each number comes from | M | 1.5 |  | RL11, AQ6 | A synthetic test that each line equals its source value; on her data (desk copy) the lines match her slide 5 (59.6, 51.4 = 44.6 + 6.8, 47.0, 86.3, 91.3) or the READY says why one differs | OJ | FQGroup | 0 | 0 |  |
-| TM1 | Slides 7, 8 and 9: one name per base everywhere (Normalize to, ring centre, captions, Signal recovery cards, Results, Help): "PSM only", "PSM and de novo", "Isotope envelopes (measured)" (was Detector envelopes, Detector isotope envelopes), "Isotope envelopes (measured and identified)" for the measured envelope of the PSM and de novo peptides, and "TIC"; "peptide-feature signal" is no longer used as a base name (D135). Labels only; no value changes | M | 1.0 |  | WD1, RL11 | A test that the old names are gone from the report and the screens and every base shows one name; renders | SM | FQSimple | 0 | 0 |  |
-| WD1 | Slide 6: under a base that holds signal that is not peptide signal (TIC, isotope envelopes measured), "Outside the shown families" splits into "other families, shared and unattributed" (peptide signal) and "not explained by PSM and de novo" (the rest of the base), both in the ring legend and its caption; under PSM only and PSM and de novo it keeps one line (D136) | M | 0.8 | TM1 | RL11 | A test of both splits summing to the old remainder; renders under TIC and PSM and de novo | SM | FQSimple | 0 | 0 |  |
-| LG1 | Slide 10: the "Abundance against database-protein diversity" chart uses log-log axes; points with a zero value sit on the axis floor with a mark and their value on hover (D137) | L | 0.6 | CT1 | RL11 | A test of the axis transform and the zero-value placement; a render | HT | FQHtml | 0 | 0 |  |
-| SC1 | Slide 2, an answer: where "Subclass not resolved" goes, and whether the lectin subclasses rest on UniProt annotation alone (no differential domain), so whether she can trust more snaclecs than true lectins. Decoded in the code and counted on her data (desk copy) | L | 0.5 |  | AQ6 | A RESULT with the code lines and the counts (how many CTL proteins carry a subclass family name, how many are unresolved, how much signal each holds) | OJ | FQGroup | 0 | 0 |  |
-| AQ6 | The deck for Ana in Portuguese, as before: one slide per point of her V19 deck, her words, what changed, her screen and the 2.1.20 screen on her data; screens rendered by FQGroup on the desk's copies | M | 1.5 | RL12, SC1 |  | The .pptx staged for Paulo with the WhatsApp text | Orchestrator | Orchestrator | 0 | 0 |  |
+|---|---|---|---|---|---|---|---|---|---|---|---|
+| BM1 | The benchmark on 2.1.20: her 38-family list walked on the 11-03 project, Quantify with her settings and the de novo of all three runs (D143), export; the abstract's numbers on one base, mean and SD of 3 runs (families, shared, unattributed, contaminants; de novo share of the family signal; families above 2% with CV; known answers) | L | 1.0 |  |  | De novo per run equals her screen (1,800 / 1,846 / 1,847); AnaG unchanged; numbers sent to the manuscript session tagged [V] | Orchestrator | Orchestrator | 0 | 0 |  |
+| RC1 | Compare with a published composition: the user types a reference table (family, percent, citation) stored in the project and maps its rows to families; FamilyQuant rescales the families present in both to 100% and reports profile overlap (sum of minima), Spearman rho with n and per-family differences, in HTML, Word, workbook and CSV; a command for a reproducible run (D142) | M | 3.0 |  | RC2 | Known-answer test fails first and passes; no existing number moves; reviewer approves | RF | FQRef | 0 | 0 |  |
+| RC2 | The desk runs RC1 on the benchmark with the two reference tables the manuscript session checked | L | 0.3 | RC1, BM1 |  | Results sent tagged [V] | Orchestrator | Orchestrator | 0 | 0 |  |
+| PU1 | Protein-unique against family-unique signal: per peptide representative, proteins and families reached; ion current kept under protein-unique only, family-unique, shared between families, unattributed and contaminants, overall and per family, per run with mean and SD, on PSM only (headline) and PSM and de novo (D140); fractions of identified peptides and their ion current matching more than one protein or family | M | 3.0 |  | PU2 | Known-answer test fails first and passes; family-unique plus shared plus unattributed plus contaminants equals the existing closure; reviewer approves | UQ | FQUniq | 0 | 0 |  |
+| PU2 | The desk runs PU1 on the benchmark | L | 0.3 | PU1, BM1 |  | Results sent tagged [V] | Orchestrator | Orchestrator | 0 | 0 |  |
+| KO1 | Withholding ladder, in-place knockout (D141): taxa withheld from attribution only at species, genus and subfamily from UniProt taxonomy, families frozen; identified peptides without a remaining protein go through the homology route; leak matrix per step in ion current, recovery per family by route, composition coherence; a command | H | 6.0 |  | KO2 | Known-answer test fails first and passes; a step that withholds nothing gives the identity; reviewer approves | KN | FQKnock | 0 | 0 |  |
+| KO2 | The desk runs KO1 on the benchmark | L | 0.5 | KO1, BM1 |  | Results sent tagged [V] | Orchestrator | Orchestrator | 0 | 0 |  |
 
-### W46 Release 2.1.20 and the answer (Orchestrator, FQDeNovo)
+### W46 Carried
 
 | ID | Step | Diff | Hrs | Blocked by | Opens | Done-check | Worker | Status | Prog | Cred | ETA |
-|---|---|---|---:|---|---|---|---|---|---:|---:|---:|
-| RL11 | The candidate: CT1, CT3, CT4, FS1, RS1, TM1, WD1 and LG1 merged after their reviews, version bump on the 31 lines of the 2.1.19 bump (0d670131), notes, ledger refresh, the full suite once (shards that crash in the browser helper rerun alone) | M | 1.0 | CT1, CT3, CT4, FS1, RS1, TM1, WD1, LG1 | RL12 | Suite line: 0 failed | Orchestrator | Orchestrator | 0 | 0 |  |
-| RL12 | Package (FQDeNovo, P10), publish as Latest, README, merge into master and push | M | 0.8 | RL11, CT2 | AQ5 | Published; digests match; offline 2.1.19 -> 2.1.20 | Orchestrator | Orchestrator | 0 | 0 |  |
-| SI4 | The staged website folder (familyquant-2.1.19, not yet uploaded) names 2.1.20 and, in one line, the contaminants row; the upload list follows | L | 0.2 | CT1, TM1 |  | Folder and list checked by the desk | SM | FQSimple | 0 | 0 |  |
-| AQ5 | Folded into AQ6 (the deck answers the trypsin too) | L | 0.1 | AQ6 |  | AQ6 done | Orchestrator | Orchestrator | 0 | 0 |  |
+|---|---|---|---|---|---|---|---|---|---|---|---|
 | AP5 | Carried. Delivery into `AnaG/Bjararaca/Relatorio`, on Paulo's word (rule 8) | L | 0.2 |  |  | Her other files unchanged by hash | Orchestrator | Paulo | 0 | 0 |  |
 
 ## Every request, traced (AP0)
 
 | Source | Request, in short | Step | Premise checked |
 |---|---|---|---|
-| Ana, 11-14 (V19 slide 3) | Trypsin (bovine and porcine, contaminants) shows in the family summary | CT1, CT2 | Desk: see the goal section |
-| V19 slide 1 | Two saved files: curated tool and results | FS1 | P0 |
-| V19 slide 2 | Where "Subclass not resolved" goes; subclasses from UniProt annotation only? | SC1 | P0 |
-| V19 slides 4, 5 | Her TIC-to-families percentages on the Results screen | RS1 | P0 |
-| V19 slide 6 | "Outside the shown families 53%" under TIC confuses | WD1 | P0 |
-| V19 slides 7, 8, 9 | "Detector envelopes" and "peptide-feature signal" are unclear and not used consistently | TM1 | P0 |
-| V19 slide 10 | Log-log scale | LG1 | P0 |
-| Paulo, 11-14 | Fix and release; pack the V19 deck in this version and answer with a deck | RL11, RL12, AQ6 | |
+| Manuscript session, 12-10 | A complete 2.1.20 run of the benchmark and the abstract's numbers on one base | BM1 | Desk: the de novo folder in AnaG/Bjararaca has run 01 only; AnaG/DeNovo_ALC-50percent has all three |
+| Manuscript session, 12-10 (Paulo: "Yes, build them") | Comparison with published compositions | RC1, RC2 | Desk: no such feature in 2.1.20 |
+| Same | Protein-unique against family-unique signal; sharing fractions | PU1, PU2 | Desk: no such feature in 2.1.20 |
+| Same | Database withholding at composition level | KO1, KO2 | Desk: needs a new search to be faithful; the in-place knockout is the FamilyQuant-only version (D141) |
 
 ## Critical path
 
-FQHtml: CT1. FQRev reviews it. The desk then runs RL11 and CT2 in parallel, FQDeNovo packages (RL12), the desk publishes, and SI4 and AQ5 follow.
-
-**After this version.** Fetch UniProt families fails once UniProt's release moves past the stored task (FQGroup's finding, 11-13); Ana is not exposed until UniProt's next release.
+BM1 first (it unblocks the abstract). RC1, PU1 and KO1 run in parallel; each is reviewed, merged on fq/v2121-analyses and run on the benchmark by the desk (RC2, PU2, KO2). No release in this version (Paulo owns publishing).
 
 ## Paulo's decisions
 
-None open. D133 is the desk's default, which Paulo can override.
+Open: whether to run PatternLab re-searches for a faithful withholding test (D141 says not without his yes).
 
 ### Decisions in force
 
@@ -118,6 +94,11 @@ The full history, D1 to D39, is in `docs/ROADMAP-archive.md`.
 
 | ID | Question | Taken |
 |---|---|---|
+| D139 | Build the three analyses the manuscript needs as FamilyQuant features? | Yes, on branches with review; no release or publishing (Paulo, 12-10, relayed by the manuscript session: "Yes, build them") |
+| D140 | Bases for protein-unique against family-unique | (a) PSM only, the headline, like-for-like with protein-level venom studies; (b) PSM and de novo, supplementary, where a de novo peptide counts as protein-unique only if all its best-score homology hits fall in one protein. Desk, agreed by the manuscript session, 12-10 |
+| D141 | How to test withholding | In-place knockout ladder, variant 1 (families frozen from the full curation): taxa withheld from attribution only, from UniProt taxonomy (species, genus, subfamily), else species and genus; no PatternLab re-searches without Paulo's explicit yes; the PSM route under a reduced database is not tested and the text says so. Desk proposal, agreed by the manuscript session, 12-10 |
+| D142 | Which external numbers the comparison uses | Only the two published percent tables (Goncalves-Machado 2016 Fig. 3C; Nicolau 2017), typed from Ana's slide 19 or from the papers, checked by the manuscript session before any computation |
+| D143 | Which de novo input the benchmark uses | AnaG/DeNovo_ALC-50percent (all three runs) at ALC >= 90, accepted only if the de novo count per run equals her screen (1,800 / 1,846 / 1,847); her AnaG/Bjararaca/DeNovoPeaks_ALL holds run 01 only |
 | D134 | Two saved files (her slide 1)? | Yes: File > Save families as (.fcf) writes the curated families without quantitation; the .fqproj is the results project (FS1). Desk default, 11-14 |
 | D135 | One name per base (her slides 7 to 9)? | PSM only; PSM and de novo; Isotope envelopes (measured); Isotope envelopes (measured and identified); TIC; "peptide-feature signal" no longer names a base (TM1). Her suggestion, 11-14 |
 | D136 | The remainder under TIC (her slide 6)? | Split into other families, shared and unattributed, and not explained by PSM and de novo (WD1). Desk default, 11-14 |
@@ -231,5 +212,8 @@ The full history, D1 to D39, is in `docs/ROADMAP-archive.md`.
 
 | Risk | Trigger | Response |
 |---|---|---|
+| The benchmark's de novo input differs from hers | BM1 | Accepted only if the per-run de novo counts equal her screen (D143) |
+| A new study moves an existing number | RC1, PU1, KO1 | Each step runs the existing report tests; PU1 checks its closure against the family table |
+| The knockout is read as a faithful withholding test | KO1, KO2 | Help and outputs say the PSM route under a reduced database is not tested (D141) |
 | A value other than the contaminant families moves | CT1 | CT1's test checks every other row is unchanged; CT2 compares her shares with 2.1.19 |
 | A family mixing contaminants and venom proteins is pulled out | CT1 | Only families whose every target member is a contaminant move |
