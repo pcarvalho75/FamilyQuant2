@@ -117,13 +117,17 @@ internal static partial class Program
                 Path.Combine(output, "recovery_by_step_" + millimetres)));
         File.WriteAllText(Path.Combine(output, "recovery_by_step.caption.txt"), WithholdingLadder.RecoveryCaption(result, units), new UTF8Encoding(false));
         files.Add("recovery_by_step.caption.txt");
-        if (plan.Steps.FirstOrDefault(s => s.Rank == "genus") is { } genus)
+        if (plan.Steps.Count > 1)
         {
+            var abbreviations = new Dictionary<int, string>();
+            string Abbreviation(int family) => abbreviations.TryGetValue(family, out string? known) ? known
+                : abbreviations[family] = WithholdingLadder.FamilyAbbreviation(result, curation, manifest, family);
             foreach (var (size, millimetres) in new[] { (FamilyQuant.Report.PublicationSize.DoubleColumn, "175mm"), (FamilyQuant.Report.PublicationSize.SingleColumn, "85mm") })
-                figures.Add(FamilyQuant.Report.PublicationFigureWriter.Write(FamilyQuant.Report.WithholdingLadderFigures.LeakHeatMap(result, units, genus.Index, size),
-                    Path.Combine(output, "leak_matrix_genus_" + millimetres)));
-            File.WriteAllText(Path.Combine(output, "leak_matrix_genus.caption.txt"), WithholdingLadder.LeakCaption(result, units, genus.Index), new UTF8Encoding(false));
-            files.Add("leak_matrix_genus.caption.txt");
+                figures.Add(FamilyQuant.Report.PublicationFigureWriter.Write(FamilyQuant.Report.WithholdingLadderFigures.LeakSteps(result, units, size, Abbreviation),
+                    Path.Combine(output, "leak_by_step_" + millimetres)));
+            File.WriteAllText(Path.Combine(output, "leak_by_step.caption.txt"), WithholdingLadder.LeakCaption(result, units,
+                FamilyQuant.Report.WithholdingLadderFigures.LeakColumns(result, units), Abbreviation), new UTF8Encoding(false));
+            files.Add("leak_by_step.caption.txt");
         }
         files.AddRange(figures.SelectMany(f => new[] { f.Svg, f.Png, f.Pdf }).Select(path => Path.GetFileName(path)));
         File.WriteAllText(Path.Combine(output, "summary.json"), JsonSerializer.Serialize(new
@@ -454,12 +458,32 @@ internal static partial class Program
             new WithholdingFigureUnit(FamilyColours.UserKey(5), "BBB", "Sharing toxin", FamilyColours.Palette[1], new HashSet<int> { 5 }),
         }, new HashSet<int> { 2, 3, 4, 8, 9, 6 }, "test");
         string bandSvg = FamilyQuant.Report.WithholdingLadderFigures.Recovery(result, twoUnits, FamilyQuant.Report.PublicationSize.SingleColumn).BuildSvg();
-        string pooledSvg = FamilyQuant.Report.WithholdingLadderFigures.LeakHeatMap(result, twoUnits, 2, FamilyQuant.Report.PublicationSize.SingleColumn).BuildSvg();
+        var threeUnits = twoUnits with
+        {
+            Units = twoUnits.Units.Append(new WithholdingFigureUnit(FamilyColours.UserKey(2), "CCC", "Leaking toxin", FamilyColours.Palette[2], new HashSet<int> { 2 })).ToArray(),
+            Others = new HashSet<int> { 3, 4, 8, 9, 6 },
+        };
+        string pooledSvg = FamilyQuant.Report.WithholdingLadderFigures.LeakSteps(result, threeUnits, FamilyQuant.Report.PublicationSize.SingleColumn, f => "F" + f).BuildSvg();
         Check("KO1 figures: abbreviations with last-step values, the other families as one key and one pooled row, whole percents and \"< 1\"",
             bandSvg.Contains(">AAA 100%<", StringComparison.Ordinal) && bandSvg.Contains(">BBB 100%<", StringComparison.Ordinal)
             && bandSvg.Contains(">other families (n = 6), median and IQR<", StringComparison.Ordinal)
-            && pooledSvg.Contains(">other families<", StringComparison.Ordinal) && pooledSvg.Contains(">(n = 6)<", StringComparison.Ordinal)
+            && pooledSvg.Contains(">other (n = 5)<", StringComparison.Ordinal)
             && pooledSvg.Contains(">70<", StringComparison.Ordinal) && WithholdingLadder.CellPercent(.004) == "< 1" && WithholdingLadder.CellPercent(0) == "0");
+        Check("KO1 panel A names the entries each step withholds; panel C splits the recovered signal by route",
+            bandSvg.Contains(">\u22125 entries<", StringComparison.Ordinal) && bandSvg.Contains(">\u22127 of 15<", StringComparison.Ordinal)
+            && bandSvg.Contains(">C</text>", StringComparison.Ordinal) && bandSvg.Contains(">exact containment<", StringComparison.Ordinal)
+            && bandSvg.Contains(">homology<", StringComparison.Ordinal));
+        var split = WithholdingLadder.RouteSplit(result, 1, result.Families.Select(f => f.FamilyUserId).ToHashSet());
+        double SameFamily(int run) => result.Leak.Where(c => c.Step == 1 && c.Run == result.Runs[run] && c.ToFamily == c.FromFamily).Sum(c => c.Signal)
+            / result.Leak.Where(c => c.Step == 1 && c.Run == result.Runs[run]).GroupBy(c => c.FromFamily).Sum(g => g.First().BaseSignal);
+        Check("KO1 panel C's route split adds up to every family's signal kept in its own family, pooled per run",
+            KoNear(split.Exact.Mean!.Value + split.Homology.Mean!.Value + split.DeNovo.Mean!.Value, (SameFamily(0) + SameFamily(1)) / 2)
+            && split.Homology.Mean > 0);
+        Check("KO1 panel B: one map per step, the leak of 1% or more lettered and its destination named, contaminants left out when empty",
+            new[] { ">Species", ">Genus", ">Subfamily", ">100 a<", "CCC \u2192 F3 100%" }.All(t => pooledSvg.Contains(t, StringComparison.Ordinal))
+            && !pooledSvg.Contains("...<", StringComparison.Ordinal)
+            && !pooledSvg.Contains(">Contam.<", StringComparison.Ordinal)
+            && FamilyQuant.Report.WithholdingLadderFigures.LeakColumns(result, threeUnits).SequenceEqual(new[] { 0, 1, 2, 3 }));
         Check("KO1 heat map rows add up to one with other families pooled",
             WithholdingLadder.LeakHeatMap(result, 2).Rows.All(r => KoNear(r.Means.Sum(m => m ?? 0), 1)));
 
@@ -480,7 +504,7 @@ internal static partial class Program
             && ProjectStore.ReadFqproj(project).manifest.TaxonLineages == null);
         string recoverySvg = File.ReadAllText(Path.Combine(output, "recovery_by_step_175mm.svg"));
         string recoveryNarrow = File.ReadAllText(Path.Combine(output, "recovery_by_step_85mm.svg"));
-        string leakSvg = File.ReadAllText(Path.Combine(output, "leak_matrix_genus_175mm.svg"));
+        string leakSvg = File.ReadAllText(Path.Combine(output, "leak_by_step_175mm.svg"));
         string recoveryCaption = File.ReadAllText(Path.Combine(output, "recovery_by_step.caption.txt"));
         Check("KO1 figures use the family colours stored in the copy: the largest family takes the first colour, labelled at the line end",
             copied.FamilyColours?.Get(FamilyColours.UserKey(1)) == FamilyColours.Palette[0]
@@ -490,19 +514,19 @@ internal static partial class Program
             !recoverySvg.Contains("withholding ladder</text>", StringComparison.Ordinal) && !recoverySvg.Contains("Sample ", StringComparison.Ordinal)
             && recoverySvg.Contains("Recovered share of the family's full-database signal (%)", StringComparison.Ordinal)
             && recoverySvg.Contains(">A</text>", StringComparison.Ordinal) && leakSvg.Contains(">B</text>", StringComparison.Ordinal)
-            && new[] { recoverySvg, recoveryNarrow, leakSvg }.All(svg => svg.Split("font-weight=\"bold\"").Length == 2)
+            && new[] { recoverySvg, recoveryNarrow }.All(svg => svg.Split("font-weight=\"bold\"").Length == 3) && leakSvg.Split("font-weight=\"bold\"").Length == 2
             && recoveryNarrow.Contains("width=\"85mm\"", StringComparison.Ordinal));
         Check("KO1 captions hold the title, the definitions, what is not tested and the per-step table",
             recoveryCaption.StartsWith("Recovery per protein family across the withholding ladder (sample Genusa speciesa, taxon 1001)", StringComparison.Ordinal)
             && recoveryCaption.Contains("The PSM route under a reduced database is not tested", StringComparison.Ordinal)
             && recoveryCaption.Contains("Recovered toxin", StringComparison.Ordinal) && recoveryCaption.Contains("Subfamily", StringComparison.Ordinal)
-            && File.ReadAllText(Path.Combine(output, "leak_matrix_genus.caption.txt")).Contains("\"< 1\" is above 0 and below 0.5%", StringComparison.Ordinal));
+            && File.ReadAllText(Path.Combine(output, "leak_by_step.caption.txt")).Contains("\"< 1\" is above 0 and below 0.5%", StringComparison.Ordinal));
         Check("KO1 command writes the CSVs, the workbook, the recovery figure and the genus heat map",
             new[] { "ladder_steps.csv", "leak_matrix.csv", "recovery.csv", "composition.csv", "coherence.csv", "withholding_ladder.xlsx",
                 "recovery_by_step_175mm.svg", "recovery_by_step_175mm.png", "recovery_by_step_175mm.pdf", "recovery_by_step_85mm.svg",
-                "recovery_by_step_85mm.png", "recovery_by_step_85mm.pdf", "recovery_by_step.caption.txt", "leak_matrix_genus_175mm.svg",
-                "leak_matrix_genus_175mm.png", "leak_matrix_genus_175mm.pdf", "leak_matrix_genus_85mm.svg", "leak_matrix_genus_85mm.png",
-                "leak_matrix_genus_85mm.pdf", "leak_matrix_genus.caption.txt", "summary.json" }.All(f => File.Exists(Path.Combine(output, f))));
+                "recovery_by_step_85mm.png", "recovery_by_step_85mm.pdf", "recovery_by_step.caption.txt", "leak_by_step_175mm.svg",
+                "leak_by_step_175mm.png", "leak_by_step_175mm.pdf", "leak_by_step_85mm.svg", "leak_by_step_85mm.png",
+                "leak_by_step_85mm.pdf", "leak_by_step.caption.txt", "summary.json" }.All(f => File.Exists(Path.Combine(output, f))));
         string again = Path.Combine(folder, "ladder-again");
         RunWithholdingLadder(new[] { "--withholding-ladder", copy, "1001", again, "--no-fetch" });
         Check("KO1 a second run reads the stored lineages without fetching and repeats every CSV byte for byte",

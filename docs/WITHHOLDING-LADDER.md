@@ -56,11 +56,18 @@ CSV tables, a workbook (one sheet per readout and step), `summary.json`, and two
 85 mm (SVG, PNG, PDF; RC1a PublicationFigureWriter) with a `.caption.txt` beside each: the figures
 carry graphics and a compact key, the captions the title, definitions and values.
 
-- `recovery_by_step` (panel A): the families the report ranks, in their FamilyColours, labelled
-  with the panel abbreviation and the last-step value (stacked with leader lines); the other
-  families as their median line and interquartile band. Families the report does not rank because
-  of a panel mapping conflict are named in the caption, not drawn.
-- `leak_matrix_genus` (panel B): those families and one pooled row of the others; columns same
-  family, other families, shared, unattributed, contaminants; a single-hue scale from the paper to
-  FamilyColours' darkest neutral, whole percents and "< 1" printed. The input project is never written; the copy in the output folder holds the
+- `recovery_by_step` (panels A and C): A, the top seven families the report ranks, in their
+  FamilyColours, labelled with the panel abbreviation (or leading words) and the last-step value
+  (stacked with leader lines); every other family in one light-grey median line and interquartile
+  band drawn first; the entries each step withholds under its label. C, under the same steps: all
+  families' pooled signal still credited to its own family, split into exact containment, homology
+  and de novo. Families the report does not rank because of a panel mapping conflict are named in
+  the caption, not drawn.
+- `leak_by_step` (panel B): one map per withholding step; rows the same seven families and one
+  pooled row of the others; columns same family, other families, unattributed, plus shared when a
+  cell reaches 1% and contaminants when a cell is above 0 (the caption says when a column is left
+  out). Same family and unattributed on a neutral scale, other families on the palette's warm accent;
+  whole percents and "< 1"; a leak of 1% or more to one family is lettered and its destinations named.
+
+The input project is never written; the copy in the output folder holds the
 lineages and any family colours assigned for the figures.
