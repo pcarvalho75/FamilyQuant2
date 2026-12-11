@@ -14,6 +14,7 @@ public sealed class PanelMembershipEdit
 {
     public const string MovedByYou = "Moved by you";
     public const string RegroupedByWords = "Regrouped by words";
+    public const string ResolvedByEvidence = "Resolved by the evidence";
     private readonly FamilyClusterFile file;
     private readonly int[] before;
     private readonly string fingerprint;
@@ -41,12 +42,17 @@ public sealed class PanelMembershipEdit
         }
         var held = after.Where(r => r.IsApplied && r.PanelFamilyKey != null && r.FamilyUserId.HasValue).GroupBy(r => r.FamilyUserId!.Value)
             .ToDictionary(g => g.Key, g => g.Select(r => r.PanelFamilyKey!).Distinct(StringComparer.Ordinal).ToArray());
-        var kind = reason == RegroupedByWords ? PanelAssignmentEvidenceKind.RegroupedByWords : PanelAssignmentEvidenceKind.MovedByYou;
+        var kind = reason switch
+        {
+            RegroupedByWords => PanelAssignmentEvidenceKind.RegroupedByWords,
+            ResolvedByEvidence => PanelAssignmentEvidenceKind.ResolvedByEvidence,
+            _ => PanelAssignmentEvidenceKind.MovedByYou,
+        };
         foreach (int i in moved)
         {
             var row = after[i];
             string previous = row.Reason;
-            foreach (string prefix in new[] { MovedByYou + ". ", RegroupedByWords + ". " })
+            foreach (string prefix in new[] { MovedByYou + ". ", RegroupedByWords + ". ", ResolvedByEvidence + ". " })
                 if (previous.StartsWith(prefix, StringComparison.Ordinal)) previous = previous[prefix.Length..];
             if (!row.IsApplied && held.TryGetValue(row.FamilyUserId!.Value, out var keys) && keys.Length == 1)
             {

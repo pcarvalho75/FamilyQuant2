@@ -20,6 +20,11 @@ public static partial class PanelEvidenceClassifier
 
     internal sealed record Resolution(string? Family, string Code, string Reason, IReadOnlyList<string>? LinkKeys = null, bool Confirmed = false);
 
+    // CF1 reads these refusals as a tie or a missing result, not as a placement outside the list.
+    internal const string NoNeighbourResultReason = "No reviewed-neighbour result is available for this protein.";
+    internal const string TiedReferenceReason = "Equally close reviewed entry ";
+    internal const string UnrecordedTiesReason = "The equally close reference identities were not recorded. Run the search again.";
+
     public static List<NeighbourReference> References(FamilyClusterFile file, EvidenceClassificationOptions options) =>
         NearestReviewed.References(file, e => EvidenceClassifier.IsInScope(e, options.ScopeTerms), options.ScopeTerms)
             .Where(r => !SequenceLabels.IsContaminant(r.Identifier) && !SequenceLabels.IsDecoy(r.Identifier)).ToList();
@@ -398,7 +403,7 @@ public static partial class PanelEvidenceClassifier
                     neighbour.QueryLength, annotated ? options.AnnotatedIdentityPercent : options.UnannotatedIdentityPercent, options.MinQueryAlignedPercent);
             if (!valid)
             {
-                reason = neighbour == null ? searched ? "No reviewed neighbour passes the search gate." : "No reviewed-neighbour result is available for this protein."
+                reason = neighbour == null ? searched ? "No reviewed neighbour passes the search gate." : NoNeighbourResultReason
                     : "The reviewed neighbour fails identity, query-residue coverage, scope, reference provenance or self-exclusion.";
                 if (neighbour != null) Flag("neighbour_refused", reason);
             }
@@ -418,7 +423,7 @@ public static partial class PanelEvidenceClassifier
                         if (other?.Evidence?.Reviewed != true || !EvidenceClassifier.IsInScope(other.Evidence, options.ScopeTerms)
                             || otherResolution.Family != link.Family)
                         {
-                            link = new(null, "neighbour_refused", "Equally close reviewed entry " + alternative.Accession
+                            link = new(null, "neighbour_refused", TiedReferenceReason + alternative.Accession
                                 + " links to a different or unresolved panel family.");
                             break;
                         }
@@ -426,7 +431,7 @@ public static partial class PanelEvidenceClassifier
                 }
                 else if (link.Family != null && neighbour!.TiedFamilies.Count > 0)
                 {
-                    link = new(null, "neighbour_refused", "The equally close reference identities were not recorded. Run the search again.");
+                    link = new(null, "neighbour_refused", UnrecordedTiesReason);
                 }
                 // A named row lists every domain of a protein without its own family, so no other row's domain conflicts.
                 bool fits = link.Family != null && !context.AllowsNamedFamily(protein.Evidence, link.Family, maskSourceLabel)

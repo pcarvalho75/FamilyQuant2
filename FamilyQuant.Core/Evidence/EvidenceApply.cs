@@ -372,7 +372,7 @@ namespace FamilyQuant.Evidence
             return new EvidenceApplyResult { Changed = true, Recipe = returned, Undo = undo };
         }
 
-        private static int MaximumId(FamilyClusterFile file) => file.MyExtendedFastaItems.Select(p => Math.Max(p.UserID, p.USearchID))
+        internal static int MaximumId(FamilyClusterFile file) => file.MyExtendedFastaItems.Select(p => Math.Max(p.UserID, p.USearchID))
             .Concat(file.LockedUserIds).Append(0).Max();
 
         private static string StateFingerprint(FamilyClusterFile file, IReadOnlyList<EvidenceAssignment>? assignments = null,

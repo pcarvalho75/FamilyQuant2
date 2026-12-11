@@ -1,0 +1,214 @@
+using FamilyQuant.Evidence;
+using System;
+using System.Collections.Generic;
+using System.Globalization;
+using System.IO;
+using System.Linq;
+using System.Text;
+
+namespace FamilyQuant.Tests;
+
+internal static partial class Program
+{
+    [TestCommandTable]
+    private static IEnumerable<TestCommand> PanelConflictCommands() =>
+    [
+        new("--resolve-panel-conflicts", 10, TestCommandPhase.Raw,
+            args => args.Length > 0 && args[0] == "--resolve-panel-conflicts", (args, _) => ResolvePanelConflictsCommand(args)),
+        new("--test-resolve-panel-conflicts", 10, TestCommandPhase.Raw,
+            args => args.Contains("--test-resolve-panel-conflicts", StringComparer.Ordinal), (_, _) =>
+        {
+            ResolvePanelConflictTests(Path.Combine(Path.GetTempPath(), "FamilyQuant.Tests", "resolve-panel-conflicts"));
+            Console.WriteLine($"===== {passed} passed, {failed} failed, {skipped} skipped =====");
+            return failed == 0 ? 0 : 1;
+        }),
+    ];
+
+    /// <summary>CF1 on the walk's path: Apply grouping, Unlock every family, a new list, Apply grouping again. The second
+    /// Apply gives each row the number of its earlier family, and the members the new proposal does not place keep it.
+    /// Resolution sends each where the proposal puts it, lists the undecidable one without moving it, leaves a project
+    /// with no conflict byte for byte, keeps a hand move, and one Undo restores the membership, labels, locks and facts.</summary>
+    private static void ResolvePanelConflictTests(string output)
+    {
+        Directory.CreateDirectory(output);
+        static FastaItemExtended Protein(string id, string name, string source, string sequence, int userId, string domain) => new()
+        {
+            SequenceIdentifier = id, Description = name + " OS=Synthetic", Sequence = sequence, UserID = userId, USearchID = userId,
+            Evidence = new() { Accession = NearestReviewed.EntryAccession(id), Family = source, Reviewed = true, Keywords = new() { "selected" },
+                Pfam = new() { new EvidenceDomain { Accession = domain } } },
+        };
+        static Panels.FamilyPanel Panel(params (string Key, string[] Domains)[] rows) => new()
+        {
+            Families = rows.Select(row => new Panels.FamilyPanelFamily { Key = row.Key, DisplayName = row.Key + " group",
+                Pfam = row.Domains.Select(domain => new Panels.FamilyPanelDomain { Accession = domain }).ToList() }).ToList(),
+        };
+        static void ApplyList(FamilyClusterFile file, Panels.FamilyPanel panel, params int[] unticked)
+        {
+            file.FamilyPanel = panel;
+            var proposal = PanelEvidenceClassifier.Propose(file, new EvidenceClassificationOptions { ScopeTerms = new[] { "selected" } });
+            EvidenceApply.Apply(file, proposal, new EvidenceApplySelection { SourceFingerprint = proposal.SourceFingerprint,
+                SelectedProteinIndices = proposal.Proteins.Where(p => p.SuggestedSelected && !unticked.Contains(p.ProteinIndex)).Select(p => p.ProteinIndex).ToArray(),
+                FamilyPanel = Panels.FamilyPanelValidation.Clone(panel) }, "fixture");
+        }
+        static FamilyClusterFile FirstList()
+        {
+            var file = new FamilyClusterFile { MyExtendedFastaItems = new()
+            {
+                Protein("sp|P55001|SYNTHETIC", "Main enzyme one", "Source main family", "AAAAAAAKCCCCCCCKGGGGGGGK", 1, "domain-a"),
+                Protein("sp|P55002|SYNTHETIC", "Main enzyme two", "Source main family", "AAAAAAAKDDDDDDDKHHHHHHHK", 2, "domain-a"),
+                Protein("sp|P55003|SYNTHETIC", "Moving binder", "Source binder family", "EEEEEEEKFFFFFFFK", 3, "domain-e"),
+                Protein("sp|P55004|SYNTHETIC", "Leaving peptide", "Source leaving family", "MMMMMMMKNNNNNNNK", 4, "domain-f"),
+                Protein("sp|P55005|SYNTHETIC", "Side toxin", "Source side family", "SSSSSSSKTTTTTTTK", 5, "domain-g"),
+                Protein("sp|P55006|SYNTHETIC", "Tied toxin", "Source tied family", "WWWWWWWKYYYYYYYK", 6, "domain-c"),
+                Protein("sp|P55007|SYNTHETIC", "Other binder", "Source other family", "PPPPPPPKQQQQQQQK", 7, "domain-b"),
+            } };
+            ApplyList(file, Panel(("main", new[] { "domain-a", "domain-e", "domain-f" }), ("side", new[] { "domain-g", "domain-c" }), ("other", new[] { "domain-b" })));
+            return file;
+        }
+        static FamilyClusterFile Walked()
+        {
+            // As --family-list-walk --unlock-all: every family unlocked through the program's action, then a new list applied.
+            // The user unticks the binder the new list places in the other row.
+            var file = FirstList();
+            EvidenceApply.PreserveIdentitiesForUnlock(file, file.LockedUserIds.ToArray()); file.LockedUserIds.Clear();
+            ApplyList(file, Panel(("main", new[] { "domain-a" }), ("side", new[] { "domain-g" }), ("other", new[] { "domain-b", "domain-e" }),
+                ("twin", new[] { "domain-c" }), ("twin2", new[] { "domain-c" })), 2);
+            return file;
+        }
+        static string State(FamilyClusterFile file) => System.Text.Json.JsonSerializer.Serialize(file);
+
+        var file = Walked(); var items = file.MyExtendedFastaItems;
+        int main = items[0].UserID, side = items[4].UserID, other = items[6].UserID, earlier = EvidenceApplyMaximumId(file);
+        var map = PanelAssignmentEvidenceStore.GetCurrentFamilyMap(file);
+        bool Resolved(FamilyClusterFile project) => PanelAssignmentEvidenceStore.GetCurrentFamilyMap(project) is { IsCurrent: true } current
+            && !current.ConflictingUserIds.Contains(project.MyExtendedFastaItems[0].UserID) && project.MyExtendedFastaItems[2].UserID == project.MyExtendedFastaItems[6].UserID
+            && project.MyExtendedFastaItems[3].UserID != project.MyExtendedFastaItems[0].UserID;
+        Check("CF1 the walk's path reproduces the conflict: applied and outside members share the reused numbers",
+            map.IsCurrent && map.ConflictingUserIds.SequenceEqual(new[] { main, side }.Order()) && items.Take(4).All(p => p.UserID == main)
+            && items[5].UserID == side && map.UserFamilies[main].HasOutsideMembers && file.EvidenceRecipe!.Assignments.Any(a => a.FamilyId == main && a.PreviousFamilyId == main));
+        Check("CF1 fails first: before resolution the main family is reported in conflict", !Resolved(file));
+        string before = State(file);
+        var plan = PanelConflictResolver.Plan(file);
+        Check("CF1 planning changes nothing", State(file) == before);
+        var resolution = PanelConflictResolver.Resolve(file);
+        var after = PanelAssignmentEvidenceStore.GetCurrentFamilyMap(file);
+        Check("CF1 passes after: the main family keeps only its applied members and maps to its row", Resolved(file)
+            && items[0].UserID == main && items[1].UserID == main && after.UserFamilies[main].PanelFamilyKey == "main" && !after.UserFamilies[main].HasConflict);
+        var moved = file.PanelProteinAssignments!.Single(row => row.ProteinIndex == 2);
+        Check("CF1 an outside member the proposal places in another row joins that row's family and takes its row",
+            items[2].UserID == other && moved.IsApplied && moved.PanelFamilyKey == "other"
+            && (moved.EvidenceKind & Panels.PanelAssignmentEvidenceKind.ResolvedByEvidence) != 0 && items[2].UserAnnotation == items[6].UserAnnotation
+            && PanelAuditCsv.BuildCsv(file).Contains(PanelMembershipEdit.ResolvedByEvidence, StringComparison.Ordinal));
+        var leaving = resolution.Plan.Moves.Single(move => move.ProteinIndex == 3);
+        Check("CF1 an outside member the proposal leaves out by its rules goes to a new locked family named after its proteins",
+            items[3].UserID == earlier + 1 && file.LockedUserIds.Contains(items[3].UserID) && items[3].UserAnnotation == "Leaving peptide OS=Synthetic"
+            && leaving.NewFamily && leaving.Rule == PanelConflictResolver.InScopeDestination && leaving.FromUserId == main
+            && !file.PanelProteinAssignments!.Single(row => row.ProteinIndex == 3).IsApplied);
+        var undecided = resolution.Plan.Undecided.SingleOrDefault();
+        Check("CF1 the tied member is listed undecided with its reason and never moved", undecided?.ProteinIndex == 5
+            && undecided.Category == PanelConflictResolver.TieCategory && items[5].UserID == side && items[5].UserAnnotation == "side group"
+            && resolution.ConflictsAfter.SequenceEqual(new[] { side }) && resolution.Plan.Moves.All(move => move.ProteinIndex != 5));
+        Check("CF1 the plan is what Resolve did, and the facts stay current", resolution.Changed && resolution.Plan.Moves.Count == 2
+            && plan.Moves.Select(m => (m.ProteinIndex, m.ToUserId)).SequenceEqual(resolution.Plan.Moves.Select(m => (m.ProteinIndex, m.ToUserId)))
+            && PanelAssignmentEvidenceStore.Current(file) != null);
+        string resolvedState = State(file);
+        Check("CF1 resolving again changes nothing more", !PanelConflictResolver.Resolve(file).Changed && State(file) == resolvedState);
+        resolution.Undo!.Restore(file);
+        Check("CF1 one Undo restores the membership, labels, locks and facts", State(file) == before && PanelAssignmentEvidenceStore.Current(file) != null);
+
+        var plain = FirstList(); string plainState = State(plain);
+        Check("CF1 a project with no conflict is untouched", PanelAssignmentEvidenceStore.GetCurrentFamilyMap(plain).ConflictingUserIds.Count == 0
+            && PanelConflictResolver.Resolve(plain) is { Changed: false, Undo: null } && State(plain) == plainState);
+        string plainPath = Path.Combine(output, Guid.NewGuid().ToString("N") + "-plain.fqproj"), plainOut = plainPath + ".out";
+        ProjectStore.WriteFqproj(plainPath, plain, Array.Empty<QuantRow>(), new QuantManifest());
+        Check("CF1 the command copies a project with no conflict byte for byte", ResolvePanelConflictsCommand(new[] { "--resolve-panel-conflicts", plainPath, plainOut }) == 0
+            && File.ReadAllBytes(Path.Combine(plainOut, "resolved.fqproj")).SequenceEqual(File.ReadAllBytes(plainPath))
+            && File.ReadAllText(Path.Combine(plainOut, "moves.csv")).Count(c => c == '\n') == 1);
+
+        var walked = Walked(); string walkedPath = Path.Combine(output, Guid.NewGuid().ToString("N") + "-walked.fqproj"), walkedOut = walkedPath + ".out";
+        ProjectStore.WriteFqproj(walkedPath, walked, Array.Empty<QuantRow>(), new QuantManifest());
+        string walkedHash = FileFingerprint.Sha256(walkedPath);
+        int exit = ResolvePanelConflictsCommand(new[] { "--resolve-panel-conflicts", walkedPath, walkedOut });
+        var reopened = exit == 0 ? ProjectStore.ReadFqproj(Path.Combine(walkedOut, "resolved.fqproj")).fcf : null;
+        string summary = exit == 0 ? File.ReadAllText(Path.Combine(walkedOut, "summary.txt")) : "";
+        Check("CF1 the command resolves a copy, leaves its input unchanged and writes the lists", exit == 0 && FileFingerprint.Sha256(walkedPath) == walkedHash
+            && reopened != null && Resolved(reopened) && reopened.MyExtendedFastaItems[5].UserID == walked.MyExtendedFastaItems[5].UserID
+            && File.ReadAllLines(Path.Combine(walkedOut, "moves.csv")).Length == 3 && File.ReadAllLines(Path.Combine(walkedOut, "undecided.csv")).Length == 2
+            && summary.Contains("Conflicts before: 2", StringComparison.Ordinal) && summary.Contains("Conflicts after (resolved project, reopened): 1", StringComparison.Ordinal));
+        Check("CF1 the command refuses an output directory that is not empty",
+            ResolvePanelConflictsCommand(new[] { "--resolve-panel-conflicts", walkedPath, walkedOut }) == 1);
+
+        // A protein moved by hand into the main family after Apply grouping stays there, listed, not moved back.
+        var hand = Walked(); var edit = PanelAssignmentEvidenceStore.BeginMembershipEdit(hand)!;
+        var step = GroupingSnapshot.Capture(hand); BatchCuration.Apply(hand, new[] { hand.MyExtendedFastaItems[6] }, hand.MyExtendedFastaItems[0].UserID, null);
+        edit.Commit(PanelMembershipEdit.MovedByYou, step);
+        var handPlan = PanelConflictResolver.Plan(hand);
+        Check("CF1 a protein moved by hand is listed undecided, not moved back by the evidence", handPlan.Undecided.Any(item => item.ProteinIndex == 6
+            && item.Category == PanelConflictResolver.HandCategory) && handPlan.Moves.All(move => move.ProteinIndex != 6));
+    }
+
+    private static int EvidenceApplyMaximumId(FamilyClusterFile file) => file.MyExtendedFastaItems.Select(p => Math.Max(p.UserID, p.USearchID))
+        .Concat(file.LockedUserIds).Append(0).Max();
+
+    /// <summary>CF1: resolves a copy of the project's panel assignment conflicts by the evidence and writes the resolved
+    /// project, moves.csv, undecided.csv and summary.txt to a fresh directory. The input is only read.</summary>
+    private static int ResolvePanelConflictsCommand(string[] args)
+    {
+        if (args.Length != 3) { Console.WriteLine("Use --resolve-panel-conflicts <project.fqproj> <fresh-outdir>."); return 1; }
+        string input = Path.GetFullPath(args[1]), output = Path.GetFullPath(args[2]);
+        if (File.Exists(output) || Directory.Exists(output) && Directory.EnumerateFileSystemEntries(output).Any())
+        { Console.WriteLine("Use a fresh, empty output directory."); return 1; }
+        string inputHash = FileFingerprint.Sha256(input);
+        var (file, rows, manifest) = ProjectStore.ReadFqproj(input);
+        var before = PanelAssignmentEvidenceStore.GetCurrentFamilyMap(file);
+        var resolution = PanelConflictResolver.Resolve(file);
+        Directory.CreateDirectory(output);
+        string resolved = Path.Combine(output, "resolved.fqproj");
+        // Nothing moved: the copy is the input's bytes.
+        if (resolution.Changed) ProjectStore.WriteFqproj(resolved, file, rows, manifest);
+        else File.Copy(input, resolved);
+        var after = PanelAssignmentEvidenceStore.GetCurrentFamilyMap(ProjectStore.ReadFqproj(resolved).fcf);
+        var plan = resolution.Plan;
+        File.WriteAllText(Path.Combine(output, "moves.csv"), PanelConflictResolver.MovesCsv(plan), new UTF8Encoding(false));
+        File.WriteAllText(Path.Combine(output, "undecided.csv"), PanelConflictResolver.UndecidedCsv(plan), new UTF8Encoding(false));
+        string summary = PanelConflictSummary(input, inputHash, before, after, plan, resolution.Changed);
+        File.WriteAllText(Path.Combine(output, "summary.txt"), summary, new UTF8Encoding(false));
+        if (FileFingerprint.Sha256(input) != inputHash) throw new InvalidDataException("The input project changed.");
+        Console.Write(summary);
+        return 0;
+    }
+
+    private static string PanelConflictSummary(string input, string inputHash, Panels.PanelFamilyMap before, Panels.PanelFamilyMap after,
+        PanelConflictPlan plan, bool changed)
+    {
+        static string N(int value) => value.ToString(CultureInfo.InvariantCulture);
+        static string Ids(IEnumerable<int> ids) => ids.Any() ? " (" + string.Join(", ", ids.Select(N)) + ")" : "";
+        var text = new StringBuilder();
+        text.Append("Resolve panel assignment conflicts by the evidence (CF1)\r\n");
+        text.Append("Input: ").Append(input).Append("\r\nInput SHA-256: ").Append(inputHash).Append("\r\n");
+        text.Append("Conflicts before: ").Append(N(before.ConflictingUserIds.Count)).Append(Ids(before.ConflictingUserIds)).Append("\r\n");
+        text.Append("Conflicts after (resolved project, reopened): ").Append(N(after.ConflictingUserIds.Count)).Append(Ids(after.ConflictingUserIds)).Append("\r\n");
+        text.Append("Proteins moved: ").Append(N(plan.Moves.Count)).Append("\r\n");
+        foreach (var group in plan.Moves.GroupBy(move => move.NewFamily ? "into a new family: " + move.Rule : "into another family of the list: " + move.Rule)
+            .OrderBy(group => group.Key, StringComparer.Ordinal))
+            text.Append("  ").Append(group.Key).Append(": ").Append(N(group.Count())).Append("\r\n");
+        text.Append("New families: ").Append(N(plan.Moves.Where(move => move.NewFamily).Select(move => move.ToUserId).Distinct().Count()))
+            .Append(Ids(plan.Moves.Where(move => move.NewFamily).Select(move => move.ToUserId).Distinct().Order())).Append("\r\n");
+        text.Append("Undecided (not moved; undecided.csv): ").Append(N(plan.Undecided.Count)).Append("\r\n");
+        foreach (var group in plan.Undecided.GroupBy(item => item.Category).OrderBy(group => group.Key, StringComparer.Ordinal))
+            text.Append("  ").Append(group.Key).Append(": ").Append(N(group.Count())).Append("\r\n");
+        text.Append("Families in conflict before, after:\r\n");
+        foreach (int id in before.ConflictingUserIds)
+        {
+            var was = before.UserFamilies[id];
+            after.UserFamilies.TryGetValue(id, out var now);
+            text.Append("  ").Append(N(id)).Append(": list rows ").Append(string.Join("; ", was.PanelKeys))
+                .Append(was.HasOutsideMembers ? " and outside members" : "").Append("; moved ").Append(N(plan.Moves.Count(move => move.FromUserId == id)))
+                .Append(", undecided ").Append(N(plan.Undecided.Count(item => item.UserId == id))).Append("; now ")
+                .Append(now == null ? "absent" : now.HasConflict ? "still in conflict" : "mapped to list row " + now.PanelFamilyKey + " without conflict")
+                .Append("\r\n");
+        }
+        text.Append("Resolved project: resolved.fqproj").Append(changed ? "" : " (an unchanged copy of the input)").Append("\r\n");
+        return text.ToString();
+    }
+}
