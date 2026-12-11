@@ -102,7 +102,10 @@ internal static partial class Program
         }
         CompositionPf2Tests(data, wide, narrow);
         string output = Path.Combine(folder, "full-export");
-        CompositionFigureExport(new[] { "--composition-figure", projectPath, output, "--pu1", pu1, "--cf1-moves", moves, "--decoys", decoys, "--top", "2" });
+        CompositionFigureExport(new[] { "--composition-figure", projectPath, output, "--pu1", pu1, "--cf1-moves", moves, "--decoys", decoys, "--top", "2",
+            "--title", "Venom composition by protein family" });
+        Check("PF2-FIG3 the command's --title reaches panel A at both widths", new[] { "85", "175" }.All(width =>
+            File.ReadAllText(Path.Combine(output, "composition_" + width + "mm.svg")).Contains(">Venom composition by protein family</text>", StringComparison.Ordinal)));
         Check("COMP1 exact producer leaves project and optional inputs byte-identical", FileFingerprint.Sha256(projectPath) == before
             && inputs.Receipts.All(receipt => receipt.Sha256 == FileFingerprint.Sha256(receipt.File)));
         Check("COMP1 exact producer writes both widths with shared source artifacts", new[] { "85", "175" }.All(width =>

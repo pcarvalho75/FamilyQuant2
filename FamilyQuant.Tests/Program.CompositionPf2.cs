@@ -14,8 +14,13 @@ internal static partial class Program
         Section("PF2-FIG3 composition figure layout and text");
         string wideSvg = wide.BuildSvg(), narrowSvg = narrow.BuildSvg();
         var wideRows = PublicationFigureSourceData.Read(wide.SourceDataCsv("synthetic.source_study.json"));
-        Check("PF2-FIG3 panel A is titled Venom composition by protein family at both widths",
-            new[] { wideSvg, narrowSvg }.All(svg => svg.Contains(">" + CompositionPublication.PanelTitle + "</text>", StringComparison.Ordinal)));
+        // The product names no organism or venom (the general-wording guard); the paper supplies its title.
+        const string paperTitle = "Venom composition by protein family";
+        var titled = CompositionPublication.Build(data, PublicationSize.DoubleColumn, paperTitle);
+        Check("PF2-FIG3 panel A carries the neutral default title, or the caller's title in the panel and the caption's first sentence",
+            new[] { wideSvg, narrowSvg }.All(svg => svg.Contains(">" + CompositionPublication.DefaultPanelTitle + "</text>", StringComparison.Ordinal))
+            && titled.BuildSvg().Contains(">" + paperTitle + "</text>", StringComparison.Ordinal)
+            && titled.Caption.StartsWith(paperTitle + ". A, ", StringComparison.Ordinal) && PublicationFigureGeometry.Check(titled).IsValid);
         Check("PF2-FIG3 contaminants are out of panel A and carried by panel B",
             !wideRows.Any(row => row["panel"] == "A" && row["series_or_family"] == "contaminants")
             && wideRows.Any(row => row["panel"] == "B" && row["series_or_family"] == "Contaminants")

@@ -42,7 +42,7 @@ public static class CompositionPublicationExport
         data.Inputs.Select(row => new[] { row.Kind, row.File, row.Sha256, row.Status }));
 
     /// <summary>One data packet supplies TABLE 1, S4 and both publication widths.</summary>
-    public static IReadOnlyList<PublicationFigureFiles> Write(CompositionFigureData data, string output)
+    public static IReadOnlyList<PublicationFigureFiles> Write(CompositionFigureData data, string output, string? panelTitle = null)
     {
         output = Path.GetFullPath(output);
         if (Directory.Exists(output) && Directory.EnumerateFileSystemEntries(output).Any()) throw new IOException("Choose a fresh composition output directory.");
@@ -70,7 +70,7 @@ public static class CompositionPublicationExport
         var figures = new List<PublicationFigureFiles>(); var captions = new List<string>();
         foreach (var size in new[] { PublicationSize.SingleColumn, PublicationSize.DoubleColumn })
         {
-            var figure = CompositionPublication.Build(data, size);
+            var figure = CompositionPublication.Build(data, size, panelTitle);
             string name = size == PublicationSize.SingleColumn ? "composition_85mm" : "composition_175mm";
             figures.Add(PublicationFigureWriter.Write(figure, Path.Combine(output, name)));
             captions.Add(name + "\n" + figure.Caption + "\n" + figure.LabelKeyText());

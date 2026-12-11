@@ -10,7 +10,8 @@ namespace FamilyQuant.Report;
 public static class CompositionPublication
 {
     public const string Title = "Family composition";
-    public const string PanelTitle = "Venom composition by protein family";
+    /// <summary>Panel A's neutral default title; a publication names its sample through the caller's title.</summary>
+    public const string DefaultPanelTitle = "Composition by protein family";
     public const string Base = "percentages of the signal credited to families, mean over runs";
     private const string MovedKey = "CF1 moved (exactly owned subset)";
     private static string N(double value) => value.ToString("R", CultureInfo.InvariantCulture);
@@ -32,8 +33,9 @@ public static class CompositionPublication
         return Math.Abs(parts.Sum(row => row.MeasuredMean!.Value) - total) <= 1e-9 ? parts : null;
     }
 
-    public static PublicationFigure Build(CompositionFigureData data, PublicationSize size)
+    public static PublicationFigure Build(CompositionFigureData data, PublicationSize size, string? panelTitle = null)
     {
+        string title = string.IsNullOrWhiteSpace(panelTitle) ? DefaultPanelTitle : panelTitle.Trim();
         bool wide = size == PublicationSize.DoubleColumn;
         double margin = wide ? 12 : 8, font = wide ? 8 : 7, small = wide ? 7 : 6;
         var figure = new PublicationFigure(size, 100, Title);
@@ -62,7 +64,7 @@ public static class CompositionPublication
             double? error = null, int? n = null, string unit = "%") => new(panel, series, category, value, unit, "composition", field,
                 Error: error, N: n, ErrorKind: error.HasValue ? "sample SD" : "");
         figure.Text(margin, 15, "A", 10);
-        figure.Text(margin + 13, 15, PanelTitle, font);
+        figure.Text(margin + 13, 15, title, font);
         figure.Text(right, 30, "CV", small, "end");
         using (figure.Source(Datum("A", "Runs", "available study runs", data.Runs.Count, "Runs.Count", unit: "runs")))
             figure.Text(margin, 30, data.Runs.Count.ToString(CultureInfo.InvariantCulture) + " runs", small);
@@ -212,20 +214,21 @@ public static class CompositionPublication
         double bottom = legendY + (movedShown ? 29 : 4);
         figure.SetHeightPoints(bottom + 10);
         figure.RegisterStudy("layout", new { AxisTicks = ticks, AxisMinimum = minimum, AxisMaximum = maximum, RowHeight = rowHeight });
-        figure.Caption = Caption(data);
+        figure.Caption = Caption(data, title);
         return figure;
     }
 
     /// <summary>The figure legend, short (about 1,200 characters): the base, the marks, where contaminants are, the CF1
     /// strip or why it is absent, the decoy check and any unavailable input. The full method text is <see cref="MethodNotes"/>.</summary>
-    public static string Caption(CompositionFigureData data)
+    public static string Caption(CompositionFigureData data, string? panelTitle = null)
     {
         ArgumentNullException.ThrowIfNull(data);
+        string title = string.IsNullOrWhiteSpace(panelTitle) ? DefaultPanelTitle : panelTitle.Trim();
         var contaminants = data.Rows.FirstOrDefault(row => row.Kind == "Contaminants");
         var family = data.Closure.SingleOrDefault(row => row.Key == "Family-unique");
         var moved = data.Closure.SingleOrDefault(row => row.Key == MovedKey);
         var decoy = data.Closure.SingleOrDefault(row => row.Unit == "PSMs");
-        var text = new StringBuilder(PanelTitle + ". A, " + Base + " (n = " + data.Runs.Count.ToString(CultureInfo.InvariantCulture)
+        var text = new StringBuilder(title + ". A, " + Base + " (n = " + data.Runs.Count.ToString(CultureInfo.InvariantCulture)
             + " runs), for the families above 1% of that signal (up to " + data.TopN.ToString(CultureInfo.InvariantCulture)
             + "); the remaining families form Others" + (data.Rows.Any(row => row.Kind == "Assignment conflicts") ? " and assignment conflicts keep their own row" : "")
             + ". Dark: identified peptides; light: de novo peptides. Dots: single runs; whiskers and printed values: mean ± sample SD (n - 1); CV = SD/mean. ");

@@ -6,6 +6,7 @@ FamilyQuant.Tests.exe --composition-figure <computed.fqproj> <fresh-outdir>
     [--cf1-moves <resolve-output/moves.csv>]
     [--decoys <decoy-check-summary.txt>]
     [--top <N>]
+    [--title <panel A title>]
 ```
 
 The command reads a computed project and completed outputs from the same canonical
@@ -18,8 +19,10 @@ selected project display labels. ENL labels therefore use the existing other-lan
 name setting; no external label table is joined by the figure. Every row uses one label
 style (PF2-FIG3): the full English label with its abbreviation at 175 mm when all of them
 fit within 45% of the width, otherwise abbreviations; abbreviations at 85 mm. The shared
-writer keeps the full label in the key. Panel A is titled "Venom composition by protein
-family". Project colours are reused from the complete native headline ranking.
+writer keeps the full label in the key. Panel A's title is the caller's `--title` (the
+paper passes "Venom composition by protein family"); without it the neutral default
+"Composition by protein family" is used, because product text names no organism or
+venom. The caption's first sentence repeats the title. Project colours are reused from the complete native headline ranking.
 
 Families with mean share strictly above 1% are ranked; up to N are shown. Remaining
 eligible families form Others. Others statistics come from the native per-run aggregate,
