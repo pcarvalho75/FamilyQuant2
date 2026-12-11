@@ -1,55 +1,65 @@
-# 2.1.21 release command and Help audit (RL13b)
+# 2.1.21 release command and Help audit (RL13b2)
 
-Static documentation audit. It launches no suite, package or analysis producer;
-the separate RL13c-early full-suite result belongs to `731569e3`.
-Published 2.1.20 (`ea4913f1`) versus integration `f27d4b4c` has nine new operational
-commands. Four more come from frozen LX1-B `0d1ae575`, merged later with
-SEAM1/LX1. All thirteen are listed in RELEASE_NOTES.md with argument order and
-source mutability. Test-only commands remain in the test catalog and inventory.
+Static documentation audit after release branch `677c89f9`, checked against analyses `d30399fb`. No application, scientific producer, suite or package is run. The early full-suite result at `731569e3` predates these changes and does not validate the later code.
 
-| Command | Registration/source | Help/reference checked |
+Names and catalogued argument order come from `d30399fb:docs/INDEX.md`, with registrations and technical references checked at the same commit. Catalog gaps are explicit: FIG1 is verified from its registration; POS1 is verified from its feature branch and remains a staged target until merged. Test-only commands stay in the test catalog.
+
+The catalog lists 11 of the 20 audited operational names. Its missing entries are --peptide-sharing, --peptide-sharing-figure, --reference-comparison, the four short-window calibration/share commands, --workflow-figure and --fetch-domain-positions. Their exact names are verified against the registered handlers below; no spelling is inferred from a feature name. RL13b2 leaves the catalog itself unchanged.
+
+| Command | Registration/source under FamilyQuant.Tests | Help/reference checked |
 | --- | --- | --- |
-| `--resolve-panel-conflicts` | FamilyQuant.Tests/Program.PanelConflicts.cs | PanelReportHelp.cs, conflict resolution |
-| `--curation-sister-audit` | FamilyQuant.Tests/Program.CurationSisterAudit.cs | PanelReportHelp.cs, sister audit; docs/INDEX.md |
-| `--resolve-sister-families` | FamilyQuant.Tests/Program.CurationSisterAudit.cs | PanelReportHelp.cs, sister resolution; docs/INDEX.md |
-| `--curation-leave-one-out` | FamilyQuant.Tests/Program.CurationLeaveOneOut.cs | Evidence/PanelEvidenceHelp.cs; docs/CURATION-LEAVE-ONE-OUT.md |
-| `--peptide-sharing` | FamilyQuant.Tests/Program.Commands.PeptideSharing.cs | HelpContent.cs, stored sharing study; docs/TEST-COMMANDS.md |
-| `--peptide-sharing-figure` | FamilyQuant.Tests/Program.Commands.PeptideSharing.cs | HelpContent.cs, read-only figure command |
-| `--reference-comparison` | FamilyQuant.Tests/Program.ReferenceComparisonCommand.cs | ReferenceComparisonHelp.cs, full invocation and geometry contract |
-| `--withholding-ladder` | FamilyQuant.Tests/Program.WithholdingLadder.cs | WithholdingLadderHelp.cs; docs/INDEX.md taxon argument and --no-fetch; LXA-code 74e800d9 for both independent scope flags |
-| `--nterm-measure` | FamilyQuant.Tests/Program.TerminalMarkers.cs | HelpContent.cs, read-only terminal-marker measurement |
-| `--prepare-short-window-calibration` | Frozen LX1-B 0d1ae575, Program.ShortWindowEvidence.cs | docs/SHORT-WINDOW-EVIDENCE.md and docs/calibration/LX1-B/README.md at that commit; pending integration |
-| `--rebuild-short-window-source` | Frozen LX1-B 0d1ae575, Program.ShortWindowEvidence.cs | docs/SHORT-WINDOW-EVIDENCE.md and docs/calibration/LX1-B/README.md at that commit; pending integration |
-| `--calibrate-short-window-evidence` | Frozen LX1-B 0d1ae575, Program.ShortWindowEvidence.cs | docs/SHORT-WINDOW-EVIDENCE.md and docs/calibration/LX1-B/README.md at that commit; pending integration |
-| `--short-window-share-change` | Frozen LX1-B 0d1ae575, Program.ShortWindowEvidence.cs | docs/SHORT-WINDOW-EVIDENCE.md and docs/calibration/LX1-B/README.md at that commit; pending integration |
+| `--resolve-panel-conflicts` | Program.PanelConflicts.cs | PanelReportHelp.cs; docs/INDEX.md; copy, moves and undecided cases |
+| `--curation-sister-audit` | Program.CurationSisterAudit.cs | PanelReportHelp.cs; read-only audit and membership-checked shares |
+| `--resolve-sister-families` | Program.CurationSisterAudit.cs | PanelReportHelp.cs; copy-only joins and strict UniProt family verdicts |
+| `--curation-leave-one-out` | Program.CurationLeaveOneOut.cs | Evidence/PanelEvidenceHelp.cs; docs/CURATION-LEAVE-ONE-OUT.md |
+| `--peptide-sharing` | Program.Commands.PeptideSharing.cs | HelpContent.cs; CSV/provenance, workbook, HTML and Word on a copy |
+| `--peptide-sharing-figure` | Program.Commands.PeptideSharing.cs | HelpContent.cs; read-only stored-study figures |
+| `--reference-comparison` | Program.ReferenceComparisonCommand.cs | ReferenceComparisonHelp.cs; mapping, typed values and strict geometry |
+| `--withholding-ladder` | Program.WithholdingLadder.cs | WithholdingLadderHelp.cs; taxon, --no-fetch and independent scope flags |
+| `--nterm-measure` | Program.TerminalMarkers.cs | HelpContent.cs; read-only measurement, saved results unchanged |
+| `--prepare-short-window-calibration` | Program.ShortWindowEvidence.cs | docs/SHORT-WINDOW-EVIDENCE.md; docs/calibration/LX1-B/README.md; merged preparation |
+| `--rebuild-short-window-source` | Program.ShortWindowEvidence.cs | Same references; retained-source replay offline |
+| `--calibrate-short-window-evidence` | Program.ShortWindowEvidence.cs | Same references; both forms/populations and recorded selection criteria |
+| `--short-window-share-change` | Program.ShortWindowEvidence.ShareChange.cs | Same references; read-only stored-measurement comparison |
+| `--set-display-labels` | Program.DisplayLabels.cs | docs/INDEX.md; ENL copy, row_code/english_label into other-language names; original text, rules, memberships and numbers retained |
+| `--calibration-figure` | Program.CalibrationFigure.cs | docs/INDEX.md; docs/CALIBRATION-FIGURE.md; retained curves/selection, no fetch or recalibration |
+| `--replot-publication-figure` | Program.PublicationSourceData.cs | docs/INDEX.md; docs/PUBLICATION-SOURCE-DATA.md; exact CSV-only scene replay |
+| `--composition-figure` | Program.Commands.Composition.cs | docs/INDEX.md; docs/COMPOSITION-FIGURE.md; --pu1, --cf1-moves, --decoys, --top; native input hashes and explicit unavailable cells |
+| `--homology-rule-study` | Program.HomologyRuleStudy.cs | docs/INDEX.md; copy, full-database per-run shares, credit changes and position provenance |
+| `--workflow-figure` | Program.Commands.Look.cs; ScreenHarness.WorkflowFigure.cs | Registration requires project then fresh output; project screens rendered off screen |
+| `--fetch-domain-positions` | POS1 2f6b9d47, Program.DomainPositionFetch.cs | docs/DOMAIN-POSITION-FETCH.md on that branch; --scope and --reuse; absent from d30399fb |
 
-The audit corrects the draft's copy/read-only distinction and replaces the old
-repository-project calibration claim with approved reviewed Swiss-Prot 2026_04.
-The required de novo protein-unique definition is retained verbatim.
+RELEASE_NOTES.md lists complete invocations. The four earlier calibration commands now refer to merged LX1-B rather than claiming that integration is pending.
 
-Help gaps for sister audit/resolution, terminal-marker measurement and stored-study
-figure export are filled in general terms. Calibration commands use their
-explicit technical reference instead of adding implementation detail to Results.
+POS1's checked syntax is:
 
-D160/D162 wording was checked against LXA-code `74e800d9`, supplied by the desk
-while in review. New computations default both rules to IdentifiedOnly for
-identified rescue, including rescue after withholding. Rule A's default remains
-pending Paulo's confirmation. AllRoutes is the independently recorded alternative
-for either rule. The exact compute.json names are SharedDomainAttributionScope
-and ShortWindowEvidenceScope; the ladder flags are --shared-domain-attribution-scope
-and --short-window-evidence-scope. Existing stored scopes and legacy guard
-semantics are retained. This wording stages the target; it does not merge the
-in-review code or extend the early suite's validation to it.
+```text
+--fetch-domain-positions <project.fqproj> <fresh-outdir>
+    [--scope hit-targets|neighbourhood|all|list <file>]
+    [--reuse <earlier.fqproj>]
+```
 
-D164 records the three study-constant provenance texts once per export in
-peptide_sharing_provenance.csv beside peptide_sharing.csv. The notes and release
-page draft describe that sidecar; the other sharing-table columns stay unchanged.
+It writes positions.fqproj, positions_fetch.csv and summary.json on a copy. Reuse requires the same accession and sequence and keeps the original source record; the remaining proteins are fetched. Domain-derived studies can become stale and need recomputation. Neither input project is rewritten. The drafts describe this release target, not a command already available at d30399fb.
 
-D155 concerns freshness of 1,950 historical ledger test receipts. Release notes
-state the explicit skip and why the legacy execution/source artifact set cannot
-be established as current proof here. Other structural and functional checks
-still run. No new proof count or completed full-suite result is claimed at RL13b.
-RL13c performs refresh/full suite after integration.
+S6-cmd and `--family-sensitivity` are absent from d30399fb. They are held out of available-command claims. Once merged, add the exact catalogued invocation and read-only/copy behavior to the notes and both drafts.
 
-The new section has no em or en dash. Historical release notes are preserved
-unchanged. The release remains staged, not published.
+## Behavior changes checked
+
+- ENL selects approved other-language display names through the list's existing column; figures do not join an external label table.
+- SUPP1 S3 plots retained Rule B calibration, both forms/populations, the recorded point and unavailable accepted denominators.
+- FIGD adds exact drawn-value CSV, native study JSON, caption and full label key. Replay reads the CSV alone and recomputes no scientific quantity.
+- COMP1 reuses native means, SD, CV and identified/de novo parts. Optional PU1/CF1/decoy inputs use native formats and recorded hashes; unavailable cells retain NA and a reason.
+- RC1-geo2 places labels inside their bands, clears near-zero markers and lifts wide titles. Both 85 and 175 mm scenes pass the same gate; plotted values do not change.
+- D164 writes three study-constant texts once in peptide_sharing_provenance.csv beside peptide_sharing.csv; numeric columns stay unchanged. HTML is written in parts. OOM2 disk-backed tables and bounded previews are 2.1.22 work, not claimed here.
+- QS1 restores recorded paths and Quantify choices. QS1-T6 changes only the older three-isotope/one-point pair to six/three for the next Quantify. Other positive recorded pairs restore, and saved results remain unchanged.
+- CA1 refuses a sister with a different or mixed UniProt family; shared domains alone do not override that refusal.
+
+## Pending Rule A default and release gates
+
+**Rule A:** IdentifiedOnly by default, pending Paulo's confirmation (D162).
+
+That isolated sentence is repeated verbatim in the release notes and both public drafts so it can be changed independently. Rule B defaults to IdentifiedOnly (D160). The independent compute.json names are SharedDomainAttributionScope and ShortWindowEvidenceScope; ladder flags are --shared-domain-attribution-scope and --short-window-evidence-scope. AllRoutes remains an explicit alternative. Reopened projects retain recorded scopes; an absent guard stays OFF, and a historical guard without Scope keeps its original AllRoutes meaning. Identified-only includes rescue after withholding.
+
+D155 explicitly skips freshness validation of 1,950 historical ledger receipts whose current execution/source artifacts cannot be established as a complete set. Structural and functional checks still run. This audit claims no new receipt proof count, completed final full suite, package validation or publication. RL13c performs final integration checks; publication still needs Paulo's word.
+
+The current release section and updated drafts contain no em or en dash. Historical release sections are preserved byte for byte. No program file, pinned ledger row or scientific result is changed by RL13b2.
