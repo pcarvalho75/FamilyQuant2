@@ -13,7 +13,7 @@ public enum PublicationSize { SingleColumn, DoubleColumn }
 
 /// <summary>One vector scene in typographic points. SVG text stays text. The same SVG is rendered
 /// offline by Edge to PNG and PDF; no analysis, plotting or number formatting occurs in the browser.</summary>
-public sealed class PublicationFigure
+public sealed partial class PublicationFigure
 {
     private static readonly XNamespace Svg = "http://www.w3.org/2000/svg";
     private readonly List<XElement> marks = new();
@@ -42,19 +42,19 @@ public sealed class PublicationFigure
         if (!double.IsFinite(points) || points < MinimumTextPoints) throw new ArgumentOutOfRangeException(nameof(points),
             "Publication text is below the selected width's minimum print size.");
         if (anchor is not ("start" or "middle" or "end")) throw new ArgumentException("Unknown text anchor.", nameof(anchor));
-        marks.Add(new XElement(Svg + "text", new XAttribute("x", N(x)), new XAttribute("y", N(y)),
+        AddMark(new XElement(Svg + "text", new XAttribute("x", N(x)), new XAttribute("y", N(y)),
             new XAttribute("font-size", N(points)), new XAttribute("text-anchor", anchor), new XAttribute("fill", fill),
             new XAttribute("font-weight", bold ? "500" : "400"), new XAttribute("font-style", italic ? "italic" : "normal"),
             new XAttribute("font-variant-numeric", "tabular-nums"), text));
     }
     public void Line(double x1, double y1, double x2, double y2, string colour, double width = .6) =>
-        marks.Add(new XElement(Svg + "line", new XAttribute("x1", N(x1)), new XAttribute("y1", N(y1)),
+        AddMark(new XElement(Svg + "line", new XAttribute("x1", N(x1)), new XAttribute("y1", N(y1)),
             new XAttribute("x2", N(x2)), new XAttribute("y2", N(y2)), new XAttribute("stroke", colour), new XAttribute("stroke-width", N(width))));
     public void Circle(double x, double y, double radius, string fill, string stroke = "none", double width = .8) =>
-        marks.Add(new XElement(Svg + "circle", new XAttribute("cx", N(x)), new XAttribute("cy", N(y)), new XAttribute("r", N(radius)),
+        AddMark(new XElement(Svg + "circle", new XAttribute("cx", N(x)), new XAttribute("cy", N(y)), new XAttribute("r", N(radius)),
             new XAttribute("fill", fill), new XAttribute("stroke", stroke), new XAttribute("stroke-width", N(width))));
     public void Path(string path, string fill, string stroke = "none", double width = .8) =>
-        marks.Add(new XElement(Svg + "path", new XAttribute("d", path), new XAttribute("fill", fill),
+        AddMark(new XElement(Svg + "path", new XAttribute("d", path), new XAttribute("fill", fill),
             new XAttribute("stroke", stroke), new XAttribute("stroke-width", N(width)), new XAttribute("stroke-linejoin", "round")));
     public void TagLast(string familyKey, string label, string value = "", string profile = "")
     {
@@ -78,6 +78,10 @@ public sealed class PublicationFigure
 public sealed record PublicationFigureFiles(string Svg, string Png, string Pdf, int Dpi, int PixelWidth, int PixelHeight)
 {
     public PublicationGeometryResult Geometry { get; init; } = new("", 0, Array.Empty<PublicationGeometryIssue>());
+    public string SourceData { get; init; } = "";
+    public string SourceStudy { get; init; } = "";
+    public string LabelKey { get; init; } = "";
+    public string Caption { get; init; } = "";
 }
 
 public static class PublicationFigureWriter
@@ -87,9 +91,12 @@ public static class PublicationFigureWriter
     {
         if (dpi < 72 || dpi > 1200) throw new ArgumentOutOfRangeException(nameof(dpi), "Use 72 to 1200 DPI.");
         string full = Path.GetFullPath(basename);
-        string[] destinations = { full + ".svg", full + ".png", full + ".pdf", full + ".geometry.txt" };
+        string[] destinations = { full + ".svg", full + ".png", full + ".pdf", full + ".geometry.txt",
+            full + ".source_data.csv", full + ".source_study.json", full + ".label_key.txt", full + ".caption.txt" };
         if (destinations.Any(File.Exists)) throw new IOException("Choose a new publication figure basename.");
         Directory.CreateDirectory(Path.GetDirectoryName(full)!);
+        string sourceData = figure.SourceDataCsv(Path.GetFileName(destinations[5]));
+        string sourceStudy = figure.SourceStudyJson();
         var geometry = PublicationFigureGeometry.Check(figure);
         File.WriteAllLines(destinations[3], geometry.Lines, new UTF8Encoding(false));
         if (!geometry.IsValid) throw new PublicationGeometryException(geometry);
@@ -134,7 +141,12 @@ public static class PublicationFigureWriter
             SetPngDpi(png, dpi);
             File.WriteAllText(destinations[0], svg, new UTF8Encoding(false));
             File.Copy(png, destinations[1]); File.Copy(pdf, destinations[2]);
-            return new(destinations[0], destinations[1], destinations[2], dpi, width, height) { Geometry = geometry };
+            File.WriteAllText(destinations[4], sourceData, new UTF8Encoding(false));
+            File.WriteAllText(destinations[5], sourceStudy, new UTF8Encoding(false));
+            File.WriteAllText(destinations[6], figure.LabelKeyText(), new UTF8Encoding(false));
+            File.WriteAllText(destinations[7], figure.CaptionText(), new UTF8Encoding(false));
+            return new(destinations[0], destinations[1], destinations[2], dpi, width, height)
+                { Geometry = geometry, SourceData = destinations[4], SourceStudy = destinations[5], LabelKey = destinations[6], Caption = destinations[7] };
         }
         finally
         {

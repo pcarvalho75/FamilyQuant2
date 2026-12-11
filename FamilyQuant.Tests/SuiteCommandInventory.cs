@@ -562,6 +562,8 @@ internal static class SuiteCommandInventory
         SuiteCommandRule.Covered("--test-report-sta", "FamilyQuant.Tests.Program.ReportStaChecks(System.String)"),
         SuiteCommandRule.Covered("--test-family-colour-publication", "FamilyQuant.Tests.Program.FamilyColourPublicationTests()"),
         SuiteCommandRule.Covered("--test-publication-geometry", "FamilyQuant.Tests.Program.PublicationGeometryTests(System.String)"),
+        SuiteCommandRule.Covered("--test-publication-source-data", "FamilyQuant.Tests.Program.PublicationSourceDataTests()"),
+        SuiteCommandRule.Excluded("--replot-publication-figure", "Selected-file producer is exercised by PublicationSourceDataTests in DefaultSuite: CSV-only replay writes all publication sidecars with identical SVG and unchanged input bytes."),
         SuiteCommandRule.Covered("--test-reference-comparison", "FamilyQuant.Tests.Program.ReferenceComparisonTests()"),
         SuiteCommandRule.Excluded("--reference-comparison", "Selected-input reproducibility producer writes a copied project and reports to a fresh directory; ReferenceComparisonTests runs this exact native route with synthetic inputs and verifies its source hash and outputs in DefaultSuite."),
         SuiteCommandRule.Covered("--test-report-stored", "FamilyQuant.Tests.Program.ReportStoredChecks()"),

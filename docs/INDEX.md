@@ -97,6 +97,8 @@ Invoke each flag with `& $testExe <flag>` after building. Dispatch and arity are
 
 | Flag | Coverage |
 |---|---|
+| `--test-publication-source-data` | FIGD known answers for RC1, PU1, KO1 recovery/routes/maps and a workflow; exact CSV-only vector replay, SD/IQR/n, map cells, label keys and inert replay validation |
+| `--replot-publication-figure <source_data.csv> <fresh-basename> [dpi]` | Recreate SVG, PNG, PDF, caption and source sidecars from a publication CSV alone; no project or study recomputation; see [source-data format](PUBLICATION-SOURCE-DATA.md) |
 | `--test-core-boundary` | Core/App ownership, references and resource contract |
 | `--test-dependencies` | Cache compatibility, package removal and shared numeric control contracts |
 | `--test-usearch-binary [published-Core-assembly]` | Pinned USEARCH bytes in the checkout, running Core and optional publish payload |
