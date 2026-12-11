@@ -1,5 +1,7 @@
 # PU1 manuscript figure revision, M3
 
+The later M4 presentation revision supersedes these images; see [PU1-FIGURE2-VALIDATION.md](PU1-FIGURE2-VALIDATION.md). M5's independent numeric corrections are recorded separately in [PU1-FIX-VALIDATION.md](PU1-FIX-VALIDATION.md).
+
 Base: `a8626686`, whose numeric study is under review. This revision changes the drawing, its export helper and documentation. The quantitation engine, stored model and report-table projection are unchanged.
 
 Panel A contains one 100% bar per rule. The protein-unique part is solid, the additional family-unique part is unfilled for protein-unique and tinted for family-unique, and residuals use the fixed shared/unattributed/contaminant greys. Whole-percent direct readings show 42% versus 97% on the same PSM-only base. Six compact lines give means and sample SD to one decimal. Family-only uncertainty comes from paired run differences, including their covariance, rather than subtracting SDs.

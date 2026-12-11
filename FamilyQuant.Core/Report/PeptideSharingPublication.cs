@@ -67,8 +67,9 @@ public static class PeptideSharingPublication
             .ToDictionary(s => s.FamilyUserId!.Value, s => 100 * (s.Mean ?? 0));
         var ranked = grouping.ListedFamilies.OrderByDescending(f => family.GetValueOrDefault(f.FamilyUserId))
             .ThenBy(f => f.FamilyUserId).Select(f => f.FamilyUserId).ToArray();
-        int limit = size == PublicationSize.SingleColumn ? 8 : ranked.Length;
-        var shown = ranked.Take(limit).ToArray();
+        var eligible = ranked.Where(id => family.GetValueOrDefault(id) > 1).ToArray();
+        int limit = size == PublicationSize.SingleColumn ? 8 : eligible.Length;
+        var shown = eligible.Take(limit).ToArray();
         string Label(int id)
         {
             string key = study.ColourKeys[id];
@@ -82,7 +83,7 @@ public static class PeptideSharingPublication
         }
         var rows = shown.Select(id => new PeptideSharingPublicationRow(new[] { id }, Label(id),
             protein.GetValueOrDefault(id), family.GetValueOrDefault(id), project.FamilyColours.Get(study.ColourKeys[id]), false)).ToList();
-        int[] others = grouping.OtherFamilies.Select(f => f.FamilyUserId).Concat(ranked.Skip(limit)).Distinct().Order().ToArray();
+        int[] others = grouping.OtherFamilies.Select(f => f.FamilyUserId).Concat(ranked.Except(shown)).Distinct().Order().ToArray();
         rows.Add(new(others, "Others", others.Sum(id => protein.GetValueOrDefault(id)), others.Sum(id => family.GetValueOrDefault(id)),
             FamilyColours.Neutral("others"), true));
         var duplicates = rows.GroupBy(r => r.Label, StringComparer.OrdinalIgnoreCase).Where(g => g.Count() > 1)
@@ -121,18 +122,29 @@ public static class PeptideSharingPublication
         bool wide = size == PublicationSize.DoubleColumn;
         double width = (wide ? 175 : 85) * 72 / 25.4, margin = wide ? 12 : 8;
         double labelWidth = wide ? 154 : 73, barX = margin + labelWidth + (wide ? 10 : 7);
-        double pairRight = width - margin - (wide ? 36 : 30), ratioRight = width - margin;
-        double plotWidth = width - margin - barX - (wide ? 92 : 85);
+        double pairRight = width - margin - (wide ? 64 : 30), ratioRight = width - margin;
+        double plotWidth = width - margin - barX - (wide ? 140 : 85);
         double font = wide ? 8 : 7;
         var rowLabels = rows.Select(r => Wrap(r.Label, Math.Max(12, (int)(labelWidth / (font * .52)))).ToArray()).ToArray();
         var rowHeights = rowLabels.Select(lines => Math.Max(wide ? 20 : 23, lines.Length * (font + 2) + 6)).ToArray();
-        double bTop = wide ? 148 : 193, rowTop = bTop + 13, chartBottom = rowTop + rowHeights.Sum();
-        var figure = new PublicationFigure(size, (chartBottom + 22) * 25.4 / 72, PeptideSharingReport.Title);
+        const double bTop = 132;
+        double rowTop = bTop + (wide ? 32 : 42), chartBottom = rowTop + rowHeights.Sum();
+        var figure = new PublicationFigure(size, (chartBottom + 41) * 25.4 / 72, PeptideSharingReport.Title);
         string muted = FamilyColours.Neutral("others"), accent = FamilyColours.Palette[0], additional = Tint(accent);
         void Rect(double x, double y, double w, double h, string fill, string stroke = "none", double line = .5)
         {
             if (w <= 0) return;
             figure.Path("M " + N(x) + " " + N(y) + " h " + N(w) + " v " + N(h) + " h " + N(-w) + " Z", fill, stroke, line);
+        }
+        void Discarded(double x, double y, double w, double h)
+        {
+            Rect(x, y, w, h, Tint(FamilyColours.Neutral("shared between families")));
+            for (double offset = -h; offset < w; offset += 5)
+            {
+                double start = Math.Max(0, offset), end = Math.Min(w, offset + h);
+                if (end > start) figure.Line(x + start, y + h - (start - offset), x + end, y + h - (end - offset),
+                    FamilyColours.Neutral("unattributed"), .35);
+            }
         }
         var pu = Stats(Overall(study, "Protein-unique")); var fu = Stats(Overall(study, "Family-unique"));
         var extra = Additional(study);
@@ -142,53 +154,67 @@ public static class PeptideSharingPublication
             && s.Metric == PeptideSharingStudy.AssignmentConflicts)?.Mean ?? 0);
         if (!pu.Mean.HasValue || !fu.Mean.HasValue) throw new InvalidOperationException("The PSM-only publication base is unavailable.");
         figure.Text(margin, 14, "A", 10);
-        double overallX = wide ? 94 : 79, overallWidth = width - margin - overallX - (wide ? 30 : 25);
+        double overallX = barX, overallWidth = width - margin - overallX - (wide ? 30 : 25);
         var segments = new[] { (pu.Mean.Value, accent), (extra.Mean ?? 0, additional),
             (shared.Mean ?? 0, FamilyColours.Neutral("shared between families")),
             (unattributed.Mean ?? 0, FamilyColours.Neutral("unattributed")),
             (contaminants.Mean ?? 0, FamilyColours.Neutral("contaminants")) }
             .Concat(conflictPercent > 0 ? new[] { (conflictPercent, FamilyColours.Neutral("others")) } : Array.Empty<(double, string)>()).ToArray();
+        string[] residualNames = { "shared", "unattributed", "contaminants", "conflicts" };
+        int leaderCount = segments.Skip(2).Count(s => s.Item1 > 0);
+        double[] leaderX = leaderCount == 3
+            ? wide ? new[] { barX + overallWidth * .25, barX + overallWidth * .57, barX + overallWidth * .88 }
+                : new[] { margin + 26, width / 2, width - margin - 30 }
+            : Enumerable.Range(0, leaderCount).Select(i => margin + (i + .5) * (width - 2 * margin) / leaderCount).ToArray();
+        double preceding = segments[0].Item1 + segments[1].Item1;
+        int leader = 0;
+        for (int i = 2; i < segments.Length; i++)
+        {
+            var segment = segments[i];
+            double target = overallX + (preceding + segment.Item1 / 2) / 100 * overallWidth;
+            if (segment.Item1 > 0)
+            {
+                figure.Text(leaderX[leader], 22, residualNames[i - 2] + " " + Value(segment.Item1), 7, "middle");
+                figure.Line(leaderX[leader], 25, target, 51, segment.Item2, .45); leader++;
+            }
+            preceding += segment.Item1;
+        }
         for (int rule = 0; rule < 2; rule++)
         {
-            double y = 25 + rule * 25, x = overallX;
-            figure.Text(margin, y + 9, rule == 0 ? "Protein-unique" : "Family-unique", font);
+            double y = 53 + rule * 32, x = overallX;
+            const double height = 24;
+            figure.Text(margin, y + height / 2 + font / 3, rule == 0 ? "Protein-unique" : "Family-unique", font);
             for (int i = 0; i < segments.Length; i++)
             {
                 var segment = segments[i]; double w = segment.Item1 / 100 * overallWidth;
                 bool uncredited = rule == 0 && i == 1;
-                Rect(x, y, w, 13, uncredited ? "white" : segment.Item2, uncredited ? additional : "none");
-                string label = i == 0 ? Whole(segment.Item1) : i == 1 ? "+" + Whole(segment.Item1) : Whole(segment.Item1);
-                if (!uncredited && w >= label.Length * 4 + 5)
-                    figure.Text(x + w / 2, y + 9, label, 7.5, "middle", i == 0 ? "white" : FamilyColours.Neutral("contaminants"));
+                if (uncredited) Discarded(x, y, w, height);
+                else Rect(x, y, w, height, segment.Item2);
+                if (uncredited && w > 0)
+                {
+                    string[] labels = w >= 80 ? new[] { Whole(segment.Item1) + " discarded:", "shared among proteins" }
+                        : w >= 50 ? new[] { Whole(segment.Item1) + " discarded:", "shared among", "proteins" }
+                        : new[] { Whole(segment.Item1) };
+                    double first = y + (height - labels.Length * 7.5) / 2 + 6.3;
+                    for (int line = 0; line < labels.Length; line++) figure.Text(x + w / 2, first + line * 7.5, labels[line], 7, "middle");
+                }
+                else if (i < 2)
+                {
+                    string label = i == 0 ? Whole(segment.Item1) : "+" + Whole(segment.Item1) + " family-only";
+                    if (w < label.Length * 3.7 + 4 && i == 1) label = "+" + Whole(segment.Item1);
+                    if (w >= label.Length * 3.7 + 4) figure.Text(x + w / 2, y + height / 2 + 2.5, label, 7.5, "middle",
+                        i == 0 ? "white" : "#222222");
+                }
                 x += w;
             }
-            figure.Text(ratioRight, y + 10, Whole(rule == 0 ? pu.Mean.Value : fu.Mean.Value), font, "end");
-        }
-        var statistics = new[] { ("Protein-unique", pu), ("Family-unique", fu), ("Family-only", extra),
-            ("Shared", shared), ("Unattributed", unattributed), ("Contaminants", contaminants) };
-        for (int i = 0; i < statistics.Length; i++)
-        {
-            int col = wide ? i % 2 : 0, row = wide ? i / 2 : i;
-            double x = wide ? margin + col * (width - 2 * margin) / 2 : margin;
-            double right = wide ? x + (width - 2 * margin) / 2 - 14 : width - margin;
-            double y = 83 + row * 12;
-            var item = statistics[i];
-            string value = (item.Item2.Mean ?? 0).ToString("F1", CultureInfo.InvariantCulture) + " ± "
-                + (item.Item2.Sd.HasValue ? item.Item2.Sd.Value.ToString("F1", CultureInfo.InvariantCulture) : "NA") + "%";
-            figure.Text(x, y, item.Item1, 7); figure.Text(right, y, value, 7, "end");
-        }
-        var key = new[] { ("Protein-unique", accent), ("Family-only", additional),
-            ("Shared", FamilyColours.Neutral("shared between families")), ("Unattributed", FamilyColours.Neutral("unattributed")),
-            ("Contaminants", FamilyColours.Neutral("contaminants")) }
-            .Concat(conflictPercent > 0 ? new[] { ("Assignment conflicts", FamilyColours.Neutral("others")) } : Array.Empty<(string, string)>());
-        double keyX = margin, keyY = wide ? 127 : 162;
-        foreach (var item in key)
-        {
-            double itemWidth = item.Item1.Length * 3.6 + 17;
-            if (keyX + itemWidth > width - margin) { keyX = margin; keyY += 13; }
-            Rect(keyX, keyY - 5, 7, 5, item.Item2); figure.Text(keyX + 11, keyY, item.Item1, 7); keyX += itemWidth;
+            figure.Text(ratioRight, y + height / 2 + font / 3, Whole(rule == 0 ? pu.Mean.Value : fu.Mean.Value), font, "end");
         }
         figure.Text(margin, bTop, "B", 10);
+        string[] pairHeader = wide ? new[] { "protein-unique /", "family-unique (%)" }
+            : new[] { "protein-unique", "/ family-unique", "(%)" };
+        string[] ratioHeader = wide ? new[] { "kept by", "protein-unique" } : new[] { "kept by", "protein-", "unique" };
+        for (int i = 0; i < pairHeader.Length; i++) figure.Text(pairRight, bTop + 11 + i * 9, pairHeader[i], 7, "end");
+        for (int i = 0; i < ratioHeader.Length; i++) figure.Text(ratioRight, bTop + 11 + i * 9, ratioHeader[i], 7, "end");
         double maximum = Math.Max(5, Math.Ceiling(rows.Max(r => r.FamilyPercent) / 10) * 10), cursor = rowTop;
         foreach (var row in rows.Select((data, index) => (data, index)))
         {
@@ -201,12 +227,14 @@ public static class PeptideSharingPublication
             figure.Text(pairRight, center + font / 3, Value(row.data.ProteinPercent) + " / " + Value(row.data.FamilyPercent), font, "end");
             double? retained = row.data.FamilyPercent > 0 ? 100 * row.data.ProteinPercent / row.data.FamilyPercent : null;
             string ratio = retained.HasValue ? retained.Value < .05 ? "< 0.1%" : Whole(retained.Value) : "NA";
-            figure.Text(ratioRight, center + font / 3, ratio, 7, "end", muted);
+            if (row.data.IsOthers) figure.Text(ratioRight, center + font / 3, ratio, 7, "end", muted);
+            else figure.Text(ratioRight, center + font / 3, ratio, 7, "end");
             cursor += h;
         }
         figure.Line(barX, chartBottom + 2, barX + plotWidth, chartBottom + 2, FamilyColours.Neutral("unattributed"), .4);
         for (int i = 0; i <= 2; i++) figure.Text(barX + i * plotWidth / 2, chartBottom + 14,
             (i * maximum / 2).ToString("F0", CultureInfo.InvariantCulture), 7, i == 0 ? "start" : i == 2 ? "end" : "middle", muted);
+        figure.Text(barX + plotWidth / 2, chartBottom + 31, "% of identified peptide ion current", 7, "middle");
         return figure;
     }
 
@@ -221,23 +249,37 @@ public static class PeptideSharingPublication
         if (remaining.Length > 0) yield return remaining;
     }
 
+    public static string StatisticsCaption(PeptideSharingResult study)
+    {
+        var values = new[] { ("Protein-unique", Stats(Overall(study, "Protein-unique"))),
+            ("Family-unique", Stats(Overall(study, "Family-unique"))), ("Family-only increment", Additional(study)),
+            ("Shared between families", Stats(Overall(study, "Shared between families"))),
+            ("Unattributed", Stats(Overall(study, "Unattributed"))), ("Contaminants", Stats(Overall(study, "Contaminants"))) }
+            .Concat(study.Series.Any(s => s.Basis == Basis && s.Population == "Ion current" && s.Metric == PeptideSharingStudy.AssignmentConflicts)
+                ? new[] { ("Assignment conflicts", Stats(Overall(study, PeptideSharingStudy.AssignmentConflicts))) } : Array.Empty<(string, Statistic)>());
+        return string.Join("\n", values.Select(item => item.Item1 + ": "
+            + (item.Item2.Mean.HasValue ? item.Item2.Mean.Value.ToString("F1", CultureInfo.InvariantCulture) : "NA") + " ± "
+            + (!item.Item2.Sd.HasValue ? "NA" : item.Item2.Sd.Value < .05 ? "<0.1" : item.Item2.Sd.Value.ToString("F1", CultureInfo.InvariantCulture)) + "%"));
+    }
+
     public static string Caption(PeptideSharingResult study, FamilyClusterFile project)
     {
         int n = Overall(study, "Family-unique").Runs.Count(r => r.Fraction.HasValue);
         return "Protein-unique against family-unique signal. PSM-only base: the measured isotope-envelope ion current of identified peptide representatives, "
             + "one representative per run, peptidoform and charge. Protein-unique credit requires exact containment in one database protein with I/L folded and Reverse_ decoys excluded. "
             + "Family-unique is FamilyQuant's credited rule: the peptide reaches one noncontaminant, nonconflicted family. Contaminant-only families remain separate. Singleton assignment-conflict credit is reported as assignment conflicts, never as an ordinary family or Others and never as protein-unique or family-unique credit. Multiple-family candidates remain shared, including candidates reaching a conflict slot. "
-            + "A: the two 100% bars compare the rules. Protein-unique signal is solid; the family-only increment is unfilled under protein-unique and filled under family-unique. "
-            + "Shared-between-families, unattributed and contaminant signal use the fixed neutral colours. Segment labels use whole percentages. "
-            + "The small readings are means ± sample SD over n = " + n.ToString(CultureInfo.InvariantCulture) + " available runs, with one decimal; sample SD uses n-1 and is NA below two runs. "
+            + "A: the two 100% bars compare the rules. Protein-unique signal is solid; the family-only increment is hatched grey as discarded under protein-unique and filled under family-unique. "
+            + "Shared-between-families, unattributed, contaminant and any assignment-conflict signal use fixed neutral colours and direct leader labels above the top bar. Segment labels use whole percentages. "
+            + "The caption readings below are means ± sample SD over n = " + n.ToString(CultureInfo.InvariantCulture) + " available runs, with one decimal; sample SD uses n-1 and is NA below two runs. SD below 0.05 percentage points prints <0.1. "
             + "The family-only SD is computed from each run's family-unique minus protein-unique fraction, not by subtracting SDs. "
             + "B: families follow the canonical report headline at its " + (100 * (project.ReportThreshold ?? FamilyReportThreshold.DefaultThreshold)).ToString("0.###", CultureInfo.InvariantCulture)
-            + "% threshold and panel decisions, ordered by family-unique share. Each pale bar is family-unique; its solid part is protein-unique. "
-            + "The right readings are protein-unique / family-unique percentages of the same base, then their ratio as a whole percentage (ratio of the two means). "
+            + "% threshold and panel decisions, with a further figure-only cutoff above 1% mean family-unique signal on the PSM-only base, ordered by family-unique share. Each pale bar is family-unique; its solid part is protein-unique. "
+            + "The right readings are protein-unique / family-unique percentages of the same base, then their ratio as a whole percentage (ratio of the two unrounded means). Ranked-family ratios use primary ink. "
             + "Only duplicate labels carry an ID. Panel abbreviations are used when available. Values below 0.05% print < 0.1, without E notation. "
-            + "Others contains the report's Others families; at 85 mm it also includes ranked families beyond the top eight. Excluded and conflicting report groups are not relabelled as Others. "
+            + "Others contains the report's Others families and ranked families at or below the 1% display cutoff; at 85 mm it also includes eligible families beyond the top eight. Excluded and conflicting report groups are not relabelled as Others. The full report threshold and study are unchanged. "
             + "Family colours are stored on the project and remain fixed across figures. Arial numerals are tabular; text is regular weight. "
-            + "The full per-family table, exact fractions, per-run values and uncertainty are in the report and native CSV/workbook.\n";
+            + "The full per-family table, exact fractions, per-run values and uncertainty are in the report and native CSV/workbook.\n\nOverall means ± sample SD (%; SD in percentage points):\n"
+            + StatisticsCaption(study) + "\n";
     }
 
     public static IReadOnlyList<PublicationFigureFiles> Write(PeptideSharingResult study, FamilyClusterFile project, string directory,

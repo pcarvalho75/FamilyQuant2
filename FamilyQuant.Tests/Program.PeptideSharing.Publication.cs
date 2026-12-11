@@ -39,6 +39,18 @@ internal static partial class Program
                 xml.Descendants(svg + "text").All(t => !t.Value.Contains("Protein-unique against", StringComparison.Ordinal)
                     && !t.Value.Contains("PSM only", StringComparison.Ordinal) && !Regex.IsMatch(t.Value, @"\d(?:\.\d+)?E[+-]\d+")
                     && t.Attribute("font-weight")?.Value == "normal"));
+            Check("PU1 direct residual labels replace the legend and number block " + size,
+                new[] { "shared 30.0", "unattributed 15.0", "contaminants 25.0" }.All(label => xml.Descendants(svg + "text").Any(t => t.Value == label))
+                && xml.Descendants(svg + "text").All(t => !t.Value.Contains('±') && t.Value != "Shared" && t.Value != "Family-only"));
+            double X(XElement path) => double.Parse(Regex.Match(path.Attribute("d")!.Value, @"M ([^ ]+)").Groups[1].Value, CultureInfo.InvariantCulture);
+            Check("PU1 overall and family bars have the same left origin " + size,
+                X(xml.Descendants(svg + "path").First(p => p.Attribute("fill")?.Value == FamilyColours.Palette[0])) == X(protein));
+            Check("PU1 family columns and x-axis are explicitly labelled " + size,
+                xml.Descendants(svg + "text").Any(t => t.Value == "% of identified peptide ion current")
+                && xml.Descendants(svg + "text").Any(t => t.Value == "kept by")
+                && xml.Descendants(svg + "text").Any(t => t.Value.Contains("family-unique", StringComparison.Ordinal) && (t.Value.Contains('/') || t.Value.Contains('%'))));
+            Check("PU1 ranked family ratios use primary ink " + size,
+                xml.Descendants(svg + "text").Single(t => t.Value == "33%").Attribute("fill")?.Value == "#222222");
             var selected = PeptideSharingPublication.SelectRows(study, project, size);
             Check("PU1 figure uses canonical headline families and an Others row " + size,
                 selected.Count == 2 && selected[0].FamilyIds.SequenceEqual(new[] { 1 }) && selected[^1].IsOthers
@@ -57,8 +69,26 @@ internal static partial class Program
             series.Runs = values.Select((v, i) => new PeptideSharingReading { Run = "r" + i, Fraction = v }).ToList();
             series.Mean = values.Average(); series.SampleSd = Math.Abs(values[0] - values[1]) / Math.Sqrt(2);
         }
-        var uncertainty = XDocument.Parse(PeptideSharingPublication.Build(variable, project, PublicationSize.DoubleColumn).BuildSvg());
-        Check("PU1 family-only SD uses paired run differences and their covariance", uncertainty.Descendants(svg + "text").Count(t => t.Value == "20.0 ± 14.1%") == 2);
+        string uncertainty = PeptideSharingPublication.StatisticsCaption(variable);
+        Check("PU1 family-only SD uses paired run differences and their covariance", uncertainty.Split('\n').Count(t => t.EndsWith("20.0 ± 14.1%", StringComparison.Ordinal)) == 2);
+        Check("PU1 small SD is bounded in the caption instead of rounded to zero", uncertainty.Contains("± <0.1%", StringComparison.Ordinal)
+            && !uncertainty.Contains("± 0.0%", StringComparison.Ordinal));
+        var discarded = JsonSerializer.Deserialize<PeptideSharingResult>(JsonSerializer.Serialize(study))!;
+        foreach (var series in discarded.Series.Where(s => s.Basis == "PSM only" && s.FamilyUserId == null && s.Population == "Ion current"))
+        {
+            double value = series.Metric switch { "Protein-unique" => .42, "Family-unique" => .97,
+                "Shared between families" => .016, "Unattributed" => .008, "Contaminants" => .006, _ => 0 };
+            series.Mean = value; series.Runs.ForEach(r => r.Fraction = value);
+        }
+        foreach (var size in new[] { PublicationSize.SingleColumn, PublicationSize.DoubleColumn })
+        {
+            var drawing = XDocument.Parse(PeptideSharingPublication.Build(discarded, project, size).BuildSvg());
+            Check("PU1 discarded increment is hatched and both rule increments are direct labels " + size,
+                drawing.Descendants(svg + "path").Any(p => p.Attribute("fill")?.Value == PeptideSharingPublication.Tint(FamilyColours.Neutral("shared between families")))
+                && drawing.Descendants(svg + "line").Count(l => l.Attribute("stroke")?.Value == FamilyColours.Neutral("unattributed")) > 3
+                && drawing.Descendants(svg + "text").Any(t => t.Value == "55% discarded:")
+                && drawing.Descendants(svg + "text").Any(t => t.Value == "+55% family-only"));
+        }
         var wide = Directory.GetFiles(output, "peptide_sharing_175mm.svg", SearchOption.AllDirectories).OrderBy(File.GetLastWriteTimeUtc).Last();
         var png = BitmapDecoder.Create(new Uri(Path.ChangeExtension(wide, ".png")), BitmapCreateOptions.PreservePixelFormat, BitmapCacheOption.OnLoad).Frames[0];
         Check("PU1 command produces 175 mm PNG at 300 DPI", Math.Abs(png.DpiX - 300) < .1 && png.PixelWidth == (int)Math.Round(175 * 300 / 25.4));
@@ -103,6 +133,13 @@ internal static partial class Program
             && small[^1].FamilyIds.SequenceEqual(new[] { 9, 10, 11, 12 }) && Math.Abs(small[^1].FamilyPercent - 10) < 1e-12);
         Check("PU1 row compression conserves the same mean shares", Math.Abs(wide.Sum(r => r.FamilyPercent) - small.Sum(r => r.FamilyPercent)) < 1e-12
             && Math.Abs(wide.Sum(r => r.ProteinPercent) - small.Sum(r => r.ProteinPercent)) < 1e-12);
+        project.ReportThreshold = .001;
+        var cutoff = PeptideSharingPublication.SelectRows(study, project, PublicationSize.DoubleColumn);
+        Check("PU1 figure cutoff is strictly above one percent without changing the report threshold", cutoff.Count(r => !r.IsOthers) == 11
+            && cutoff[^1].FamilyIds.SequenceEqual(new[] { 12 }) && project.ReportThreshold == .001);
+        foreach (var series in study.Series.Where(s => s.FamilyUserId > 3)) series.Mean = series.Metric == "Protein-unique" ? .0025 : .005;
+        Check("PU1 85 mm shows fewer than eight when fewer families exceed one percent",
+            PeptideSharingPublication.SelectRows(study, project, PublicationSize.SingleColumn).Count(r => !r.IsOthers) == 3);
         project.MyExtendedFastaItems[0].Description = "Duplicate"; project.MyExtendedFastaItems[1].Description = "Duplicate";
         var duplicate = PeptideSharingPublication.SelectRows(study, project, PublicationSize.DoubleColumn);
         Check("PU1 appends IDs only to duplicate labels", duplicate[0].Label == "Duplicate (F1)" && duplicate[1].Label == "Duplicate (F2)"
