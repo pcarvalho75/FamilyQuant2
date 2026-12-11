@@ -11,10 +11,6 @@ public enum HomologyShortWindowEvidenceForm { Pam30MsPerResidue, ShortWindowIden
 public sealed class HomologyShortWindowEvidenceOptions
 {
     public const int ShortWindowMaximumLength = 10;
-    /// <summary>D154 calibration outcome is pending. No production minimum is frozen or
-    /// enabled. This non-finite sentinel cannot be used as an accepted configured minimum.</summary>
-    public const double PendingCalibratedMinimum = double.NaN;
-
     public HomologyShortWindowEvidenceForm Form { get; set; }
     public double Minimum { get; set; }
     [System.Text.Json.Serialization.JsonIgnore(Condition = System.Text.Json.Serialization.JsonIgnoreCondition.WhenWritingNull)]

@@ -64,37 +64,15 @@ public static partial class ShortWindowCalibrationSource
         input.Lineages = await WithholdingLadder.FetchLineagesAsync(input.Proteins.Select(p => p.TaxonId), recording, cancellationToken).ConfigureAwait(false);
         input.TaxonomyRelease = input.Lineages.Release;
         if (input.TaxonomyRelease != input.Release) throw new InvalidDataException("Protein and taxonomy source releases differ.");
-        foreach (var protein in input.Proteins.ToArray())
+        foreach (var protein in input.Proteins)
         {
             var lineage = input.Lineages.Find(protein.TaxonId);
             if (lineage?.Path.Any(n => n.TaxonId == request.ExcludedTaxonId) == true)
                 throw new InvalidDataException("The approved exclusion query returned a member of the excluded genus.");
-            Count(input.RoutesAfterExclusions, Route(protein.Id)); Count(input.FamilySizes, protein.Family);
-            // An unplaced target remains in the searched set. It cannot be a known-answer source
-            // for a genus holdout; the existing lineage planner decides how unplaced targets stay.
-            if (lineage?.Path.Any(n => n.Rank == input.Rank) != true)
-            { Count(input.Excluded, "Source entries without recorded genus lineage"); continue; }
-            foreach (string sequence in TrypticPeptides(protein.Sequence))
-            {
-                if (!DeNovo.DeNovoReconciler.TryNormalizeSequenceIgnoringPtm(sequence, false, out string canonical) || sequence != canonical)
-                { Count(input.Excluded, "Ambiguous digest peptide/source pairs"); continue; }
-                input.Peptides.Add(new() { Sequence = sequence, SourceProtein = protein.Id });
-            }
+            Count(input.RoutesAfterExclusions, Route(protein.Id));
         }
+        RebuildKnownAnswers(input);
         if (input.Peptides.Count == 0) throw new InvalidDataException("No known-answer source peptides remain.");
-        // Exact containment in ANY other family's full target sequence is ambiguous, even if the
-        // other protein would not digest to the same tryptic peptide.
-        var keys = input.Peptides.Select(p => p.Sequence.Replace('I', 'L')).Distinct(StringComparer.Ordinal).OrderBy(s => s, StringComparer.Ordinal).ToArray();
-        var index = new CompositionPeptideIndex(keys);
-        var reachedFamilies = keys.Select(_ => new HashSet<string>(StringComparer.Ordinal)).ToArray();
-        foreach (var protein in input.Proteins)
-            foreach (int found in index.Match(protein.Sequence)) reachedFamilies[found].Add(protein.Family);
-        var ambiguous = keys.Where((_, i) => reachedFamilies[i].Count > 1).ToHashSet(StringComparer.Ordinal);
-        int before = input.Peptides.Count;
-        input.Peptides.RemoveAll(p => ambiguous.Contains(p.Sequence.Replace('I', 'L')));
-        Count(input.Excluded, "Cross-family exact peptide sequences", ambiguous.Count);
-        Count(input.Excluded, "Cross-family exact peptide/source pairs", before - input.Peptides.Count);
-        Count(input.Excluded, "Within-family duplicate source pairs present", input.Peptides.Count - input.Peptides.Select(p => p.Sequence.Replace('I', 'L')).Distinct(StringComparer.Ordinal).Count());
         input.Queries = recording.Queries.Distinct(StringComparer.Ordinal).ToList();
         return input;
     }

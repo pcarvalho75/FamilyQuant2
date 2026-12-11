@@ -242,7 +242,7 @@
     "bacterial phospholipase C family": 1,
     "Urease alpha subunit family": 1,
     "peptidase S1B family": 2,
-    "stxB family": 4,
+    "StxB family": 6,
     "HlyA hemolysin family": 4,
     "glycosyl hydrolase 18 family": 1,
     "neutral sphingomyelinase family": 4,
@@ -393,7 +393,6 @@
     "Nitrophorin family": 3,
     "neurotoxin 28 (Litx) family": 3,
     "conotoxin C superfamily": 3,
-    "StxB family": 2,
     "Acrorhagin I family": 2,
     "calmodulin family": 8,
     "conotoxin O3 superfamily": 22,
@@ -424,11 +423,11 @@
   "Excluded": {
     "No family annotation": 756,
     "Multiple family annotations": 14,
-    "Ambiguous digest peptide/source pairs": 265,
+    "Within-family duplicate source pairs present": 48711,
+    "Cross-family exact peptide/source pairs": 537,
+    "Cross-family exact peptide sequences": 171,
     "Source entries without recorded genus lineage": 6,
-    "Cross-family exact peptide sequences": 178,
-    "Cross-family exact peptide/source pairs": 565,
-    "Within-family duplicate source pairs present": 48690
+    "Ambiguous digest peptide/source pairs": 265
   },
   "Queries": [
     "https://rest.uniprot.org/taxonomy/search?format=json&size=500&query=%28tax_id%3A8721%29",
@@ -491,10 +490,21 @@
     "https://rest.uniprot.org/taxonomy/search?format=json&size=500&query=%28tax_id%3A1075777%29%20OR%20%28tax_id%3A1075778%29%20OR%20%28tax_id%3A1077918%29%20OR%20%28tax_id%3A1078900%29%20OR%20%28tax_id%3A1096223%29%20OR%20%28tax_id%3A1108046%29%20OR%20%28tax_id%3A1108807%29%20OR%20%28tax_id%3A1113279%29%20OR%20%28tax_id%3A1114302%29%20OR%20%28tax_id%3A1134088%29%20OR%20%28tax_id%3A1143368%29%20OR%20%28tax_id%3A1144373%29%20OR%20%28tax_id%3A1170828%29%20OR%20%28tax_id%3A1170829%29%20OR%20%28tax_id%3A1170830%29%20OR%20%28tax_id%3A1184495%29%20OR%20%28tax_id%3A1192586%29%20OR%20%28tax_id%3A1193083%29%20OR%20%28tax_id%3A1200835%29%20OR%20%28tax_id%3A1221240%29%20OR%20%28tax_id%3A1240351%29%20OR%20%28tax_id%3A1245466%29%20OR%20%28tax_id%3A1248823%29%20OR%20%28tax_id%3A1260276%29%20OR%20%28tax_id%3A1264739%29%20OR%20%28tax_id%3A1264770%29%20OR%20%28tax_id%3A1273102%29%20OR%20%28tax_id%3A1291152%29%20OR%20%28tax_id%3A1292036%29%20OR%20%28tax_id%3A1295018%29%20OR%20%28tax_id%3A1301368%29%20OR%20%28tax_id%3A1324310%29%20OR%20%28tax_id%3A1329349%29%20OR%20%28tax_id%3A1330407%29%20OR%20%28tax_id%3A1337083%29%20OR%20%28tax_id%3A1337084%29%20OR%20%28tax_id%3A1337871%29%20OR%20%28tax_id%3A1343144%29%20OR%20%28tax_id%3A1355908%29%20OR%20%28tax_id%3A1372962%29%20OR%20%28tax_id%3A1388771%29%20OR%20%28tax_id%3A1395661%29%20OR%20%28tax_id%3A1405650%29%20OR%20%28tax_id%3A1407617%29%20OR%20%28tax_id%3A1435581%29%20OR%20%28tax_id%3A1435583%29%20OR%20%28tax_id%3A1437190%29%20OR%20%28tax_id%3A1457464%29%20OR%20%28tax_id%3A1464547%29%20OR%20%28tax_id%3A1489342%29%20OR%20%28tax_id%3A1496261%29%20OR%20%28tax_id%3A1519145%29%20OR%20%28tax_id%3A1519798%29%20OR%20%28tax_id%3A1519839%29%20OR%20%28tax_id%3A1519877%29%20OR%20%28tax_id%3A1519886%29%20OR%20%28tax_id%3A1520082%29%20OR%20%28tax_id%3A1520089%29%20OR%20%28tax_id%3A1520117%29%20OR%20%28tax_id%3A1526577%29%20OR%20%28tax_id%3A1532993%29%20OR%20%28tax_id%3A1532995%29%20OR%20%28tax_id%3A1533001%29%20OR%20%28tax_id%3A1562928%29%20OR%20%28tax_id%3A1574124%29%20OR%20%28tax_id%3A1643527%29%20OR%20%28tax_id%3A1662106%29%20OR%20%28tax_id%3A1664552%29%20OR%20%28tax_id%3A1686644%29%20OR%20%28tax_id%3A1690075%29%20OR%20%28tax_id%3A1736779%29%20OR%20%28tax_id%3A1749325%29%20OR%20%28tax_id%3A1795668%29%20OR%20%28tax_id%3A1795674%29%20OR%20%28tax_id%3A1795694%29%20OR%20%28tax_id%3A1799150%29%20OR%20%28tax_id%3A1808362%29%20OR%20%28tax_id%3A1817999%29%20OR%20%28tax_id%3A1834176%29%20OR%20%28tax_id%3A1835656%29%20OR%20%28tax_id%3A1842752%29%20OR%20%28tax_id%3A1879292%29%20OR%20%28tax_id%3A1899469%29%20OR%20%28tax_id%3A1904443%29%20OR%20%28tax_id%3A1936065%29%20OR%20%28tax_id%3A1936067%29%20OR%20%28tax_id%3A1945508%29%20OR%20%28tax_id%3A1956341%29%20OR%20%28tax_id%3A1956358%29%20OR%20%28tax_id%3A1967283%29%20OR%20%28tax_id%3A2013881%29%20OR%20%28tax_id%3A2022720%29%20OR%20%28tax_id%3A2024242%29%20OR%20%28tax_id%3A2024410%29%20OR%20%28tax_id%3A2024411%29%20OR%20%28tax_id%3A2024412%29%20OR%20%28tax_id%3A2024661%29%20OR%20%28tax_id%3A2024663%29%20OR%20%28tax_id%3A2032609%29%20OR%20%28tax_id%3A2034991%29",
     "https://rest.uniprot.org/taxonomy/search?format=json&size=500&query=%28tax_id%3A2034992%29%20OR%20%28tax_id%3A2051643%29%20OR%20%28tax_id%3A2053131%29%20OR%20%28tax_id%3A2053133%29%20OR%20%28tax_id%3A2053141%29%20OR%20%28tax_id%3A2053173%29%20OR%20%28tax_id%3A2059672%29%20OR%20%28tax_id%3A2066572%29%20OR%20%28tax_id%3A2066575%29%20OR%20%28tax_id%3A2070216%29%20OR%20%28tax_id%3A2083160%29%20OR%20%28tax_id%3A2093647%29%20OR%20%28tax_id%3A2171410%29%20OR%20%28tax_id%3A2203750%29%20OR%20%28tax_id%3A2203757%29%20OR%20%28tax_id%3A2211175%29%20OR%20%28tax_id%3A2320211%29%20OR%20%28tax_id%3A2337432%29%20OR%20%28tax_id%3A2338500%29%20OR%20%28tax_id%3A2340898%29%20OR%20%28tax_id%3A2340912%29%20OR%20%28tax_id%3A2420066%29%20OR%20%28tax_id%3A2488630%29%20OR%20%28tax_id%3A2496636%29%20OR%20%28tax_id%3A2527855%29%20OR%20%28tax_id%3A2547900%29%20OR%20%28tax_id%3A2565416%29%20OR%20%28tax_id%3A2585209%29%20OR%20%28tax_id%3A2588089%29%20OR%20%28tax_id%3A2597558%29%20OR%20%28tax_id%3A2598454%29%20OR%20%28tax_id%3A2599738%29%20OR%20%28tax_id%3A2609776%29%20OR%20%28tax_id%3A2652665%29%20OR%20%28tax_id%3A2652666%29%20OR%20%28tax_id%3A2652724%29%20OR%20%28tax_id%3A2653061%29%20OR%20%28tax_id%3A2684170%29%20OR%20%28tax_id%3A2718978%29%20OR%20%28tax_id%3A2724002%29%20OR%20%28tax_id%3A2739307%29%20OR%20%28tax_id%3A2751878%29%20OR%20%28tax_id%3A2766750%29%20OR%20%28tax_id%3A2771863%29%20OR%20%28tax_id%3A2774376%29%20OR%20%28tax_id%3A2781057%29%20OR%20%28tax_id%3A2782195%29%20OR%20%28tax_id%3A2782196%29%20OR%20%28tax_id%3A2782198%29%20OR%20%28tax_id%3A2807509%29%20OR%20%28tax_id%3A2825866%29%20OR%20%28tax_id%3A2830340%29%20OR%20%28tax_id%3A2835637%29%20OR%20%28tax_id%3A2836329%29%20OR%20%28tax_id%3A2838365%29%20OR%20%28tax_id%3A2838366%29%20OR%20%28tax_id%3A2840447%29%20OR%20%28tax_id%3A2856346%29%20OR%20%28tax_id%3A2893768%29%20OR%20%28tax_id%3A2899555%29%20OR%20%28tax_id%3A2899558%29%20OR%20%28tax_id%3A2902644%29%20OR%20%28tax_id%3A2911785%29%20OR%20%28tax_id%3A2926465%29%20OR%20%28tax_id%3A2935606%29%20OR%20%28tax_id%3A2943440%29%20OR%20%28tax_id%3A2954934%29%20OR%20%28tax_id%3A3035065%29%20OR%20%28tax_id%3A3056146%29%20OR%20%28tax_id%3A3057131%29%20OR%20%28tax_id%3A3079341%29%20OR%20%28tax_id%3A3122430%29%20OR%20%28tax_id%3A3147914%29%20OR%20%28tax_id%3A3147916%29%20OR%20%28tax_id%3A3148161%29%20OR%20%28tax_id%3A3148341%29%20OR%20%28tax_id%3A3148373%29%20OR%20%28tax_id%3A3161195%29%20OR%20%28tax_id%3A3245477%29%20OR%20%28tax_id%3A3283203%29%20OR%20%28tax_id%3A3388907%29%20OR%20%28tax_id%3A3397054%29%20OR%20%28tax_id%3A3400313%29%20OR%20%28tax_id%3A3400809%29%20OR%20%28tax_id%3A3409785%29%20OR%20%28tax_id%3A3696121%29"
   ],
+  "FamilyLabelAliases": [
+    {
+      "Annotation": "stxB family",
+      "Canonical": "StxB family"
+    }
+  ],
   "Targets": 8013,
-  "KnownAnswerSourcePairs": 124274,
-  "DistinctILPeptides": 75584,
-  "EvaluationUnit": "Pending explicit same-family duplicate/source-genus decision; no outcome sweep has run",
-  "ArchiveSha256": "2c588439592dbfd411d0bd31357b87856f0ffb129e8b34de0dc61d8af65414eb",
-  "UncompressedInputSha256": "3910c2a298a96f755154e0d98c3b51e7e1801435a5f92fbcc95501203912bffd"
+  "KnownAnswerSourcePairs": 124302,
+  "DistinctILPeptides": 75591,
+  "EvaluationUnit": "D154/M16: distinct I/L-folded peptide/source-genus pairs; one unweighted peptide outcome is the mean across its source genera. Duplicates within a genus add no weight.",
+  "SelectionBasis": "D154/M17: homology_needed population; wrong-family / (same-family + wrong-family) accepted credits <= 1%; maximize same-family recovery; zero accepted credit or zero recovery is not feasible",
+  "GenusPairs": 81300,
+  "HomologyNeededDistinctPeptides": 70951,
+  "HomologyNeededGenusPairs": 70951,
+  "ArchiveSha256": "3fb7d3175b57514a5c85fbc9cf7ceea281eeef26c95211d1c610ebf0851e3443",
+  "UncompressedInputSha256": "cffd716da48110ae5b9c3433ffd7e7ba0c0e34d7087d2df969cb66f11c736ac4",
+  "CanonicalInputSha256": "CFFD716DA48110AE5B9C3433FFD7E7BA0C0E34D7087D2DF969CB66F11C736AC4"
 }
