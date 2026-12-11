@@ -214,6 +214,7 @@ public static partial class EvidenceTaskDiscovery
         string current = SourceFingerprint(file);
         string recorded = choice.Proposal.SourceFingerprint;
         bool sourceMatches = recorded == current || recorded == LegacySourceFingerprint(file)
+            || EvidenceClassifier.AnyPositions(file.MyExtendedFastaItems) && recorded == PositionsSourceFingerprint(file)
             || file.LegacyTaskSourceFingerprints?.TryGetValue(recorded, out string? migrated) == true && migrated == current;
         if (!sourceMatches || choice.Proposal.Provider != "UniProt"
             || choice.Proposal.Release.Length == 0 || choice.Proposal.Clade.TaxonId <= 0 || choice.Proposal.Clade.ScientificName.Length == 0
@@ -224,13 +225,19 @@ public static partial class EvidenceTaskDiscovery
 
     // Group numbers and annotations are intentionally absent: applying a grouping must not invalidate
     // the source task. Descriptions are present because OS/OX can change independently of the sequence.
-    private static string SourceFingerprint(FamilyClusterFile file)
+    // POS2 (D168): stored positions are not part of what grouping reads and are left out; PositionsSourceFingerprint keeps
+    // them, to verify a task recorded before POS2. With no positions stored both forms are the same.
+    private static string SourceFingerprint(FamilyClusterFile file) => SourceFingerprintCore(file, positions: false);
+    private static string PositionsSourceFingerprint(FamilyClusterFile file) => SourceFingerprintCore(file, positions: true);
+
+    private static string SourceFingerprintCore(FamilyClusterFile file, bool positions)
     {
         using var hash = new LengthPrefixedSha256();
         // Sort the complete source tuple, including evidence, and retain duplicates. Neither a
         // family edit nor a display refresh changes the task's protein multiset.
         var rows = file.MyExtendedFastaItems.Select(p => new[] { p.SequenceIdentifier ?? string.Empty,
-            p.Description ?? string.Empty, p.Sequence ?? string.Empty, JsonSerializer.Serialize(p.Evidence) });
+            p.Description ?? string.Empty, p.Sequence ?? string.Empty,
+            positions ? JsonSerializer.Serialize(p.Evidence) : EvidenceClassifier.GroupingJson(p.Evidence) });
         foreach (var row in rows.OrderBy(r => r[0], StringComparer.Ordinal).ThenBy(r => r[1], StringComparer.Ordinal)
             .ThenBy(r => r[2], StringComparer.Ordinal).ThenBy(r => r[3], StringComparer.Ordinal))
             foreach (string field in row) hash.Append(field);
@@ -262,6 +269,27 @@ public static partial class EvidenceTaskDiscovery
                 file.LegacyTaskSourceFingerprints ??= new Dictionary<string, string>(StringComparer.Ordinal);
                 file.LegacyTaskSourceFingerprints[legacy] = SourceFingerprint(file);
             }
+    }
+
+    /// <summary>POS2 (D168): a confirmed task (the recipe's, or the stored family world's) recorded over evidence that included
+    /// stored positions, and still matching it, is bound to the source fingerprint without positions, so storing positions
+    /// later leaves it valid. Call before positions are stored; true when a binding was added.</summary>
+    public static bool BindWithoutPositions(FamilyClusterFile file)
+    {
+        ArgumentNullException.ThrowIfNull(file);
+        string current = SourceFingerprint(file);
+        string[] earlier = { PositionsSourceFingerprint(file), LegacySourceFingerprint(file) };
+        bool bound = false;
+        foreach (var task in new[] { file.EvidenceRecipe?.ConfirmedTask, file.EvidenceSource?.FamilyWorld?.Task })
+        {
+            string? recorded = task?.Proposal.SourceFingerprint;
+            if (recorded == null || recorded == current || !earlier.Contains(recorded, StringComparer.Ordinal)) continue;
+            file.LegacyTaskSourceFingerprints ??= new Dictionary<string, string>(StringComparer.Ordinal);
+            if (file.LegacyTaskSourceFingerprints.TryGetValue(recorded, out string? mapped) && mapped == current) continue;
+            file.LegacyTaskSourceFingerprints[recorded] = current;
+            bound = true;
+        }
+        return bound;
     }
 
     private static bool IsContaminant(FastaItemExtended protein) =>
