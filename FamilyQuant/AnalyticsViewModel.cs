@@ -99,7 +99,7 @@ public sealed class AnalyticsViewModel : ScreenViewModel
         if (curation != null)
         {
             try { Families = attribution != null ? FamilyEnvelopeQuant.BuildFromAttribution(rows, attribution)
-                : FamilyEnvelopeQuant.BuildFromCuration(rows, curation); }
+                : FamilyEnvelopeQuant.BuildFromCuration(rows, curation, global::FamilyQuant.Homology.HomologyDefaults.ForStoredMapping(manifest?.FamilyMapping)); }
             catch (Exception ex) { Status = "Family attribution is unavailable. " + ex.Message; }
         }
         RefreshFamilyNames();

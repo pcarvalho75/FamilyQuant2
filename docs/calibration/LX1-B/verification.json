@@ -1,0 +1,10 @@
+{
+  "InputSha256": "CFFD716DA48110AE5B9C3433FFD7E7BA0C0E34D7087D2DF969CB66F11C736AC4",
+  "ArchiveHashMatches": true,
+  "MaxWeightedClosureResidual": "3.2E-22",
+  "ClosureBelow1e18": true,
+  "SelectedMeetsAcceptedError": true,
+  "SelectedTrueRecoveryCount": 12780,
+  "RepositoryInputUnchanged": true,
+  "RepositoryRuleInputSha256": "CFFD716DA48110AE5B9C3433FFD7E7BA0C0E34D7087D2DF969CB66F11C736AC4"
+}

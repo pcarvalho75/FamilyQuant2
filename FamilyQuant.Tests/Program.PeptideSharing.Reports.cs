@@ -80,6 +80,21 @@ internal static partial class Program
         var csv = File.ReadAllText(Path.Combine(output, PeptideSharingReport.CsvFile));
         var expected = PeptideSharingReport.Csv(opened.manifest.PeptideSharing!, PeptideSharingReport.Labels(study, project));
         Check("PU1 CSV is the exact stored table projection", csv == expected);
+        string provenance = File.ReadAllText(Path.Combine(output, PeptideSharingReport.ProvenanceFile));
+        var storedSharing = opened.manifest.PeptideSharing!;
+        var provenanceTable = ReportCsvTable.Build("peptide-sharing-provenance", "provenance", provenance, "", "field", "value");
+        string ProvenanceField(string name) => provenanceTable.Rows.Single(r => r[0] == name)[1];
+        Check("PU1 companion file carries the three texts once", provenance == PeptideSharingReport.ProvenanceCsv(storedSharing)
+            && ProvenanceField("definition") == storedSharing.Method
+            && ProvenanceField("homology_source") == storedSharing.DeNovoHitSource
+            && ProvenanceField("attribution_source") == storedSharing.FamilyAttributionSource);
+        Check("PU1 data rows no longer carry the provenance texts",
+            (storedSharing.Method.Length == 0 || !csv.Contains(storedSharing.Method, StringComparison.Ordinal))
+            && (storedSharing.DeNovoHitSource.Length == 0 || !csv.Contains(storedSharing.DeNovoHitSource, StringComparison.Ordinal))
+            && (storedSharing.FamilyAttributionSource.Length == 0 || !csv.Contains(storedSharing.FamilyAttributionSource, StringComparison.Ordinal))
+            && !csv.Contains("\"definition\"", StringComparison.Ordinal)
+            && !csv.Contains("\"homology_source\"", StringComparison.Ordinal)
+            && !csv.Contains("\"attribution_source\"", StringComparison.Ordinal));
         var payload = PeptideSharingReport.Write(study, project, Path.Combine(directory, "trace"));
         string traceWord = Path.Combine(directory, "trace", "peptide_sharing.docx");
         Check("PU1 HTML contains the native Families table", payload.PeptideSharing?.Rows.Length > 0

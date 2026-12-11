@@ -63,6 +63,7 @@ internal static partial class Program
         Check("PU1 exact de novo definition recorded", study.Method.Contains(PeptideSharingStudy.DeNovoDefinition, StringComparison.Ordinal));
         Check("PU1 no sample SD for one run", study.Series.All(s => s.SampleSd == null));
         PeptideSharingReportTests(project, rows, manifest, study);
+        PeptideSharingProvenanceTests();
         PeptideSharingReviewFixTests();
     }
 }

@@ -1,0 +1,17 @@
+{
+  "Population": "homology_needed",
+  "Rule": {
+    "Form": 1,
+    "Minimum": 0.89,
+    "Method": "D154 Rule B: window identity for at most 10 residues \u003E= 0.89; exact I/L-folded containment is exempt"
+  },
+  "Peptides": 70951,
+  "GenusPairs": 70951,
+  "SameFamily": 12778,
+  "OtherFamily": 120,
+  "Shared": 292,
+  "Unattributed": 57761,
+  "LeakFraction": 0.0016913080858620738,
+  "RecoveryFraction": 0.1800961226762132,
+  "AcceptedWrongFraction": 0.00930376802605055
+}

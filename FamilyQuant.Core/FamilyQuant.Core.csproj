@@ -13,6 +13,7 @@
   <ItemGroup>
     <None Include="..\.editorconfig" Link=".editorconfig" />
     <EmbeddedResource Include="Report/Html/report-template.html" LogicalName="FamilyQuant.Report.Html.Template" />
+    <EmbeddedResource Include="../docs/calibration/LX1-B/provenance.json" LogicalName="FamilyQuant.ShortWindowCalibration" />
   </ItemGroup>
 
   <ItemGroup>

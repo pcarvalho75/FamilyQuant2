@@ -139,6 +139,8 @@ namespace FamilyQuant
             sb.AppendLine("Protein-unique against family-unique signal compares two rules on the stored measured peptide envelope, without reading RAW files. PSM only is the headline; PSM and de novo is supplementary. Exact database containment with I/L folded defines identified protein uniqueness; " + PeptideSharingStudy.DeNovoDefinition + ". A family-unique peptide reaches one family even when several proteins in that family contain it. Shared, unattributed, contaminant-only and assignment-conflict signal remain separate. Assignment-conflict credit is never an ordinary family or Others; multi-family candidates stay shared. If recomputed attribution disagrees with stored family-unique signal, the study refuses and asks for a fresh Quantify. Per-run values are averaged with sample SD; zero bases and single-run SD are unavailable. The CSV, workbook, Word and Families HTML table use the same stored study.");
             sb.AppendLine("For a scripted study, FamilyQuant.Tests.exe --peptide-sharing input.fqproj fresh-outdir writes a project copy and the reports. Use --peptide-sharing-figure project-with-stored-study.fqproj fresh-outdir to export its existing publication figure without changing the input. The read-only --nterm-measure input.fqproj fresh-outdir command measures terminal-marker normalization effects from stored quantitation. Full syntax and the other analysis commands are in docs/INDEX.md.");
             sb.AppendLine();
+            sb.AppendLine("Composition publication figures use completed family run shares and the project's display labels, without reading RAW files or searching again. The bars show identified and de novo parts, per-run values, the mean, sample SD and CV. Others and contaminants retain the native assigned denominator. FamilyQuant.Tests --composition-figure writes 85 and 175 mm SVG, PNG and PDF figures, their shared source data, closure tables and CVs for all families to a fresh directory. Optional native peptide-sharing, protein-move and decoy-check outputs are recorded with file hashes; an absent input or unavailable ownership stays NA with its reason. A stored subclass partition is shown only when it is complete and matches its parent signal. The source project is unchanged; see docs/COMPOSITION-FIGURE.md for arguments and outputs.");
+            sb.AppendLine();
             sb.AppendLine("WHY THE FAMILIES DO NOT ADD UP TO 100%");
             sb.AppendLine("--------------------------------------");
             sb.AppendLine("In \"" + NormalizationMode.IdentifiedSignal.ShortName() + "\" they do, by construction:");
@@ -157,6 +159,17 @@ namespace FamilyQuant
             sb.AppendLine("therefore counted for none of them.");
             sb.AppendLine();
 
+            sb.AppendLine("HOMOLOGY EVIDENCE");
+            sb.AppendLine("-----------------");
+            sb.AppendLine("A stored homology evidence rule can require a minimum PAM30MS score per aligned");
+            sb.AppendLine("residue, or an identity floor for windows of at most ten residues, in its saved scope.");
+            sb.AppendLine("New computations use " + Homology.HomologyShortWindowEvidenceScopes.Label(Homology.HomologyShortWindowEvidenceDefaults.DefaultScope)
+                + ": identified homology rescue is gated while de novo keeps its own gates.");
+            sb.AppendLine("All-routes can be recorded explicitly. Exact I/L-folded containment is exempt.");
+            sb.AppendLine("The form, minimum, scope and independent calibration record travel with the");
+            sb.AppendLine("family mapping. Older projects without this field keep the rule off. Running a");
+            sb.AppendLine("calibration command does not change the project's mapping or program defaults.");
+            sb.AppendLine();
             sb.AppendLine("WHAT A SHARED PEPTIDE IS");
             sb.AppendLine("------------------------");
             sb.AppendLine("A peptide whose sequence occurs in proteins of more than one family. In a redundant");
@@ -465,6 +478,7 @@ namespace FamilyQuant
             sb.AppendLine(HelpWorkflowFacts.FilesAndNavigation);
             sb.AppendLine(HelpWorkflowFacts.Families);
             sb.AppendLine(DeNovoWorkflowHelp.Build());
+            sb.AppendLine(HomologyLeakRulesHelp.Build());
             sb.AppendLine();
             sb.AppendLine(PanelReportHelp.Build());
             sb.AppendLine();
