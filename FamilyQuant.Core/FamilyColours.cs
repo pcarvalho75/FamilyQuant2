@@ -29,7 +29,7 @@ public sealed class FamilyColours
     // deuteranopic viewing. The earlier near-blue/green hues are parked after them.
     public static IReadOnlyList<string> Palette { get; } = Array.AsReadOnly(new[]
     {
-        "#0072B2", "#EE6C2B", "#573CDD", "#22C38E", "#882255", "#75B6D7", "#981B1B",
+        "#0072B2", "#EE6C2B", "#573CDD", "#22C38E", "#882255", "#1CB6C4", "#763E19",
         "#AA4499", "#4477AA", "#6699CC",
     });
     public static IReadOnlyList<string> NeutralOrder { get; } = Array.AsReadOnly(new[]

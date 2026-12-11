@@ -54,7 +54,7 @@ internal static partial class Program
         Section("RC1a stable family colours and publication drawing");
         string[] publicationOrder =
         {
-            "#0072B2", "#EE6C2B", "#573CDD", "#22C38E", "#882255", "#75B6D7", "#981B1B",
+            "#0072B2", "#EE6C2B", "#573CDD", "#22C38E", "#882255", "#1CB6C4", "#763E19",
             "#AA4499", "#4477AA", "#6699CC",
         };
         static SolidColorBrush BrushOf(string hex) => new(Color.FromRgb(
@@ -114,15 +114,52 @@ internal static partial class Program
         }
         scene.Text(18, 95, "85 / 175 mm presets; Arial text; minimum 7 pt; PNG 300 DPI", 8);
         scene.Text(18, 116, "Others / shared / unattributed / contaminants use neutral greys", 8);
+        scene.Text(18, 135, "Genus species", 8, italic: true);
         string svg = scene.BuildSvg();
         var xml = XDocument.Parse(svg); XNamespace ns = "http://www.w3.org/2000/svg";
         Check("double column preset is 175 mm and vector text remains text", xml.Root!.Attribute("width")!.Value == "175mm"
-            && xml.Descendants(ns + "text").Count() == 13 && !xml.Descendants(ns + "image").Any());
+            && xml.Descendants(ns + "text").Count() == 14 && !xml.Descendants(ns + "image").Any());
+        Check("publication text retains optional italics without changing other text", xml.Descendants(ns + "text")
+            .Single(t => t.Value == "Genus species").Attribute("font-style")?.Value == "italic"
+            && xml.Descendants(ns + "text").Where(t => t.Value != "Genus species").All(t => t.Attribute("font-style")?.Value == "normal"));
         Check("single column preset is 85 mm", new PublicationFigure(PublicationSize.SingleColumn, 40, "Single").WidthMm == 85);
         bool rejected = false;
         try { scene.Text(1, 1, "Too small", 6.9); } catch (ArgumentOutOfRangeException) { rejected = true; }
         Check("text smaller than 7 pt is refused", rejected);
         var paths = PublicationFigureWriter.Write(scene, Path.Combine(folder, "palette"));
+        var swatches = new PublicationFigure(PublicationSize.SingleColumn, 14, "First seven family colours at print size");
+        swatches.Text(swatches.Width / 2, 7, "First seven families, 3 mm each", 6, "middle");
+        string Coord(double value) => value.ToString("R", CultureInfo.InvariantCulture);
+        double square = 3 * 72 / 25.4, gap = 4, start = (swatches.Width - (7 * square + 6 * gap)) / 2;
+        for (int i = 0; i < 7; i++)
+        {
+            double left = start + i * (square + gap), top = 12;
+            swatches.Path("M " + Coord(left) + " " + Coord(top) + " h " + Coord(square)
+                + " v " + Coord(square) + " h " + Coord(-square) + " Z", FamilyColours.Palette[i]);
+            swatches.Text(left + square / 2, top + square + 9, (i + 1).ToString(CultureInfo.InvariantCulture), 6, "middle");
+        }
+        var strip = PublicationFigureWriter.Write(swatches, Path.Combine(folder, "first-seven-3mm"), 300);
+        var stripFrame = BitmapDecoder.Create(new Uri(strip.Png), BitmapCreateOptions.PreservePixelFormat, BitmapCacheOption.OnLoad).Frames[0];
+        var converted = new FormatConvertedBitmap(stripFrame, PixelFormats.Bgra32, null, 0);
+        byte[] pixels = new byte[converted.PixelWidth * converted.PixelHeight * 4]; converted.CopyPixels(pixels, converted.PixelWidth * 4, 0);
+        double stripScale = converted.PixelWidth / swatches.Width;
+        var sampled = new List<string>();
+        for (int i = 0; i < 7; i++)
+        {
+            int x = (int)Math.Round((start + i * (square + gap) + square / 2) * stripScale);
+            int y = (int)Math.Round((12 + square / 2) * stripScale);
+            int offset = (y * converted.PixelWidth + x) * 4;
+            sampled.Add($"#{pixels[offset + 2]:X2}{pixels[offset + 1]:X2}{pixels[offset]:X2}");
+        }
+        Check("300 DPI strip paints seven exact 3 mm palette swatches", strip.Dpi == 300 && sampled.SequenceEqual(FamilyColours.Palette.Take(7)));
+        double sampledNormal = Enumerable.Range(0, 7).SelectMany(i => Enumerable.Range(i + 1, 6 - i)
+            .Select(j => Distance(sampled[i], sampled[j]))).Min();
+        double sampledProtan = MinimumSimulated(sampled, protanopia: true), sampledDeutan = MinimumSimulated(sampled, protanopia: false);
+        Check("printed swatches retain all 21-pair separations under both simulations", sampledNormal >= 30 && sampledProtan >= 25 && sampledDeutan >= 25);
+        Console.WriteLine("3 mm swatch PNG: " + strip.Png);
+        Console.WriteLine("3 mm swatch CIE76 minimum: normal " + sampledNormal.ToString("F2", CultureInfo.InvariantCulture)
+            + "; protanopia " + sampledProtan.ToString("F2", CultureInfo.InvariantCulture)
+            + "; deuteranopia " + sampledDeutan.ToString("F2", CultureInfo.InvariantCulture));
         var png = BitmapDecoder.Create(new Uri(paths.Png), BitmapCreateOptions.PreservePixelFormat, BitmapCacheOption.OnLoad);
         Check("PNG has the stated 300 DPI physical dimensions", paths.Dpi == 300 && png.Frames[0].PixelWidth == paths.PixelWidth
             && png.Frames[0].PixelHeight == paths.PixelHeight && Math.Abs(png.Frames[0].DpiX - 300) < .1);

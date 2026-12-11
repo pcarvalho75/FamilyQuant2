@@ -31,14 +31,16 @@ public sealed class PublicationFigure
     }
     internal static string N(double value) => double.IsFinite(value) ? value.ToString("R", CultureInfo.InvariantCulture)
         : throw new ArgumentException("Publication geometry must be finite.");
-    public void Text(double x, double y, string text, double points = 8, string anchor = "start", string fill = FamilyColours.PublicationInk, bool bold = false)
+    public void Text(double x, double y, string text, double points = 8, string anchor = "start",
+        string fill = FamilyColours.PublicationInk, bool bold = false, bool italic = false)
     {
         if (!double.IsFinite(points) || points < MinimumTextPoints) throw new ArgumentOutOfRangeException(nameof(points),
             "Publication text is below the selected width's minimum print size.");
         if (anchor is not ("start" or "middle" or "end")) throw new ArgumentException("Unknown text anchor.", nameof(anchor));
         marks.Add(new XElement(Svg + "text", new XAttribute("x", N(x)), new XAttribute("y", N(y)),
             new XAttribute("font-size", N(points)), new XAttribute("text-anchor", anchor), new XAttribute("fill", fill),
-            new XAttribute("font-weight", bold ? "500" : "400"), new XAttribute("font-variant-numeric", "tabular-nums"), text));
+            new XAttribute("font-weight", bold ? "500" : "400"), new XAttribute("font-style", italic ? "italic" : "normal"),
+            new XAttribute("font-variant-numeric", "tabular-nums"), text));
     }
     public void Line(double x1, double y1, double x2, double y2, string colour, double width = .6) =>
         marks.Add(new XElement(Svg + "line", new XAttribute("x1", N(x1)), new XAttribute("y1", N(y1)),
