@@ -15,7 +15,7 @@ public static partial class WithholdingLadder
     private static WithholdingLadderResult RunRuleSensitivity(IReadOnlyList<QuantRow> rows, QuantManifest manifest,
         FamilyClusterFile curation, WithholdingLadderPlan plan, OperationContext? operation, Action<string>? log,
         IReadOnlyDictionary<int, string>? labels, HomologyShortWindowEvidenceScope? scopeOverride,
-        HomologyShortWindowEvidenceScope? domainScopeOverride)
+        SharedDomainAttributionScope? domainScopeOverride)
     {
         var stored = HomologyDefaults.ForStoredMapping(manifest.FamilyMapping);
         int? recorded = stored.MinimumHomologyLength, deNovo = HomologyDefaults.StoredDeNovoMinimumLength(manifest);
@@ -23,14 +23,19 @@ public static partial class WithholdingLadder
         string source = recorded != null ? "recorded with the project's family mapping"
             : deNovo != null ? "the project's de novo minimum length" : "the program's default de novo minimum length; the project recorded none";
         var old = stored.Clone(); old.MinimumHomologyLength = null; old.SharedDomainAttribution = null; old.ShortWindowEvidence = null;
+        old.SharedDomainAttributionScope = null;
         var hr1 = old.Clone(); hr1.MinimumHomologyLength = minimum;
         var evidence = stored.ShortWindowEvidence?.Clone() ?? HomologyShortWindowEvidenceDefaults.Create();
         var selectedScope = scopeOverride ?? stored.ShortWindowEvidence?.Scope ?? HomologyShortWindowEvidenceDefaults.DefaultScope;
-        var selectedDomainScope = domainScopeOverride ?? stored.SharedDomainAttribution?.Scope ?? SharedDomainAttributionDefaults.DefaultScope;
+        var selectedDomainScope = domainScopeOverride ?? SharedDomainAttributionScopes.Recorded(stored)
+            ?? SharedDomainAttributionScopes.FromRuleScope(SharedDomainAttributionDefaults.DefaultScope);
         if (!Enum.IsDefined(selectedScope)) throw new ArgumentOutOfRangeException(nameof(scopeOverride));
         if (!Enum.IsDefined(selectedDomainScope)) throw new ArgumentOutOfRangeException(nameof(domainScopeOverride));
         var rules = new List<(string Key, HomologyOptions Options)> { ("old", old) };
         rules.AddRange(RuleProfiles(hr1, evidence));
+        string primaryKey = EvidenceRuleKey(SharedDomainAttributionScopes.RuleScope(selectedDomainScope), evidence == null ? null : selectedScope);
+        if (selectedDomainScope == SharedDomainAttributionScope.Off)
+            SharedDomainAttributionScopes.Apply(rules.Single(r => r.Key == primaryKey).Options, selectedDomainScope);
         var results = new List<WithholdingLadderResult>();
         foreach (var rule in rules)
         {
@@ -45,7 +50,7 @@ public static partial class WithholdingLadder
         }
         var pfam = FamilyPfam(curation, results);
         foreach (var result in results) result.FamilyPfam = pfam;
-        var primary = results.Single(r => r.RuleKey == EvidenceRuleKey(selectedDomainScope, evidence == null ? null : selectedScope));
+        var primary = results.Single(r => r.RuleKey == primaryKey);
         primary.RuleRuns = results; primary.WithoutMinimumLength = results[0];
         return primary;
     }

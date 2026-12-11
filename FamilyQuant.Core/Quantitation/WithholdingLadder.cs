@@ -260,7 +260,8 @@ namespace FamilyQuant
             FamilyClusterFile curation, WithholdingLadderPlan plan, OperationContext? operation = null,
             Action<string>? log = null, IReadOnlyDictionary<int, string>? labels = null,
             Homology.HomologyShortWindowEvidenceScope? shortWindowEvidenceScope = null,
-            Homology.HomologyShortWindowEvidenceScope? sharedDomainAttributionScope = null)
+            Homology.HomologyShortWindowEvidenceScope? sharedDomainAttributionScope = null,
+            Homology.SharedDomainAttributionScope? sharedDomainAttributionSelection = null)
         {
             ArgumentNullException.ThrowIfNull(rows);
             ArgumentNullException.ThrowIfNull(manifest);
@@ -269,7 +270,11 @@ namespace FamilyQuant
             if (plan.Steps.Count == 0 || plan.Steps[0].WithheldIdentifiers.Count != 0)
                 throw new ArgumentException("A ladder starts with the full database.", nameof(plan));
 
-            return RunRuleSensitivity(rows, manifest, curation, plan, operation, log, labels, shortWindowEvidenceScope, sharedDomainAttributionScope);
+            if (sharedDomainAttributionScope != null && sharedDomainAttributionSelection != null)
+                throw new ArgumentException("Supply one shared-domain attribution selection.");
+            return RunRuleSensitivity(rows, manifest, curation, plan, operation, log, labels, shortWindowEvidenceScope,
+                sharedDomainAttributionSelection ?? (sharedDomainAttributionScope is { } scope
+                    ? Homology.SharedDomainAttributionScopes.FromRuleScope(scope) : null));
         }
 
         /// <summary>The Pfam accessions of every family a leak readout names: the union of LO1's per-protein domain list

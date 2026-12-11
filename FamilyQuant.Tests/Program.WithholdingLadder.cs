@@ -40,7 +40,7 @@ internal static partial class Program
     {
         bool noFetch = args.Contains("--no-fetch", StringComparer.Ordinal);
         Homology.HomologyShortWindowEvidenceScope? evidenceScope = null;
-        Homology.HomologyShortWindowEvidenceScope? domainScope = null;
+        Homology.SharedDomainAttributionScope? domainScope = null;
         var positionals = new List<string>();
         for (int i = 1; i < args.Length; i++)
         {
@@ -48,7 +48,7 @@ internal static partial class Program
             if (args[i] == "--shared-domain-attribution-scope")
             {
                 if (domainScope != null || ++i >= args.Length) throw new ArgumentException("Supply one SharedDomainAttributionScope value.");
-                domainScope = Homology.HomologyShortWindowEvidenceScopes.Parse(args[i], "SharedDomainAttributionScope");
+                domainScope = Homology.SharedDomainAttributionScopes.Parse(args[i]);
                 continue;
             }
             if (args[i] == "--short-window-evidence-scope")
@@ -60,7 +60,7 @@ internal static partial class Program
         }
         string[] positional = positionals.ToArray();
         if (positional.Length != 3 || !int.TryParse(positional[1], NumberStyles.None, CultureInfo.InvariantCulture, out int taxon) || taxon <= 0)
-            throw new ArgumentException("--withholding-ladder <project.fqproj> <taxon-id> <new-output-directory> [--no-fetch] [--short-window-evidence-scope AllRoutes|IdentifiedOnly] [--shared-domain-attribution-scope AllRoutes|IdentifiedOnly]");
+            throw new ArgumentException("--withholding-ladder <project.fqproj> <taxon-id> <new-output-directory> [--no-fetch] [--short-window-evidence-scope AllRoutes|IdentifiedOnly] [--shared-domain-attribution-scope Off|AllRoutes|IdentifiedOnly]");
         string project = Path.GetFullPath(positional[0]);
         string output = Path.GetFullPath(positional[2]);
         if (Directory.Exists(output) || File.Exists(output)) throw new IOException("Use a new output directory.");
@@ -108,7 +108,7 @@ internal static partial class Program
 
         WithholdingLadderPlan plan = WithholdingLadder.Plan(curation, taxon, lineages, unavailable);
         WithholdingLadderResult result = WithholdingLadder.Run(rows, manifest, curation, plan, log: Console.WriteLine, labels: labels,
-            shortWindowEvidenceScope: evidenceScope, sharedDomainAttributionScope: domainScope);
+            shortWindowEvidenceScope: evidenceScope, sharedDomainAttributionSelection: domainScope);
 
         // Colours are assigned once from the full-database headline and kept in the project; a family the headline does
         // not rank takes the next colours in this ladder's full-database order.
@@ -174,7 +174,7 @@ internal static partial class Program
             FigureUnits = units.Units.Select(u => u.Abbreviation + " (" + u.Members.Count.ToString(CultureInfo.InvariantCulture) + ")").ToArray(), FigureNotes = units.Skipped, OtherFamilies = units.Others.Count, result.Method, result.IdentityThreshold,
             Runs = result.Runs.Count, Families = result.Families.Count,
             result.RuleKey, SelectedShortWindowEvidenceScope = result.AppliedOptions?.ShortWindowEvidence?.Scope.ToString(),
-            SelectedSharedDomainAttributionScope = result.AppliedOptions?.SharedDomainAttribution?.Scope.ToString(),
+            SelectedSharedDomainAttributionScope = Homology.SharedDomainAttributionScopes.Recorded(result.AppliedOptions)?.ToString(),
             Steps = plan.Steps, result.Counts, FullStepAgainstStoredRunShares = storedShares,
             result.MinimumHomologyLength, result.MinimumHomologyLengthSource, FullStepWithoutMinimumAgainstStoredRunShares = storedWithout,
             RuleSets = WithholdingLadder.RuleResults(result).Select(r => new { r.RuleKey, r.AppliedOptions, r.DomainCoverage }),
@@ -743,6 +743,23 @@ internal static partial class Program
                 && scoped.RootElement.GetProperty("SelectedSharedDomainAttributionScope").GetString() == "AllRoutes"
                 && scoped.RootElement.GetProperty("RuleKey").GetString() == "HR1+A+B all-routes"
                 && scoped.RootElement.GetProperty("RuleSets").GetArrayLength() == 10);
+        string offOutput = Path.Combine(folder, "ladder-domain-off");
+        RunWithholdingLadder(new[] { "--withholding-ladder", project, "1001", offOutput, "--no-fetch",
+            "--shared-domain-attribution-scope", "Off" });
+        using (var off = JsonDocument.Parse(File.ReadAllText(Path.Combine(offOutput, "summary.json"))))
+        {
+            var selected = off.RootElement.GetProperty("RuleSets").EnumerateArray().Single(r => r.GetProperty("RuleKey").GetString() == "HR1+B identified-only");
+            var applied = selected.GetProperty("AppliedOptions");
+            Check("LXA-off native ladder selects B without A and records Off while retaining every sensitivity case",
+                off.RootElement.GetProperty("SelectedSharedDomainAttributionScope").GetString() == "Off"
+                && off.RootElement.GetProperty("RuleKey").GetString() == "HR1+B identified-only"
+                && applied.GetProperty("SharedDomainAttributionScope").GetString() == "Off"
+                && !applied.TryGetProperty("SharedDomainAttribution", out _)
+                && off.RootElement.GetProperty("RuleSets").GetArrayLength() == 10 && TestFileHash.Upper(project) == before);
+        }
+        Check("LXA-off ladder still refuses unknown selections before creating output", Throws<ArgumentException>(() =>
+            RunWithholdingLadder(new[] { "--withholding-ladder", project, "1001", Path.Combine(folder, "ladder-domain-bad"),
+                "--no-fetch", "--shared-domain-attribution-scope", "unknown" })));
         using (var zip = ZipFile.OpenRead(project))
             Check("KO1 a project without a ladder writes no lineage field in its manifest",
                 !new StreamReader(zip.GetEntry(ProjectStore.ManifestEntryName)!.Open()).ReadToEnd().Contains("TaxonLineages", StringComparison.Ordinal));

@@ -113,6 +113,9 @@ namespace FamilyQuant.Homology
 
         [JsonIgnore(Condition = JsonIgnoreCondition.WhenWritingNull)]
         public SharedDomainAttributionOptions? SharedDomainAttribution { get; set; }
+        /// <summary>An explicit Off receipt; enabled scopes remain on SharedDomainAttribution.</summary>
+        [JsonIgnore(Condition = JsonIgnoreCondition.WhenWritingNull)]
+        public SharedDomainAttributionScope? SharedDomainAttributionScope { get; set; }
         internal SharedDomainAttributionContext? SharedDomainContext { get; set; }
         /// <summary>D154: optional evidence at hit acceptance, before target-decoy competition
         /// and best-score/top-hit cuts. Null preserves legacy behavior.</summary>
@@ -140,6 +143,7 @@ namespace FamilyQuant.Homology
                 Science = Science?.AnyEnabled == true ? Science.Clone() : null,
                 MinimumHomologyLength = MinimumHomologyLength,
                 SharedDomainAttribution = SharedDomainAttribution is { } domainRule ? domainRule with { } : null,
+                SharedDomainAttributionScope = SharedDomainAttributionScope,
                 SharedDomainContext = SharedDomainContext,
                 ShortWindowEvidence = ShortWindowEvidence?.Clone(),
                 CreditRoute = CreditRoute,
@@ -191,6 +195,8 @@ namespace FamilyQuant.Homology
             if (!Enum.IsDefined(CreditRoute)) throw new ArgumentOutOfRangeException(nameof(CreditRoute));
             Science?.Validate();
             SharedDomainAttribution?.Validate();
+            if (SharedDomainAttributionScope is { } selection && !Enum.IsDefined(selection))
+                throw new ArgumentOutOfRangeException(nameof(SharedDomainAttributionScope));
         }
     }
 }

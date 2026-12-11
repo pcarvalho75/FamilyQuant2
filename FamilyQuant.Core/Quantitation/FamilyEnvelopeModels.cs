@@ -277,6 +277,9 @@ namespace FamilyQuant
         public int? MinimumHomologyLength { get; set; }
         [System.Text.Json.Serialization.JsonIgnore(Condition = System.Text.Json.Serialization.JsonIgnoreCondition.WhenWritingNull)]
         public Homology.SharedDomainAttributionOptions? SharedDomainAttribution { get; set; }
+        /// <summary>Explicit Off; absent with no rule retains legacy unconfigured semantics.</summary>
+        [System.Text.Json.Serialization.JsonIgnore(Condition = System.Text.Json.Serialization.JsonIgnoreCondition.WhenWritingNull)]
+        public Homology.SharedDomainAttributionScope? SharedDomainAttributionScope { get; set; }
         [System.Text.Json.Serialization.JsonIgnore(Condition = System.Text.Json.Serialization.JsonIgnoreCondition.WhenWritingNull)]
         public SharedDomainRuleAudit? SharedDomainCoverage { get; set; }
         [System.Text.Json.Serialization.JsonIgnore(Condition = System.Text.Json.Serialization.JsonIgnoreCondition.WhenWritingNull)]

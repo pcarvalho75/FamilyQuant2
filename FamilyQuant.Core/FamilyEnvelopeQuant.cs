@@ -62,7 +62,8 @@ namespace FamilyQuant
         public static FamilyMappingProvenance? ProvenanceForScience(FamilyClusterFile curation, double minIdentity,
             Homology.HomologyScienceOptions? science, int? minimumHomologyLength = null,
             Homology.HomologyShortWindowEvidenceOptions? shortWindowEvidence = null,
-            Homology.SharedDomainAttributionOptions? sharedDomainAttribution = null, SharedDomainRuleAudit? sharedDomainCoverage = null) =>
+            Homology.SharedDomainAttributionOptions? sharedDomainAttribution = null, SharedDomainRuleAudit? sharedDomainCoverage = null,
+            Homology.SharedDomainAttributionScope? sharedDomainAttributionScope = null) =>
             HasRepeatedProteinIdentifiers(curation) ? null : new FamilyMappingProvenance
             {
                 ProteinSetSha256 = ProteinSetFingerprint(curation),
@@ -72,6 +73,7 @@ namespace FamilyQuant
                 MinimumHomologyLength = minimumHomologyLength,
                 ShortWindowEvidence = shortWindowEvidence?.Clone(),
                 SharedDomainAttribution = sharedDomainAttribution is { } rule ? rule with { } : null,
+                SharedDomainAttributionScope = sharedDomainAttributionScope,
                 SharedDomainCoverage = sharedDomainCoverage,
                 SharedDomainContextSha256 = sharedDomainAttribution == null ? null
                     : sharedDomainCoverage?.CurationDomainFingerprint is { Length: > 0 } recorded ? recorded : SharedDomainAttributionContext.Fingerprint(curation),
