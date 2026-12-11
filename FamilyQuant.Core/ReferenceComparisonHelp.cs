@@ -12,6 +12,7 @@ public static class ReferenceComparisonHelp
         + "Both profiles are rescaled to 100 over those common families. Rescaling removes the base's total, but different per-run denominators can still change weighting. "
         + "Profile overlap is the sum of the smaller percentage for each common family. Spearman rho compares average ranks for ties; it is not computed for n below three or constant ranks. "
         + "Differences are FamilyQuant minus reference in percentage points; ratios divide their rescaled values. All input rows, mappings and exclusions remain visible. "
+        + "A family in assignment conflict is excluded with the reason assignment conflict. It is not entered as zero and it is not described as missing from the project. "
         + "Add a named mapping variant when a biological or measurement difference justifies leaving rows unmapped or mapping them differently. "
         + "A variant preserves the same raw values, stores its reason and computes separate metrics. Edit and Remove operate on the draft; Save references applies one Undo step. "
         + "File > Save or Save as keeps references, variants and colours in .fqproj. Save families as (.fcf) leaves them out. "
