@@ -301,9 +301,10 @@ internal static partial class Program
             && featuredSvg.Contains("Rule B on identified credits", StringComparison.Ordinal)
             && !featuredSvg.Contains("Before: old", StringComparison.Ordinal) && !featuredSvg.Contains("After: HR1", StringComparison.Ordinal));
         string featuredLeakCaption = WithholdingLadder.LeakCaption(featured, units, step => Report.WithholdingLadderFigures.LeakColumns(featured, units, step), f => "F" + f);
-        Check("PF2 leak caption names its rule set in the plain title words, with the key only as the S7 row name, and no double spaces",
+        Check("PF2 leak caption names its rule set in the plain title words, with the key only as the rule-table row name (no supplement number), and no double spaces",
             featuredLeakCaption.Contains("Rule set: minimum length 7, Rule B on identified credits (window identity at least ", StringComparison.Ordinal)
-            && featuredLeakCaption.Contains("; S7 rows \"HR1+B identified-only\"). ", StringComparison.Ordinal)
+            && featuredLeakCaption.Contains("; rule key \"HR1+B identified-only\"). ", StringComparison.Ordinal)
+            && !featuredLeakCaption.Contains("S7", StringComparison.Ordinal)
             && !featuredLeakCaption.Contains("Rule set: HR1", StringComparison.Ordinal) && !featuredLeakCaption.Contains("  ", StringComparison.Ordinal)
             && featuredLeakCaption.Length <= 1200, featuredLeakCaption);
         HomologyStoredFallbackTests(workDir, rows.ToList());
