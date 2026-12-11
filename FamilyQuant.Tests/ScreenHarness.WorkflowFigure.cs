@@ -335,7 +335,7 @@ internal static partial class ScreenHarness
         // State D's own base. Pooled and mean-of-run aggregations need not order a family's values the same way.
         caption.Append("D's base is the whole measured signal (PSM and de novo). ");
         if (fcf.ReportFamilyNames == ReportFamilyNameChoice.OtherLanguageName)
-            caption.Append("A shows the curation's names, D the display labels chosen for reports. ");
+            caption.Append("A and D use the display names chosen for reports. ");
         caption.Append("Settings, input files and D's readings are in the source data.");
         figure.Caption = caption.ToString();
         Console.WriteLine("  caption " + figure.Caption.Length.ToString(CultureInfo.InvariantCulture) + " characters");
@@ -348,7 +348,7 @@ internal static partial class ScreenHarness
         if (manifest.FamilyMapping is { } mapping)
             figure.RegisterStudy("family_mapping", new { IdentityPercent = 100 * mapping.MinIdentity, mapping.MinimumHomologyLength,
                 SharedDomainAttribution = mapping.SharedDomainAttribution != null, ShortWindowEvidence = mapping.ShortWindowEvidence?.Method });
-        figure.RegisterStudy("selected_family", new { FamilyUserId = selectedFamily, CurationName = selectedName, Proteins = selectedProteins, StoredMeanShare = selectedShare });
+        figure.RegisterStudy("selected_family", new { FamilyUserId = selectedFamily, DisplayName = selectedName, Proteins = selectedProteins, StoredMeanShare = selectedShare });
         figure.RegisterStudy("results_chart", new
         {
             Heading = chartHeading, MeasuredEnvelope = measuredEnvelope, Percent = chartPercent,
