@@ -20,9 +20,9 @@ public static class ProteinPositionFetcher
     public static bool MatchesSequence(ProteinPositionEvidence positions, string sequence) => positions.SequenceLength == sequence.Length
         && positions.SequenceSha256.Length > 0 && string.Equals(positions.SequenceSha256, SequenceHash(sequence), StringComparison.OrdinalIgnoreCase);
 
-    internal static PositionEvidenceSource Source(string provider, string release, string url, string body)
+    internal static PositionEvidenceSource Source(string provider, string release, string url, string body, DateTimeOffset? retrievedAtUtc = null)
     {
-        var retrieved = DateTimeOffset.UtcNow;
+        var retrieved = retrievedAtUtc ?? DateTimeOffset.UtcNow;
         return new()
         {
             Provider = provider, Release = release, RetrievedAtUtc = retrieved,
@@ -43,7 +43,7 @@ public static class ProteinPositionFetcher
             status => "InterPro refused the source sequence (HTTP " + status.ToString(CultureInfo.InvariantCulture) + ").", token, options, retryProgress).ConfigureAwait(false);
         string metadataBody = await metadataReply.Content.ReadAsStringAsync(token).ConfigureAwait(false);
         string metadataRelease = Release(metadataReply);
-        PositionEvidenceSource source = Source("InterPro/Pfam", metadataRelease, metadataUrl, metadataBody);
+        PositionEvidenceSource source = Source("InterPro/Pfam", metadataRelease, metadataUrl, metadataBody, options?.UtcNow());
         using (var metadataJson = JsonDocument.Parse(metadataBody))
         {
             var metadata = metadataJson.RootElement.GetProperty("metadata");
@@ -63,7 +63,7 @@ public static class ProteinPositionFetcher
                 status => "InterPro refused protein positions (HTTP " + status.ToString(CultureInfo.InvariantCulture) + ").", token, options, retryProgress).ConfigureAwait(false);
             string body = await response.Content.ReadAsStringAsync(token).ConfigureAwait(false);
             string release = Release(response);
-            var pageSource = Source("InterPro/Pfam", release, next, body);
+            var pageSource = Source("InterPro/Pfam", release, next, body, options?.UtcNow());
             if (source.Release.Length > 0 && release.Length > 0 && source.Release != release)
                 throw new InvalidDataException("The InterPro release changed between pages. No evidence was applied.");
             if (source.Release.Length == 0 && release.Length > 0) source.Release = release;

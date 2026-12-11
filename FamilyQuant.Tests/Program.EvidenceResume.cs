@@ -117,6 +117,10 @@ internal static partial class Program
         EvidenceFetcher.FetchAsync(fullFile, fullProtein, options: Options("proteins-full")).GetAwaiter().GetResult();
         Check("Z1c resumed protein evidence skips the completed request and preserves every stored byte",
             protein.Downloads.Count == 2 && protein.Probes == 2 && file.ToJsonText() == fullFile.ToJsonText());
+        var sources = file.MyExtendedFastaItems.Select(p => p.Evidence?.Positions?.FeatureSource).Where(s => s != null).ToArray();
+        Check("INT1 feature response receipts retain the same injected retrieval instant as their source",
+            sources.Length > 0 && sources.All(s => s!.RetrievedAtUtc == DateTimeOffset.UnixEpoch
+                && s.Responses.Count > 0 && s.Responses.All(response => response.RetrievedAtUtc == DateTimeOffset.UnixEpoch)));
         protein.Downloads.Clear();
         string batchPath = Directory.GetFiles(proteinOptions.ResumeDirectory!, "b-*.json", SearchOption.TopDirectoryOnly).First();
         System.IO.File.WriteAllText(batchPath, "{\"invalid\":true}");
