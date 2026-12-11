@@ -232,6 +232,30 @@ internal static partial class Program
             if (size == Report.PublicationSize.DoubleColumn)
                 Report.PublicationFigureWriter.Write(figure, Path.Combine(workDir, "rule-before-after-175-" + Guid.NewGuid().ToString("N")));
         }
+        // fix/LX1 (FQKnock review): the before/after map uses panel B's scales and numbers. One family leaks 25%, 0.7% and
+        // 0.4% of its signal to other families in three runs' worth of rules: full warm accent at 25%, "1" and "< 1".
+        WithholdingLadderResult Leaking(string key, double leak) => new()
+        {
+            RuleKey = key, Runs = new List<string> { "r1" },
+            Plan = new WithholdingLadderPlan { Steps = { new WithholdingStep { Index = 0, Label = "Full database" }, new WithholdingStep { Index = 1, Label = "Species" } } },
+            Families = new List<WithholdingFamily> { new() { FamilyUserId = 1, FullSignal = 1000 } },
+            Leak = new List<WithholdingLeakCell>
+            {
+                new() { Step = 1, Run = "r1", FromFamily = 1, To = WithholdingDestination.Family(1), ToFamily = 1, BaseSignal = 1000, IdentifiedContained = 1000 * (1 - leak) },
+                new() { Step = 1, Run = "r1", FromFamily = 1, To = WithholdingDestination.Family(2), ToFamily = 2, BaseSignal = 1000, IdentifiedHomology = 1000 * leak },
+            },
+        };
+        foreach (var (leak, expected) in new[] { (.25, "25"), (.007, "1"), (.004, "< 1") })
+        {
+            var map = System.Xml.Linq.XDocument.Parse(Report.WithholdingLadderFigures.RuleComparison(Leaking("before", leak), Leaking("after", leak), units, 1,
+                Report.PublicationSize.DoubleColumn).BuildSvg());
+            // The "after" row's cells in column order: same, other, shared, unattributed, contaminants.
+            var cell = map.Descendants().Where(e => e.Name.LocalName == "text" && (string?)e.Attribute("data-profile") == "after").ElementAt(1);
+            string fill = (string)cell.ElementsBeforeSelf().Last(e => e.Name.LocalName == "path").Attribute("fill")!;
+            Check("LX1 before-after leak cells use panel B's warm scale (full at 25%) and numbers: " + expected,
+                cell.Value == expected && (leak < .25 || fill == FamilyColours.Palette[1]) && (leak >= .25 || fill != FamilyColours.Palette[1]),
+                cell.Value + " " + fill);
+        }
         Check("LX1 comparison caption names the half-overlap rule and stored position release",
             WithholdingLadder.RuleComparisonCaption(hr1, aOnly, 1).Contains("50%", StringComparison.Ordinal)
             && WithholdingLadder.RuleComparisonCaption(hr1, aOnly, 1).Contains("fixture-release", StringComparison.Ordinal));

@@ -41,20 +41,23 @@ public static partial class WithholdingLadderFigures
                 for (int c = 0; c < columns.Length; c++)
                 {
                     double? value = values[c].Mean;
-                    string fill = value is double v ? Mix(c == 1 ? FamilyColours.Palette[1] : FamilyColours.Neutral("unattributed"), Math.Clamp(v, 0, 1))
-                        : FamilyColours.PublicationRowBand;
+                    // Panel B's scales and numbers: other-family leak on the warm accent, full at 25%; every other
+                    // column on the neutral scale, 0 to 100%; whole percents with "< 1" only above 0 and below 0.5%.
+                    bool leak = c == 1;
+                    double strength = value is not double v ? 0 : leak ? (v > 0 ? .18 + .82 * Math.Min(1, v / .25) : 0) : Math.Clamp(v, 0, 1);
+                    string fill = value is null ? FamilyColours.PublicationRowBand : Mix(leak ? WarmAccent : NeutralEnd, strength);
                     double x = left + c * cell;
                     figure.Path("M " + N(x) + " " + N(y) + " h " + N(cell) + " v " + N(rowHeight) + " h " + N(-cell) + " Z",
                         fill, FamilyColours.PublicationPaper, .6);
-                    string text = value is not double f ? "n/a" : f > 0 && f < .01 ? "<1" : (100 * f).ToString("0", CultureInfo.InvariantCulture);
-                    figure.Text(x + cell / 2, y + .72 * rowHeight, text, font, "middle", RouteNumberColour(fill));
+                    string text = value is null ? "n/a" : WithholdingLadder.CellPercent(value);
+                    figure.Text(x + cell / 2, y + .72 * rowHeight, text, font, "middle", strength > .7 ? Paper : FamilyColours.PublicationInk);
                     figure.TagLast(row.Key, row.Label, value?.ToString("R", CultureInfo.InvariantCulture) ?? "unavailable", result.RuleKey);
                 }
             }
         }
         double footer = height - 15;
         figure.Text(4, footer, "Each rule uses its full-database family-unique base; n/a = no base.", font, fill: FamilyColours.PublicationMuted);
-        figure.Text(4, footer + font + 3, "Other-family leak: warm scale. Other cells: neutral scale.", font, fill: FamilyColours.PublicationMuted);
+        figure.Text(4, footer + font + 3, "Other-family leak: warm, full at 25%; other cells: neutral, 0 to 100%.", font, fill: FamilyColours.PublicationMuted);
         return figure;
     }
 }
