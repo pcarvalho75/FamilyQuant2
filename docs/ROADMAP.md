@@ -24,7 +24,7 @@ Version 23 delivered 19 of 20 steps, now in the archive: 2.1.20 (contaminant-onl
 10. **No em dashes or en dashes** in anything written, UI text included.
 11. **Steps stay small.** A step that hides several pieces of work is split, so the needle shows real progress.
 12. **Never install on this PC** (D31): Setup runs in test mode only.
-13. **Ana's data stays with Anthropic models.** The desk, FQGroup and FQKnock read only the desk's copies under `D:/FamilyQuant-data/out-desk`; counts leave, rows do not; nothing of hers is committed (D121).
+13. **Ana's data: any worker model may see it (D159, which supersedes D121's Anthropic-only clause).** Workers read the desk's copies under `D:/FamilyQuant-data/out-desk`, or her originals read-only; nobody writes in AnaG; nothing of hers is committed to the repository.
 
 ## The team
 
@@ -119,6 +119,7 @@ The full history, D1 to D39, is in `docs/ROADMAP-archive.md`.
 |---|---|---|
 | D150 | Homology rescue of identified peptides | Tightened by an existing rule: the same minimum length the de novo homology route uses, one rule for every homology route, decided before the canonical run and not tuned on the PLA2 result; KO1 reports the ladder under both rules; a leak that remains is reported (Paulo, 12-10, via the manuscript session: "so do it and go as much as you can") |
 | D151 | 40427 (VES), left undecided by CF1 | Follow the domain evidence, not the list label: consistent vespryn domain (PRY-SPRY/B30.2) keeps the members in the VES row and records the overruled list row; mixed evidence keeps VES out of the headline and reports its signal as its own closure line, "curation conflict, unresolved" (Paulo, 12-10, via the manuscript session) |
+| D159 | Who may see the collaborator's data | Non-Anthropic models (Sol, Astra, Grok, Kimi) may see her data, projects, results and the manuscript drafts; supersedes the Anthropic-only clause of D121; AnaG stays read-only and nothing of hers is committed (Paulo, directly in the desk session, 12-10: "I authorize lifting the data rule") |
 | D158 | Homology fallbacks that ignored the recorded rules | Every homology credit in the program obeys the project's recorded rules: the database-gap first-pass fallback, FamilyWorldPass.Run and the two analytics fallbacks are routed through the stored mapping (with LX1), and the spectrum re-join already is (HR1-fix); legacy projects keep their old behaviour (desk, 12-10, from D150 and D154's one rule for every homology route) |
 | D155 | Release suite and the ledger receipts | The freshness check on the 1,950 ledger test receipts is skipped for 2.1.21, stated plainly in the release notes and on the suite line (which receipts, and why they cannot be verified here); no silent skip (Paulo, 12-10, via the manuscript session: "i approve all your decisions that are waiting for me") |
 | D156 | Sister families found by CA1 | Families that FamilyQuant's own evidence flags as the same protein type as a list row (same UniProt family, or the row's defining domains with no domain another row owns) join that row through the existing rules with every move logged; families marked different stay apart with their evidence; applied before BM1 (Paulo, 12-10, same approval) |
