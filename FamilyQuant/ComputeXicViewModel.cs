@@ -70,8 +70,14 @@ public sealed class ComputeXicViewModel : ScreenViewModel
         curation = familyCuration;
         patternLabWinsScanConflicts = manifest?.PatternLabWinsScanConflicts ?? true;
         Filters = filters ?? new(manifest);
-        isotopes = manifest?.IsotopeCount is > 0 ? manifest.IsotopeCount : DeNovoXicExtractor.DefaultEnvelopeIsotopeCount;
-        points = manifest?.MinPointsForQuant is > 0 ? manifest.MinPointsForQuant : DeNovoXicExtractor.DefaultMinPointsForQuant;
+        // T6: ceiling 3 with the one-point rule is the pre-envelope record. The next Quantify opens at six and three.
+        // Every other recorded pair, including six and five, is restored. The stored manifest is left as read.
+        bool olderEnvelope = manifest is { IsotopeCount: DeNovoXicExtractor.DefaultIsotopeCount,
+            MinPointsForQuant: DeNovoXicExtractor.LegacyMinPointsForQuant };
+        isotopes = !olderEnvelope && manifest?.IsotopeCount is > 0
+            ? manifest.IsotopeCount : DeNovoXicExtractor.DefaultEnvelopeIsotopeCount;
+        points = !olderEnvelope && manifest?.MinPointsForQuant is > 0
+            ? manifest.MinPointsForQuant : DeNovoXicExtractor.DefaultMinPointsForQuant;
         extractionPpm = manifest?.Ppm is > 0 ? manifest.Ppm : DeNovoXicExtractor.ProductionPpm;
         extractionMs1Tolerance = manifest is { IsotopeCount: > 0, Ppm: > 0 }
             ? manifest.Ms1Tolerance : DeNovoXicExtractor.ProductionMs1Tolerance;
