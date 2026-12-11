@@ -1,10 +1,10 @@
 # 2.1.21 release command and Help audit (RL13b2)
 
-Static documentation audit after release branch `677c89f9`, checked against analyses `d30399fb`. No application, scientific producer, suite or package is run. The early full-suite result at `731569e3` predates these changes and does not validate the later code.
+Static documentation audit after release branch `677c89f9`, using the command catalog at analyses `d30399fb` and later merged S6/INT1 code through `9a350425`. No application, scientific producer, suite or package is run. The early full-suite result at `731569e3` predates these changes and does not validate the later code.
 
-Names and catalogued argument order come from `d30399fb:docs/INDEX.md`, with registrations and technical references checked at the same commit. Catalog gaps are explicit: FIG1 is verified from its registration; POS1 is verified from its feature branch and remains a staged target until merged. Test-only commands stay in the test catalog.
+Names and catalogued argument order come from `d30399fb:docs/INDEX.md`, with registrations and technical references checked at the same commit. Catalog gaps are explicit: FIG1 is verified from its registration; POS1 is verified at merged source 2f6b9d47. Test-only commands stay in the test catalog.
 
-The catalog lists 11 of the 20 audited operational names. Its missing entries are --peptide-sharing, --peptide-sharing-figure, --reference-comparison, the four short-window calibration/share commands, --workflow-figure and --fetch-domain-positions. Their exact names are verified against the registered handlers below; no spelling is inferred from a feature name. RL13b2 leaves the catalog itself unchanged.
+The catalog lists 11 of the 21 audited operational names. Its missing entries are --peptide-sharing, --peptide-sharing-figure, --reference-comparison, the four short-window calibration/share commands, --workflow-figure, --fetch-domain-positions and --family-sensitivity. Their exact names are verified against the registered handlers below; no spelling is inferred from a feature name. RL13b2 leaves the catalog itself unchanged.
 
 | Command | Registration/source under FamilyQuant.Tests | Help/reference checked |
 | --- | --- | --- |
@@ -28,6 +28,7 @@ The catalog lists 11 of the 20 audited operational names. Its missing entries ar
 | `--homology-rule-study` | Program.HomologyRuleStudy.cs | docs/INDEX.md; copy, full-database per-run shares, credit changes and position provenance |
 | `--workflow-figure` | Program.Commands.Look.cs; ScreenHarness.WorkflowFigure.cs | Registration requires project then fresh output; project screens rendered off screen |
 | `--fetch-domain-positions` | POS1 2f6b9d47, Program.DomainPositionFetch.cs | docs/DOMAIN-POSITION-FETCH.md on that branch; --scope and --reuse; absent from d30399fb |
+| `--family-sensitivity` | Program.FamilySensitivityCommand.cs, merged S6-cmd 5dda7e4e | Native Results Calculate/Compare workflow on a copy; optional --compare reads a compatible computed project |
 
 RELEASE_NOTES.md lists complete invocations. The four earlier calibration commands now refer to merged LX1-B rather than claiming that integration is pending.
 
@@ -39,9 +40,9 @@ POS1's checked syntax is:
     [--reuse <earlier.fqproj>]
 ```
 
-It writes positions.fqproj, positions_fetch.csv and summary.json on a copy. Reuse requires the same accession and sequence and keeps the original source record; the remaining proteins are fetched. Domain-derived studies can become stale and need recomputation. Neither input project is rewritten. The drafts describe this release target, not a command already available at d30399fb.
+It writes positions.fqproj, positions_fetch.csv and summary.json on a copy. Reuse requires the same accession and sequence and keeps the original source record; the remaining proteins are fetched. Domain-derived studies can become stale and need recomputation. Neither input project is rewritten. POS1 is now merged in analyses 9a350425; its command was absent from the older d30399fb snapshot.
 
-S6-cmd and `--family-sensitivity` are absent from d30399fb. They are held out of available-command claims. Once merged, add the exact catalogued invocation and read-only/copy behavior to the notes and both drafts.
+S6-cmd `5dda7e4e` is now merged in analyses `d25bce24`. Its registration supplies `--family-sensitivity <computed.fqproj> <fresh-outdir> [--compare <computed.fqproj>]`. The command runs the Results screen's native sensitivity workflow off screen, writes a saved copy and native CSV, and keeps both source projects unchanged. The command is absent from the older d30399fb catalog; its spelling and optional argument are verified against the merged handler.
 
 ## Behavior changes checked
 
@@ -52,6 +53,7 @@ S6-cmd and `--family-sensitivity` are absent from d30399fb. They are held out of
 - RC1-geo2 places labels inside their bands, clears near-zero markers and lifts wide titles. Both 85 and 175 mm scenes pass the same gate; plotted values do not change.
 - D164 writes three study-constant texts once in peptide_sharing_provenance.csv beside peptide_sharing.csv; numeric columns stay unchanged. HTML is written in parts. OOM2 disk-backed tables and bounded previews are 2.1.22 work, not claimed here.
 - QS1 restores recorded paths and Quantify choices. QS1-T6 changes only the older three-isotope/one-point pair to six/three for the next Quantify. Other positive recorded pairs restore, and saved results remain unchanged.
+- INT1 (merged at 14de7d31) aligns source/response retrieval timestamps, restores cached credit routes and repairs the native Excel validation layout. These are integration fixes, not a new scientific analysis.
 - CA1 refuses a sister with a different or mixed UniProt family; shared domains alone do not override that refusal.
 
 ## Pending Rule A default and release gates
