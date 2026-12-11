@@ -167,6 +167,7 @@ internal static partial class Program
                 Protein("tr|P57005|SYNTHETIC", "Housekeeping enzyme", "Source other family", false, 5, "domain-g", "domain-h"),
                 Protein("tr|P57006|SYNTHETIC", "Unrelated protein", "Source unrelated family", false, 6, "domain-z"),
                 Protein("tr|P57007|SYNTHETIC", "Lectin relative", "Source lectin family", false, 7, "domain-h"),
+                Protein("tr|P57008|SYNTHETIC", "Lectin cousin", "Source lectin family", false, 8, "domain-y"),
             },
         };
         var proposal = PanelEvidenceClassifier.Propose(file, new EvidenceClassificationOptions { ScopeTerms = new[] { "selected" } });
@@ -244,6 +245,8 @@ internal static partial class Program
             resolution.Moves.Select(m => m.ProteinIndex).SequenceEqual(new[] { 2, 3, 6 }) && resolution.Moves.All(m => m.Evidence.Length > 0)
             && ringChange.Families.SequenceEqual(new[] { 3, 4 }) && Math.Abs(ringChange.MeanShare!.Value - 0.04) < 1e-12
             && resolution.Families.Single(f => f.Family == 7).StaysInPlace);
+        Check("CA1 apply: a joined sister does not make its UniProt family the row's, so nothing cascades",
+            items[7].UserID == 8 && !facts[7].IsApplied && resolution.Families.All(f => f.Family != 8));
         string appliedState = System.Text.Json.JsonSerializer.Serialize(applied);
         Check("CA1 apply: a second run changes nothing", !CurationSisterAudit.Resolve(applied, manifest, applied, "fixture").Changed
             && System.Text.Json.JsonSerializer.Serialize(applied) == appliedState);

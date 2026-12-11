@@ -38,16 +38,19 @@ public static partial class CurationSisterAudit
     public const string SeveralRows = "same protein type for several rows";
     public const string HandMoved = "a member was moved by hand after Apply grouping";
     public const string SeveralHolders = "the row is held by several families";
+    /// <summary>The start of the reason a joined sister's facts record; the audit leaves such members out of a row's UniProt
+    /// evidence.</summary>
+    public const string JoinReason = PanelMembershipEdit.ResolvedByEvidence + ": the same protein type as list row ";
 
     /// <summary>
     /// CA1 applied (Paulo, 12-10): every sister family the audit calls the same protein type as exactly one row joins that
     /// row's family; a row no family holds takes its largest same-type sister in place (most target members, then the
     /// lowest number) and the others join it. The members take the row in the facts (Resolved by the evidence, with the
     /// audit's evidence) and the row family's name. A family that is the same type for several rows, a row held by several
-    /// families, and a family with a member moved by hand are listed and not moved; different families stay apart. A family
-    /// that joins brings its UniProt families to the row, so the audit is repeated with the joined families taken as in their
-    /// rows until nothing more joins, and all joins are applied together: a second run finds nothing to move. A row with no
-    /// holder whose largest sister also has a contaminant member gets a new family number instead, so no conflict is made.
+    /// families, and a family with a member moved by hand are listed and not moved; different families stay apart. A joined
+    /// sister never adds to its row's UniProt evidence (the audit leaves out facts recording a join), so joins do not cascade
+    /// and a second run finds nothing to move. A row with no holder whose largest sister also has a contaminant member gets a
+    /// new family number instead, so no conflict is made.
     /// The move is the program's own (BatchCuration, EX2 facts) and one Undo step, colours following as in CF1.
     /// </summary>
     public static SisterResolution Resolve(FamilyClusterFile curation, QuantManifest? sharesManifest = null, FamilyClusterFile? sharesCuration = null,
@@ -73,18 +76,12 @@ public static partial class CurationSisterAudit
 
         var undecided = new Dictionary<int, SisterUndecided>();
         var joining = new List<SisterAuditRow>();
-        var joined = new Dictionary<int, string>();
-        for (var round = audit; ; round = Run(curation, sharesManifest, sharesCuration, shareSource, joined))
+        foreach (var family in audit.Rows.Where(r => r.SameType).GroupBy(r => r.FamilyUserId).OrderBy(g => g.Key))
         {
-            int before = joined.Count;
-            foreach (var family in round.Rows.Where(r => r.SameType && !joined.ContainsKey(r.FamilyUserId)).GroupBy(r => r.FamilyUserId).OrderBy(g => g.Key))
-            {
-                string[] rows = family.Select(r => r.Row).Distinct(StringComparer.Ordinal).ToArray();
-                if (rows.Length > 1) undecided[family.Key] = new(family.Key, family.First().Family, string.Join(";", rows), SeveralRows);
-                else if (members[family.Key].Any(Hand)) undecided[family.Key] = new(family.Key, family.First().Family, rows[0], HandMoved);
-                else { undecided.Remove(family.Key); joining.Add(family.First()); joined[family.Key] = rows[0]; }
-            }
-            if (joined.Count == before) break;
+            string[] rows = family.Select(r => r.Row).Distinct(StringComparer.Ordinal).ToArray();
+            if (rows.Length > 1) undecided[family.Key] = new(family.Key, family.First().Family, string.Join(";", rows), SeveralRows);
+            else if (members[family.Key].Any(Hand)) undecided[family.Key] = new(family.Key, family.First().Family, rows[0], HandMoved);
+            else joining.Add(family.First());
         }
 
         var moves = new List<SisterMove>();
@@ -111,7 +108,7 @@ public static partial class CurationSisterAudit
             foreach (var sister in byRow.OrderBy(r => r.FamilyUserId))
             {
                 string evidence = Evidence(sister);
-                string reason = PanelMembershipEdit.ResolvedByEvidence + ": the same protein type as list row " + sister.Row + " (" + evidence + "); "
+                string reason = JoinReason + sister.Row + " (" + evidence + "); "
                     + sister.VerdictReason;
                 foreach (int index in members[sister.FamilyUserId])
                 {

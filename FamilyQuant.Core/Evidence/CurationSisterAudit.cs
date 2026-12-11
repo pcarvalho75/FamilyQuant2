@@ -50,12 +50,7 @@ public static partial class CurationSisterAudit
         "measured signal, family-unique policy, sample SD over runs; a family whose membership differs from the quantified project has no share. Report only.";
 
     public static SisterAuditResult Run(FamilyClusterFile curation, QuantManifest? sharesManifest = null, FamilyClusterFile? sharesCuration = null,
-        string shareSource = "") => Run(curation, sharesManifest, sharesCuration, shareSource, null);
-
-    /// <summary><paramref name="joined"/>: families taken as already in a row (the apply's fixed point), left out of the
-    /// candidates, their members' UniProt families counted with the row's.</summary>
-    internal static SisterAuditResult Run(FamilyClusterFile curation, QuantManifest? sharesManifest, FamilyClusterFile? sharesCuration,
-        string shareSource, IReadOnlyDictionary<int, string>? joined)
+        string shareSource = "")
     {
         ArgumentNullException.ThrowIfNull(curation);
         var map = PanelAssignmentEvidenceStore.GetCurrentFamilyMap(curation);
@@ -70,25 +65,23 @@ public static partial class CurationSisterAudit
         var judge = new PanelEvidenceClassifier.ClassificationContext(panel, Array.Empty<PanelFamilyLinkProposal>());
         var comparer = StringComparer.OrdinalIgnoreCase;
 
-        // Each effective row: the domains its rows list and the UniProt families it names or its applied members carry.
+        // Each effective row: the domains its rows list and the UniProt families it names or its applied members carry. A sister
+        // that joined the row (CA1 applied) does not count: the row's type comes from the walk, so joins never cascade.
         var rows = panel.Families.Where(f => Effective(f.Key) != null).GroupBy(f => Effective(f.Key)!, StringComparer.Ordinal)
             .OrderBy(g => g.Key, StringComparer.Ordinal).Select(g => (Key: g.Key,
                 Name: panel.Families.First(f => f.Key == g.Key).DisplayName is { Length: > 0 } name ? name : g.Key,
                 Domains: g.SelectMany(f => f.Pfam).Select(d => d.Accession).ToHashSet(StringComparer.Ordinal),
                 Families: g.SelectMany(f => f.UniProtFamilies).Select(f => f.Trim()).Where(f => f.Length > 0)
-                    .Concat(facts.Where(row => row.IsApplied && row.PanelFamilyKey != null && Effective(row.PanelFamilyKey) == g.Key)
+                    .Concat(facts.Where(row => row.IsApplied && row.PanelFamilyKey != null && Effective(row.PanelFamilyKey) == g.Key
+                            && !row.Reason.StartsWith(JoinReason, StringComparison.Ordinal))
                         .SelectMany(row => PanelEvidenceClassifier.SourceFamilies(curation.MyExtendedFastaItems[row.ProteinIndex].Evidence)))
-                    .Concat(curation.MyExtendedFastaItems.Where(p => joined != null && joined.TryGetValue(p.UserID, out string? to) && to == g.Key
-                        && !NearestReviewed.IsDecoy(p) && !SequenceLabels.IsContaminant(p.SequenceIdentifier))
-                        .SelectMany(p => PanelEvidenceClassifier.SourceFamilies(p.Evidence)))
                     .ToHashSet(comparer),
                 Subfamilies: facts.Where(row => row.IsApplied && row.PanelFamilyKey != null && Effective(row.PanelFamilyKey) == g.Key)
                     .SelectMany(row => Subfamilies(curation.MyExtendedFastaItems[row.ProteinIndex].Evidence)).ToHashSet(comparer))).ToArray();
         var listed = panel.Families.SelectMany(f => f.Pfam).Select(d => d.Accession).ToHashSet(StringComparer.Ordinal);
 
         bool Target(FastaItemExtended protein) => !NearestReviewed.IsDecoy(protein) && !SequenceLabels.IsContaminant(protein.SequenceIdentifier);
-        var walked = map.UserFamilies.Values.Where(f => f.PanelKeys.Count > 0).Select(f => f.FamilyUserId)
-            .Concat(joined?.Keys ?? Enumerable.Empty<int>()).ToHashSet();
+        var walked = map.UserFamilies.Values.Where(f => f.PanelKeys.Count > 0).Select(f => f.FamilyUserId).ToHashSet();
         var families = curation.MyExtendedFastaItems.Select((protein, index) => (protein, index)).Where(p => !NearestReviewed.IsDecoy(p.protein))
             .GroupBy(p => p.protein.UserID).Where(g => !walked.Contains(g.Key)).ToArray();
         int contaminantOnly = families.Count(g => !g.Any(p => Target(p.protein)));
