@@ -6,7 +6,10 @@ using System.Linq;
 
 namespace FamilyQuant.Report;
 
-public sealed record SensitivityGuideSeries(int Index, string Panel, string Series, string Group, string Metric, LogisticGuideResult Fit);
+public sealed record SensitivityGuideSeries(int Index, string Panel, string Series, string Group, string Metric, LogisticGuideResult Fit)
+{
+    public List<LogisticSample> DrawnPoints { get; } = new();
+}
 
 public static partial class ShortWindowSensitivityFigure
 {
@@ -55,9 +58,10 @@ public static partial class ShortWindowSensitivityFigure
                     if (high <= low) continue;
                     double x1 = before.Cut, y1 = before.Value, x2 = point.Cut, y2 = point.Value;
                     if (!Clip(ref x1, ref y1, ref x2, ref y2, low, high, ymin, ymax)) continue;
-                    using var source = figure.Source(new(panel, guide.Series + ":" + guide.Group + ":fitted", N(point.Cut), point.Value,
+                    guide.DrawnPoints.Add(new(x1, y1)); guide.DrawnPoints.Add(new(x2, y2));
+                    using var source = figure.Source(new(panel, guide.Series + ":" + guide.Group + ":fitted", N(x2), y2,
                         "%", "logistic_guides", "Series[" + guide.Index + "].Fit.Samples[" + i + "].Value", N: guide.Fit.N,
-                        Values: new Dictionary<string, double?> { ["cut"] = point.Cut, ["r_squared"] = guide.Fit.RSquared }));
+                        Values: new Dictionary<string, double?> { ["cut"] = x2, ["r_squared"] = guide.Fit.RSquared }));
                     if (i % (guide.Series == "lowered_gate" ? 6 : 4) < 2)
                     {
                         figure.Line(X(x1), Y(y1), X(x2), Y(y2), colour, stroke, .55);
@@ -68,6 +72,7 @@ public static partial class ShortWindowSensitivityFigure
             foreach (double cut in new[] { start, end }.Distinct().Where(x => x >= xmin && x <= xmax && grid.ThresholdIdentities.Count > 1))
             {
                 double value = LogisticGuideFit.Evaluate(guide.Fit, cut); if (value < ymin || value > ymax) continue;
+                guide.DrawnPoints.Add(new(cut, value));
                 using var source = figure.Source(new(panel, guide.Series + ":" + guide.Group + ":guide break", N(cut), value,
                     "%", "logistic_guides", "Series[" + guide.Index + "].Fit", Values: new Dictionary<string, double?> { ["cut"] = cut }));
                 figure.Line(X(cut) - 1, Y(value) + 1, X(cut) + 1, Y(value) - 1, colour, stroke, .55);
@@ -84,7 +89,8 @@ public static partial class ShortWindowSensitivityFigure
             V(g.Fit.A), V(g.Fit.D), V(g.Fit.B), V(g.Fit.C), V(g.Fit.RSquared), V(g.Fit.ResidualSumSquares), V(g.Fit.RateCandidateSumSquares), V(g.Fit.LogCandidateSumSquares),
             g.Fit.Iterations.ToString(CultureInfo.InvariantCulture), V(g.Fit.FittedOnePercentCut), "fitted value", g.Fit.CrossingReason }).ToArray()).ToArray();
         var residuals = guides.SelectMany(g => g.Fit.Residuals.Select(p => (IReadOnlyList<string>)Key(g).Concat(new[] { V(p.Cut), V(p.Measured), V(p.Fitted), V(p.Residual) }).ToArray())).ToArray();
-        var samples = guides.SelectMany(g => g.Fit.Samples.Select(p => (IReadOnlyList<string>)Key(g).Concat(new[] { V(p.Cut), V(p.Value) }).ToArray())).ToArray();
+        var samples = guides.SelectMany(g => (g.DrawnPoints.Count > 0 ? g.DrawnPoints : g.Fit.Samples)
+            .Select(p => (IReadOnlyList<string>)Key(g).Concat(new[] { V(p.Cut), V(p.Value) }).ToArray())).ToArray();
         var crossings = guides.Where(g => g.Panel == "0").Select(g => (IReadOnlyList<string>)Key(g).Concat(new[]
             { V(g.Fit.FittedOnePercentCut), "fitted value", g.Fit.Status, g.Fit.CrossingReason.Length == 0 ? g.Fit.Reason : g.Fit.CrossingReason }).ToArray()).ToArray();
         return new[]

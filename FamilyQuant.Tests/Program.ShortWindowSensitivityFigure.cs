@@ -153,6 +153,11 @@ internal static partial class Program
             && projectBefore == FileFingerprint.Sha256(Path.Combine(projectFolder, "project_sensitivity.json")));
         Check("SB3d producer retains parameters, residuals and every fitted sample", new[] { "fit_parameters.csv", "fit_residuals.csv", "fit_curve_points.csv", "fit_study.json" }
             .All(name => File.Exists(Path.Combine(output, name))));
+        var exportedPoints = PublicationFigureSourceData.Read(File.ReadAllText(Path.Combine(output, "fit_curve_points.csv")))
+            .Select(r => r["cut"] + "=" + r["fitted_percent"]).ToHashSet(StringComparer.Ordinal);
+        Check("SB3d every rendered fitted coordinate appears in fit_curve_points.csv",
+            !PublicationFigureSourceData.Read(File.ReadAllText(Path.Combine(output, "short_window_sensitivity_175mm.source_data.csv")))
+                .Any(r => r["source_study"] == "logistic_guides" && !exportedPoints.Contains(r["x_or_category"] + "=" + r["value"])));
         Check("SB3 native producer refuses completed output", Throws<IOException>(() => ShortWindowSensitivityFigureCommand(new[]
             { "--short-window-sensitivity-figure", publicFolder, projectFolder, output })));
         var guarded = JsonSerializer.Deserialize<ShortWindowProjectSensitivityResult>(JsonSerializer.Serialize(project), ShortWindowCalibration.JsonOptions)!;
