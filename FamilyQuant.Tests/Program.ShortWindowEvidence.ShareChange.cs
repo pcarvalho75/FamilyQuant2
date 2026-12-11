@@ -2,8 +2,11 @@ using System;
 using System.Collections.Generic;
 using System.Globalization;
 using System.IO;
+using System.IO.Compression;
 using System.Linq;
+using System.Security.Cryptography;
 using System.Text.Json;
+using System.Text.Json.Nodes;
 using FamilyQuant.Homology;
 
 namespace FamilyQuant.Tests;
@@ -14,7 +17,44 @@ internal static partial class Program
     {
         if (Directory.Exists(output)) throw new IOException("Choose a fresh share-comparison folder.");
         string beforeHash = TestFileHash.Upper(project);
-        var (file, rows, manifest) = ProjectStore.ReadFqproj(project);
+        string analysisInput = project;
+        string? omittedAudit = null;
+        (FamilyClusterFile file, List<QuantRow> rows, QuantManifest manifest) loaded;
+        try { loaded = ProjectStore.ReadFqproj(project); }
+        catch (InvalidDataException error) when (error.Message.Contains("legacy database-search concordance audit", StringComparison.Ordinal))
+        {
+            // This comparison uses only stored quantitation and curation, never the unrelated
+            // concordance audit. Keep the product reader's refusal and omit that unavailable audit
+            // ONLY in an analysis copy; do not turn its missing denominator into measured zero.
+            using var original = ZipFile.OpenRead(project);
+            using var reader = new StreamReader(original.GetEntry(ProjectStore.ManifestEntryName)!.Open());
+            var root = JsonNode.Parse(reader.ReadToEnd())!.AsObject();
+            var audit = root["IdentificationConcordance"]!.AsObject();
+            long Number(string key) => audit[key]?.GetValue<long>() ?? 0;
+            if (Number("SharedDatabaseSearchScanKeys") <= 0 || new[] { "PrecursorQualifiedDatabaseSearchScanKeys",
+                "PrecursorQualifiedDatabaseSearchPairs", "PatternLabPrecursorHypothesesInSharedScans", "PeaksDatabasePrecursorHypothesesInSharedScans" }.Any(k => Number(k) != 0)) throw;
+            string copyFolder = Path.Combine(Path.GetTempPath(), "FamilyQuant.Tests", "share-analysis-copy-" + Guid.NewGuid().ToString("N"));
+            Directory.CreateDirectory(copyFolder); analysisInput = Path.Combine(copyFolder, "analysis.fqproj");
+            File.Copy(project, analysisInput);
+            root.Remove("IdentificationConcordance");
+            using (var copy = ZipFile.Open(analysisInput, ZipArchiveMode.Update))
+            {
+                copy.GetEntry(ProjectStore.ManifestEntryName)!.Delete();
+                using var writer = new StreamWriter(copy.CreateEntry(ProjectStore.ManifestEntryName).Open());
+                writer.Write(root.ToJsonString());
+            }
+            Dictionary<string, string> Payloads(string path)
+            {
+                using var zip = ZipFile.OpenRead(path);
+                return zip.Entries.Where(e => e.FullName != ProjectStore.ManifestEntryName).ToDictionary(e => e.FullName,
+                    e => { using var stream = e.Open(); return Convert.ToHexString(SHA256.HashData(stream)); }, StringComparer.Ordinal);
+            }
+            if (!Payloads(project).OrderBy(p => p.Key, StringComparer.Ordinal).SequenceEqual(Payloads(analysisInput).OrderBy(p => p.Key, StringComparer.Ordinal)))
+                throw new IOException("The analysis copy changed a non-manifest payload.");
+            omittedAudit = "Unavailable legacy identification-concordance audit omitted only from the analysis copy; no concordance values are used or reported. All other archive payload hashes match.";
+            loaded = ProjectStore.ReadFqproj(analysisInput);
+        }
+        var (file, rows, manifest) = loaded;
         var oldOptions = HomologyDefaults.ForStoredMapping(manifest.FamilyMapping);
         oldOptions.MinimumHomologyLength ??= HomologyDefaults.StoredDeNovoMinimumLength(manifest) ?? 7;
         oldOptions.ShortWindowEvidence = null;
@@ -61,6 +101,7 @@ internal static partial class Program
         var summary = new
         {
             ProjectSha256 = beforeHash, InputUnchanged = true, oldOptions.MinimumHomologyLength, Rule = rule,
+            AnalysisInput = analysisInput, OmittedUnrelatedAudit = omittedAudit,
             Basis = "FamilyUnique; percent of the identical stored measured peptide-envelope base; arithmetic mean of per-run percentages",
             Representatives = peptides.Count, ChangedCandidateFamilySets = changedSets, ChangedFamilyUniqueCredits = changedCredits, ChangedSetsBySide = bySide,
             LargestMeanChange = means.Where(g => !g.Contaminant).OrderByDescending(g => Math.Abs(g.Delta)).FirstOrDefault(),

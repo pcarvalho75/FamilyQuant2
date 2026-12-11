@@ -32,7 +32,8 @@ The JSON input is `ShortWindowCalibrationInput`: labelled target proteins
 (`Id`, `Family`, `TaxonId`, `Sequence`), `TaxonLineageCache` lineages, and known
 peptides (`Sequence`, `SourceProtein`). Every known answer must be contained in
 its source, I/L folded, and its source must have the selected rank in its stored
-lineage. Targets with ambiguous residues or without a chosen-rank lineage remain
+lineage. Evaluation deduplicates I/L peptide/source-rank cases, averages source
+ranks within each distinct peptide, and then averages distinct peptides (M16). Targets with ambiguous residues or without a chosen-rank lineage remain
 targets; they do not create invented known-answer source peptides. Duplicate
 source/sequence pairs and malformed data fail rather than supplying new truth.
 
@@ -51,10 +52,14 @@ function as production. It does not filter an already competed or truncated hit
 list. The synthetic fixture checks known answers against the direct ladder route.
 
 Output: `input.json`, `calibration.json`, `curve.csv`, `selection.json`,
-`folds.json`, and `method.txt`. The complete curve includes OFF. Among configured
-rules with wrong-family leak <= 1%, selection maximizes same-family recovery,
-then minimizes leak; form order and ascending minimum break exact ties. OFF is a
-displayed baseline, not a candidate. No feasible value writes a null selection
+`folds.json`, and `method.txt`. Both curves include OFF: all distinct peptides, and the homology-needed
+subset with no exact target match after withholding. Each gives distinct-peptide
+and peptide/rank-pair counts, wrong/all-peptides leakage, accepted-credit error,
+recovery and weighted outcome counts. M17 selection uses ONLY the homology-needed
+subset: wrong/(same+wrong) accepted family-unique credits <= 1%, maximizing
+same-family recovery. Shared/unattributed are not accepted credits. Zero accepted
+credit or zero recovery is infeasible. Ties use minimum wrong credit, form order
+and ascending minimum. OFF is context, not a candidate. No feasible value writes a null selection
 and returns exit 2. Successful selection returns 0. These outputs do not edit a
 project, change the defaults, or freeze a value by themselves.
 
@@ -80,10 +85,13 @@ with at most one missed cleavage. Ambiguous digest sequences are counted and
 cannot become known answers. Full-protein exact I/L containment in another family
 disqualifies a peptide, even when that other copy is not itself tryptic.
 
-The fixed D154 request and grid are in `calibration/LX1-B/`. No outcome sweep or
-global value is frozen until the source-unit rule for same-family duplicate
-peptides is explicit. The current pending default is disabled; the non-finite
-sentinel cannot be used as a configured minimum.
+The fixed D154 request, grid, retained source, full curves and embedded
+provenance are in `calibration/LX1-B/`. The frozen new-Compute default is an
+identity floor of **0.89 for windows of at most ten residues**. At lengths 7-9
+this admits only exact identity; at length 10 it permits 9 of 10 identities.
+Longer windows are unaffected by this form. Exact I/L containment is exempt.
+Legacy stored mappings without the field stay OFF. See the calibration README
+for the independent 2026_04 public source, accepted-error criterion and results.
 
 ## Stored-project comparison
 
@@ -107,7 +115,7 @@ digestion, target retention, share comparison and `EvidenceRuleGuard`.
 ## Verification of the mechanism
 
 Red-first at HR1 base: the new focused test failed (0 passed, 1 failed) before the
-optional member existed. Final focused tests: 30 passed, 0 failed, 0 skipped.
+optional member existed. Final focused tests: 36 passed, 0 failed, 0 skipped.
 This includes the K/Q-equivalent containment-shortcut edge: a nonliteral gate hit
 cannot bypass evidence acceptance or suppress literal containment. The shortcut
 remains unchanged when the rule is OFF.
@@ -117,3 +125,9 @@ hits-cache checks 29, search equivalence 172, score tier 20, decoy gate 10, tag 
 70, panel evidence and name guard 99, native Compute 44, withholding ladder 51,
 and command coverage 16. Release build: zero warnings and zero errors. These are
 mechanism checks; they do not establish a frozen public calibration result.
+
+The stored-project producer can omit an unrelated unusable legacy concordance audit
+ONLY from a diagnostic analysis copy. It preserves the normal reader refusal,
+verifies every non-manifest payload hash, never uses or reports concordance values,
+and checks the original project hash unchanged. This does not recompute RAW data
+or change the stored quantitative envelopes.

@@ -11,7 +11,18 @@ internal static partial class Program
 {
     [TestCommandTable]
     private static IEnumerable<TestCommand> ShortWindowEvidenceCommands() =>
-    [new("--short-window-share-change", 100, TestCommandPhase.Normalized,
+    [new("--rebuild-short-window-source", 100, TestCommandPhase.Normalized,
+        args => args.Length > 0 && args[0] == "--rebuild-short-window-source", (args, _) =>
+        {
+            if (args.Length != 3) throw new ArgumentException("Use --rebuild-short-window-source <retained-input.json> <fresh-outdir>.");
+            if (Directory.Exists(args[2])) throw new IOException("Choose a fresh replay folder.");
+            var input = JsonSerializer.Deserialize<ShortWindowCalibrationInput>(File.ReadAllText(args[1]), ShortWindowCalibration.JsonOptions)!;
+            ShortWindowCalibrationSource.RebuildKnownAnswers(input); Directory.CreateDirectory(args[2]);
+            File.WriteAllText(Path.Combine(args[2], "input.json"), JsonSerializer.Serialize(input, ShortWindowCalibration.JsonOptions));
+            Console.WriteLine("Replayed retained source without fetching: " + input.Proteins.Count + " targets, " + input.FamilySizes.Count + " family labels, " + input.Peptides.Count + " source pairs");
+            return 0;
+        }),
+    new("--short-window-share-change", 100, TestCommandPhase.Normalized,
         args => args.Length > 0 && args[0] == "--short-window-share-change", (args, _) =>
         {
             if (args.Length != 3) throw new ArgumentException("Use --short-window-share-change <computed.fqproj> <fresh-outdir>.");
@@ -80,11 +91,12 @@ internal static partial class Program
             new HomologyOptions { KQEquivalent = true, BestScoreOnly = true, ShortWindowEvidence = pam }).Single();
         Check("LX1-B a K/Q-equivalent gate hit cannot bypass acceptance or suppress literal containment",
             equivalent.Hits.Count == 1 && equivalent.Hits[0].ProteinId == "literal");
-        Check("LX1-B invalid thresholds and pending calibration cannot become a configured rule",
+        Check("LX1-B invalid thresholds cannot become a configured rule and new Compute uses the frozen evidence",
             Throws<ArgumentOutOfRangeException>(() => SwRule(HomologyShortWindowEvidenceForm.ShortWindowIdentity, 1.01).Validate())
             && Throws<ArgumentOutOfRangeException>(() => SwRule(HomologyShortWindowEvidenceForm.Pam30MsPerResidue,
-                HomologyShortWindowEvidenceOptions.PendingCalibratedMinimum).Validate())
-            && HomologyDefaults.ForNewCompute().ShortWindowEvidence == null);
+                double.NaN).Validate())
+            && HomologyDefaults.ForNewCompute().ShortWindowEvidence?.Minimum == .89
+            && HomologyDefaults.ForNewCompute().ShortWindowEvidence?.Calibration?.HomologyNeededPeptideCount == 70951);
 
         string root = Path.Combine(Path.GetTempPath(), "FamilyQuant.Tests", "short-window-" + Guid.NewGuid().ToString("N"));
         Directory.CreateDirectory(root);
@@ -139,22 +151,59 @@ internal static partial class Program
             Check("LX1-B full-database share comparison reads only the project and uses the same measured base",
                 summary.RootElement.GetProperty("InputUnchanged").GetBoolean()
                 && summary.RootElement.GetProperty("LargestMeanChange").GetProperty("Delta").GetDouble() == -100);
+        string stale = Path.Combine(root, "stale-audit.fqproj"); File.Copy(legacyPath, stale);
+        using (var zip = System.IO.Compression.ZipFile.Open(stale, System.IO.Compression.ZipArchiveMode.Update))
+        {
+            var entry = zip.GetEntry(ProjectStore.ManifestEntryName)!;
+            System.Text.Json.Nodes.JsonObject manifestRoot;
+            using (var reader = new StreamReader(entry.Open())) manifestRoot = System.Text.Json.Nodes.JsonNode.Parse(reader.ReadToEnd())!.AsObject();
+            manifestRoot["IdentificationConcordance"] = JsonSerializer.SerializeToNode(new DeNovo.IdentificationConcordanceSummary { SharedDatabaseSearchScanKeys = 1 });
+            entry.Delete(); using var writer = new StreamWriter(zip.CreateEntry(ProjectStore.ManifestEntryName).Open()); writer.Write(manifestRoot.ToJsonString());
+        }
+        string staleHash = TestFileHash.Upper(stale);
+        bool refused = Throws<InvalidDataException>(() => ProjectStore.ReadFqproj(stale));
+        string staleOutput = Path.Combine(root, "stale-comparison"); ShortWindowShareChange(stale, staleOutput, identity);
+        using (var summary = JsonDocument.Parse(File.ReadAllText(Path.Combine(staleOutput, "summary.json"))))
+            Check("LX1-B unrelated stale audit stays refused by the product reader and is omitted only from a payload-identical analysis copy",
+                refused && staleHash == TestFileHash.Upper(stale) && summary.RootElement.GetProperty("OmittedUnrelatedAudit").GetString()!.Contains("payload hashes match", StringComparison.Ordinal));
 
         var input = SwInput();
         var result = ShortWindowCalibration.Run(input);
-        var off = result.Curve.Single(p => p.Rule == null);
-        var ninety = result.Curve.Single(p => p.Rule?.Form == HomologyShortWindowEvidenceForm.ShortWindowIdentity && p.Rule.Minimum == .9);
+        var off = result.Curve.Single(p => p.Population == "all" && p.Rule == null);
+        var ninety = result.Curve.Single(p => p.Population == "all" && p.Rule?.Form == HomologyShortWindowEvidenceForm.ShortWindowIdentity && p.Rule.Minimum == .9);
         Check("LX1-B known-answer genus withholding has the expected wrong-family leak and recovery",
             result.Folds.Count == 1 && result.Folds[0].WithheldTargets == 1 && off.Peptides == 2
             && off.OtherFamily == 1 && off.SameFamily == 1 && ninety.OtherFamily == 0 && ninety.SameFamily == 1 && ninety.Unattributed == 1);
+        var caseAlias = SwInput(); caseAlias.Proteins.Single(p => p.Id == "same").Family = "ALPHA";
+        Check("LX1-B family annotation case follows the existing case-insensitive reference-panel identity",
+            ShortWindowCalibration.Run(caseAlias).Curve.Single(p => p.Population == "all" && p.Rule == null).SameFamily == 1);
         var unplaced = SwInput();
         unplaced.Proteins.Add(new() { Id = "unplaced", Family = "beta", TaxonId = 0, Sequence = "FWYHCDFMNE" });
         unplaced.Proteins[0].Sequence += "X";
         Check("LX1-B unknown-genus and ambiguous-residue targets stay searched rather than being dropped",
-            ShortWindowCalibration.Run(unplaced).Curve.Single(p => p.Rule == null).OtherFamily == 1);
-        Check("LX1-B calibration closes every curve row and selects maximum recovery below the one-percent leak limit",
+            ShortWindowCalibration.Run(unplaced).Curve.Single(p => p.Population == "all" && p.Rule == null).OtherFamily == 1);
+        Check("LX1-B calibration closes both curves and selects recovery at one-percent accepted homology error",
             result.Curve.All(p => p.Peptides == p.SameFamily + p.OtherFamily + p.Shared + p.Unattributed)
-            && result.Selected?.LeakFraction == 0 && result.Selected.RecoveryFraction == .5);
+            && result.Selected?.AcceptedWrongFraction == 0 && result.Selected.Population == "homology_needed" && result.Selected.RecoveryFraction == .5);
+        var weighted = SwInput(); weighted.Proteins.Single(p => p.Id == "wrong").TaxonId = 1001;
+        weighted.Proteins.Add(new() { Id = "copy-one", Family = "alpha", TaxonId = 2001, Sequence = "WWYHCDFMGE" });
+        weighted.Proteins.Add(new() { Id = "copy-two", Family = "alpha", TaxonId = 2002, Sequence = "WWYHCDFMGE" });
+        weighted.Peptides.Add(new() { SourceProtein = "copy-one", Sequence = "WWYHCDFMGE" });
+        weighted.Peptides.Add(new() { SourceProtein = "copy-two", Sequence = "WWYHCDFMGE" });
+        weighted.Lineages.Lineages.Add(new() { TaxonId = 2001, Path = SwPath(2001, 2000) });
+        weighted.Lineages.Lineages.Add(new() { TaxonId = 2002, Path = SwPath(2002, 2000) });
+        var weightedResult = ShortWindowCalibration.Run(weighted);
+        var weightedAll = weightedResult.Curve.Single(p => p.Population == "all" && p.Rule == null);
+        var weightedHomology = weightedResult.Curve.Single(p => p.Population == "homology_needed" && p.Rule == null);
+        Check("LX1-B M16 averages source genera once per peptide and reports both population counts",
+            weightedAll.Peptides == 2 && weightedAll.GenusPairs == 3 && weightedAll.SameFamily == 1.5m && weightedAll.Shared == .5m
+            && weightedHomology.Peptides == 1 && weightedHomology.GenusPairs == 1 && weightedHomology.SameFamily == 1
+            && weightedResult.Selected?.Population == "homology_needed");
+        weighted.Proteins.RemoveAll(p => p.Id == "copy-two"); weighted.Peptides.RemoveAll(p => p.SourceProtein == "copy-two");
+        var withoutDuplicate = ShortWindowCalibration.Run(weighted);
+        Check("LX1-B another same-family source entry in the same genus adds no calibration weight",
+            weightedResult.Curve.Select(p => (p.Population, p.Peptides, p.GenusPairs, p.SameFamily, p.OtherFamily, p.Shared, p.Unattributed))
+                .SequenceEqual(withoutDuplicate.Curve.Select(p => (p.Population, p.Peptides, p.GenusPairs, p.SameFamily, p.OtherFamily, p.Shared, p.Unattributed))));
         string inputPath = Path.Combine(root, "input.json"), output = Path.Combine(root, "curve");
         File.WriteAllText(inputPath, JsonSerializer.Serialize(input, ShortWindowCalibration.JsonOptions));
         Check("LX1-B the calibration command writes the full curve, selection, folds and reproducible input",
@@ -168,8 +217,14 @@ internal static partial class Program
         Check("LX1-B calibration refuses missing chosen-rank taxonomy rather than inventing a withholding",
             Throws<ArgumentException>(() => ShortWindowCalibration.Run(missing)));
         var irreducible = SwInput(); irreducible.Proteins.Single(p => p.Id == "wrong").Sequence = irreducible.Peptides[0].Sequence;
-        Check("LX1-B calibration reports no feasible rule when wrong-family exact containment makes leak irreducible",
-            ShortWindowCalibration.Run(irreducible).Selected == null);
+        var exactContext = ShortWindowCalibration.Run(irreducible);
+        Check("LX1-B exact survivors stay in the context curve and cannot dilute the selection denominator",
+            exactContext.Curve.Single(p => p.Population == "all" && p.Rule == null).OtherFamily == 1
+            && exactContext.Selected?.Population == "homology_needed" && exactContext.Selected.Peptides == 1);
+        var none = SwInput(); none.Proteins.RemoveAll(p => p.Id == "same");
+        var noneResult = ShortWindowCalibration.Run(none);
+        Check("LX1-B no accepted homology or zero true recovery cannot satisfy M17 by rejecting everything",
+            noneResult.Selected == null && noneResult.Curve.Any(p => p.Population == "homology_needed" && p.AcceptedWrongFraction == null));
 
         var ladderFile = SwCuration(input);
         var ladderRows = input.Peptides.Select((p, i) => new QuantRow { Side = "identified", Run = "known", Scan = i + 1,
@@ -187,7 +242,7 @@ internal static partial class Program
             KoLeak(ladderOld, 0, 1, WithholdingDestination.Family(1), 0) == 1
             && KoLeak(ladderNew, 0, 1, WithholdingDestination.Family(1), 0) == 1);
         ShortWindowSourceTests();
-        var violations = new[] { "HomologyShortWindowEvidence.cs", "HomologyShortWindowEvidenceDefaults.cs", "ShortWindowCalibration.cs", "ShortWindowCalibrationSource.cs", "ShortWindowCalibrationSource.Approved.cs" }
+        var violations = new[] { "HomologyShortWindowEvidence.cs", "HomologyShortWindowEvidenceDefaults.cs", "ShortWindowCalibration.cs", "ShortWindowCalibrationSource.cs", "ShortWindowCalibrationSource.Approved.cs", "ShortWindowCalibrationSource.Replay.cs" }
             .SelectMany(name => EvidenceRuleGuard.Violations(File.ReadAllText(Path.Combine(GoldenNumbers.FindRepository(), "FamilyQuant.Core", "Homology", name)), new[] { "alpha", "beta" })).ToArray();
         Check("LX1-B evidence rules contain no supplied family names, accessions or fixed biological scope", violations.Length == 0, string.Join(";", violations));
     }
@@ -278,5 +333,16 @@ internal static partial class Program
             && approved.RoutesAfterExclusions["both"] == 2 && approved.FamilySizes.Count == 2 && approved.Query == "reviewed:true");
         Check("LX1-B approved source drops cross-family ambiguity using full protein containment",
             approved.Excluded["Cross-family exact peptide sequences"] == 0 && approved.Peptides.Count > 0);
+        var aliasInput = SwInput(); aliasInput.Proteins = new()
+        {
+            new() { Id = "one", Family = "alpha", TaxonId = 1001, Sequence = "ACDEFGKLMNPQR" },
+            new() { Id = "two", Family = "ALPHA", TaxonId = 3001, Sequence = "ACDEFGKLMNPQR" },
+        };
+        ShortWindowCalibrationSource.RebuildKnownAnswers(aliasInput);
+        int preparedPairs = aliasInput.Peptides.Count;
+        ShortWindowCalibrationSource.RebuildKnownAnswers(aliasInput);
+        Check("LX1-B offline source replay preserves same-family case aliases and is idempotent",
+            preparedPairs == 4 && aliasInput.Peptides.Count == 4 && aliasInput.FamilySizes.Count == 1
+            && aliasInput.FamilyLabelAliases.Count == 1 && aliasInput.Excluded["Cross-family exact peptide sequences"] == 0);
     }
 }

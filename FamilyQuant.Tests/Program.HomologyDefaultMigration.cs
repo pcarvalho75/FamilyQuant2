@@ -65,7 +65,8 @@ internal static partial class Program
             && newMap.Resolve(NativeQuantFractions.SideDeNovo, "ACDEFGHIKL").SequenceEqual(new[] { 1 }));
         Check("J47d identified family credit is unchanged", legacyMap.Resolve(NativeQuantFractions.SideIdentified, "MNPQRSTVWY")
             .SequenceEqual(newMap.Resolve(NativeQuantFractions.SideIdentified, "MNPQRSTVWY")));
-        var provenance = FamilyEnvelopeQuant.ProvenanceForScience(file, current.MinIdentity, current.Science)!;
+        var provenance = FamilyEnvelopeQuant.ProvenanceForScience(file, current.MinIdentity, current.Science,
+            current.MinimumHomologyLength, current.ShortWindowEvidence)!;
         var persisted = JsonSerializer.Deserialize<FamilyMappingProvenance>(JsonSerializer.Serialize(provenance))!;
         Check("J47d saved new mapping restores the recorded score-tier policy", HomologyDefaults.ForStoredMapping(persisted).Science?.ScoreTier?.Enabled == true);
         bool scoredHit = false;

@@ -332,6 +332,7 @@ internal static class SuiteCommandInventory
         SuiteCommandRule.Covered("--test-short-window-evidence", "FamilyQuant.Tests.Program.ShortWindowEvidenceTests()"),
         SuiteCommandRule.Excluded("--calibrate-short-window-evidence", "Requires an explicit known-answer input; ShortWindowEvidenceTests exercises the command on synthetic stored lineages and source peptides in DefaultSuite."),
         SuiteCommandRule.Excluded("--prepare-short-window-calibration", "Public source preparation requires an explicitly approved request; its existing clients and source loader are exercised by synthetic stub responses in ShortWindowEvidenceTests."),
+        SuiteCommandRule.Excluded("--rebuild-short-window-source", "Offline replay of retained public targets; deterministic source preparation is tested with synthetic stub data and family aliases in ShortWindowEvidenceTests."),
         SuiteCommandRule.Excluded("--short-window-share-change", "Read-only selected-project producer; ShortWindowEvidenceTests exercises the identical share-comparison method on a synthetic computed project in DefaultSuite."),
         SuiteCommandRule.Excluded("--withholding-ladder", "Runs the withholding ladder on a copy of a selected saved project and fetches UniProt lineages; WithholdingLadderTests runs it on a synthetic project in DefaultSuite."),
         SuiteCommandRule.Covered("--test-terminal-markers", "FamilyQuant.Tests.Program.TerminalMarkerTests()"),
