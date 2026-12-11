@@ -523,6 +523,7 @@ namespace FamilyQuant.Tests
             suite.Add(() => HomologyMinimumLengthTests(Path.Combine(workDir, "homology-minimum-length")));
             suite.Add(() => HomologySharedDomainTests(Path.Combine(workDir, "homology-shared-domain")));
             suite.Add(() => ShortWindowEvidenceTests());
+            suite.Add(() => ShortWindowSensitivityTests());
             suite.Add(() => CalibrationFigureTests(Path.Combine(workDir, "calibration-figure")));
             suite.Section("De Novo screen - import, filter, reconcile and the review queue");
             suite.AddWithApplication(() => DeNovoScreenTests(workDir));

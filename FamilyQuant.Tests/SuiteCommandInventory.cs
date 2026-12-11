@@ -9,6 +9,7 @@ internal static class SuiteCommandInventory
     internal static IReadOnlyList<SuiteCommandRule> Entries { get; } =
     [
         SuiteCommandRule.Covered("--test-ladder-summary", "FamilyQuant.Tests.Program.LadderSummaryTests()"),
+        SuiteCommandRule.Covered("--test-short-window-sensitivity", "FamilyQuant.Tests.Program.ShortWindowSensitivityTests()"),
         SuiteCommandRule.Excluded("--ladder-summary", "Read-only arithmetic over selected stored ladder outputs; LadderSummaryTests exercises the native folder/project route with synthetic data in DefaultSuite."),
         SuiteCommandRule.Covered("--test-study-summary", "FamilyQuant.Tests.Program.StudySummaryTests()"),
         SuiteCommandRule.Excluded("--study-summary", "Stored-project arithmetic export; StudySummaryTests exercises its native path with synthetic completed studies in DefaultSuite."),
@@ -351,7 +352,7 @@ internal static class SuiteCommandInventory
         SuiteCommandRule.Excluded("--calibration-figure", "Native public-calibration figure producer; CalibrationFigureTests covers both populations/forms, selected point, source preservation, complete data and shared-writer exports in DefaultSuite."),
         SuiteCommandRule.Excluded("--homology-rule-study", "Copy-only selected-project rule comparison; HomologySharedDomainTests exercises the native route with synthetic quantitation, source hashes, coverage/provenance and before/after share outputs in DefaultSuite."),
         SuiteCommandRule.Covered("--test-short-window-evidence", "FamilyQuant.Tests.Program.ShortWindowEvidenceTests()"),
-        SuiteCommandRule.Excluded("--calibrate-short-window-evidence", "Requires an explicit known-answer input; ShortWindowEvidenceTests exercises the command on synthetic stored lineages and source peptides in DefaultSuite."),
+        SuiteCommandRule.Excluded("--calibrate-short-window-evidence", "Requires an explicit known-answer input; ShortWindowEvidenceTests and ShortWindowSensitivityTests exercise the shared offline grid/sensitivity command with gzip, observed cuts, both gate series, controls, source preservation and reference parity in DefaultSuite."),
         SuiteCommandRule.Excluded("--prepare-short-window-calibration", "Public source preparation requires an explicitly approved request; its existing clients and source loader are exercised by synthetic stub responses in ShortWindowEvidenceTests."),
         SuiteCommandRule.Excluded("--rebuild-short-window-source", "Offline replay of retained public targets; deterministic source preparation is tested with synthetic stub data and family aliases in ShortWindowEvidenceTests."),
         SuiteCommandRule.Excluded("--short-window-share-change", "Read-only selected-project producer; ShortWindowEvidenceTests exercises the identical share-comparison method on a synthetic computed project in DefaultSuite."),
