@@ -192,7 +192,7 @@ public static partial class CurationLeaveOneOut
         if (quant.Count == 0) return Unavailable("The project has no quantitation.");
         var mapping = manifest.FamilyMapping;
         if (mapping == null) return Unavailable("The quantitation's mapping options were not recorded.");
-        if (mapping.Method != FamilyEnvelopeQuant.AttributionMethodFor(mapping.Science, mapping.MinimumHomologyLength)
+        if (mapping.Method != FamilyEnvelopeQuant.AttributionMethodForMapping(mapping)
             || !string.Equals(mapping.ProteinSetSha256, FamilyEnvelopeQuant.ProteinSetFingerprint(file), StringComparison.OrdinalIgnoreCase)
             || FamilyEnvelopeQuant.HasRepeatedProteinIdentifiers(file))
             return Unavailable("The quantitation's mapping provenance does not match the current protein database and method.");

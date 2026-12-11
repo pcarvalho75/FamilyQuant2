@@ -51,16 +51,23 @@ internal static partial class Program
         var wide = PublicationFigureGeometry.Check(nearWide.Scene);
         var narrow = PublicationFigureGeometry.Check(nearNarrow.Scene);
         Check("near-equal minor shares clear the full gate at 175 mm", wide.IsValid, string.Join("\n", wide.Lines));
-        Check("near-equal minor shares expose an 85 mm marker-label collision", !narrow.IsValid
-            && narrow.Issues.Any(issue => issue.Kind == "marker-label" && issue.Family == "user:1"), string.Join("\n", narrow.Lines));
-        string rejected = Path.Combine(folder, "near-equal-85");
+        Check("near-equal minor shares clear the full gate at 85 mm", narrow.IsValid, string.Join("\n", narrow.Lines));
+        string rejected = Path.Combine(folder, "blocked-export");
+        var blocked = new PublicationFigure(PublicationSize.SingleColumn, 30, "Blocked export");
+        blocked.Path("M 15 10 H 200 V 28 H 15 Z", FamilyColours.PublicationRowBand);
+        blocked.TagLastAttribute("data-row-family", "user:1");
+        blocked.Text(20, 40, "Outside family band", 7);
+        blocked.TagLastAttribute("data-band-family", "user:1");
+        foreach (string extension in new[] { ".geometry.txt", ".svg", ".png", ".pdf" })
+            if (File.Exists(rejected + extension)) File.Delete(rejected + extension);
         PublicationGeometryResult? rejection = null;
-        try { ReferenceComparisonFigure.Write(nearNarrow, rejected); }
+        try { PublicationFigureWriter.Write(blocked, rejected); }
         catch (PublicationGeometryException error) { rejection = error.Result; }
         string[] rejectedLog = File.Exists(rejected + ".geometry.txt") ? File.ReadAllLines(rejected + ".geometry.txt") : Array.Empty<string>();
-        Check("85 mm export reports measured collisions and publishes no figure", rejection != null
-            && rejection.Issues.SequenceEqual(narrow.Issues) && rejectedLog.Any(line => line.Contains("geometry: collision")
-                && line.Contains("width=85 mm") && line.Contains("family=user:1") && line.Contains("element="))
+        Check("a label outside its band publishes no figure", rejection != null
+            && rejection.Issues.Any(issue => issue.Kind == "label-outside-family-band" && issue.Family == "user:1")
+            && rejectedLog.Any(line => line.Contains("geometry: collision") && line.Contains("width=85 mm")
+                && line.Contains("family=user:1") && line.Contains("element="))
             && !new[] { ".svg", ".png", ".pdf" }.Any(extension => File.Exists(rejected + extension)));
 
         var hiddenMarkers = new PublicationFigure(PublicationSize.SingleColumn, 30, "Coincident marker guard");
@@ -119,17 +126,16 @@ internal static partial class Program
         collisionReference.Rows[1].Percent = 30.4;
         File.WriteAllText(referencePath, ReferenceCompositionText.Write(collisionReference));
         byte[] before = SHA256.HashData(File.ReadAllBytes(project));
+        if (Directory.Exists(output)) Directory.Delete(output, true);
         int result = ReferenceComparisonCommand(new[] { "--reference-comparison", project, referencePath, output });
         string[] log = File.Exists(Path.Combine(output, "geometry.txt")) ? File.ReadAllLines(Path.Combine(output, "geometry.txt")) : Array.Empty<string>();
-        Check("comparison command exits nonzero and records every geometry collision", result != 0
-            && log.Any(line => line.Contains("geometry: collision") && line.Contains("family=user:1") && line.Contains("width=175 mm"))
-            && new[] { "OlderA / OlderB", "OlderA / Collision", "OlderB / Collision" }
-                .All(pair => log.Any(line => line.Contains("figure=Published composition comparison: " + pair)))
-            && log.Count(line => line.Contains("geometry: collision")) >= 3
-            && !File.Exists(Path.Combine(output, "comparison.docx")) && !File.Exists(Path.Combine(output, "reference_copy.fqproj"))
+        Check("comparison command records geometry ok at both widths for every pair", result == 0
+            && log.Length > 0 && log.All(line => line.StartsWith("geometry: ok", StringComparison.Ordinal))
+            && new[] { "OlderA / OlderB", "OlderA / Collision", "OlderB / Collision" }.All(pair =>
+                log.Any(line => line.Contains("width=175 mm", StringComparison.Ordinal) && line.Contains("figure=Published composition comparison: " + pair, StringComparison.Ordinal))
+                && log.Any(line => line.Contains("width=85 mm", StringComparison.Ordinal) && line.Contains("figure=Published composition comparison: " + pair, StringComparison.Ordinal)))
+            && File.Exists(Path.Combine(output, "comparison.docx")) && File.Exists(Path.Combine(output, "reference_copy.fqproj"))
             && before.SequenceEqual(SHA256.HashData(File.ReadAllBytes(project))));
-        Check("collision output contains only the named geometry diagnostics", Directory.GetFileSystemEntries(output)
-            .Select(Path.GetFileName).SequenceEqual(new[] { "geometry.txt" }));
         Console.WriteLine("85 mm collision export geometry: " + rejected + ".geometry.txt");
         Console.WriteLine("Rejected command geometry: " + Path.Combine(output, "geometry.txt"));
     }

@@ -6,6 +6,7 @@ using System.IO;
 using System.Linq;
 using System.Security.Cryptography;
 using System.Text;
+using System.Text.Json;
 
 namespace FamilyQuant;
 
@@ -110,8 +111,14 @@ public static class ShellProjectOperations
         identity =>
         {
             PeptideFamilyAttribution? cached = cachedAttribution();
-            return cached != null && cached.IdentityThreshold == identity ? cached
-                : FamilyEnvelopeQuant.BuildAttributionFromCuration(quant, curation, StoredMappingAt(manifest.FamilyMapping, identity));
+            var storedOptions = StoredMappingAt(manifest.FamilyMapping, identity);
+            storedOptions.TopHitsPerPeptide = int.MaxValue;
+            if (storedOptions.Science != null) storedOptions.Science.QueryRole = Homology.HomologyQueryRole.DeNovo;
+            return cached != null && cached.IdentityThreshold == identity
+                && cached.MembershipSha256 == FamilyStudyMembership.Fingerprint(curation)
+                && JsonSerializer.Serialize(cached.EffectiveOptions) == JsonSerializer.Serialize(storedOptions)
+                && (storedOptions.SharedDomainAttribution == null || cached.SharedDomainAudit?.CurationDomainFingerprint == SharedDomainAttributionContext.Fingerprint(curation)) ? cached
+                : FamilyEnvelopeQuant.BuildAttributionFromCuration(quant, curation, storedOptions);
         }, proteinFingerprint);
 
     /// <summary>The recorded mapping's options (science settings and the D150 minimum length) at the gate the re-join asks for,

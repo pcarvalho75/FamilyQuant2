@@ -14,7 +14,7 @@ namespace FamilyQuant.Report;
 /// with a hatch on the homology route.
 /// Text is the writer's default ink, regular weight except the panel letters, never below 7 pt.
 /// </summary>
-public static class WithholdingLadderFigures
+public static partial class WithholdingLadderFigures
 {
     private const double Points = 7, LabelPoints = 8;
     private static readonly string Secondary = FamilyColours.Neutral("contaminants");
@@ -126,7 +126,7 @@ public static class WithholdingLadderFigures
     private static (double Left, double Right) Plot(WithholdingFigureUnits units, PublicationSize size)
     {
         bool narrow = size == PublicationSize.SingleColumn;
-        double labelRoom = units.Units.Count == 0 ? 0 : units.Units.Max(u => Width(u.Abbreviation + " 100%", LabelPoints)) + 14;
+        double labelRoom = units.Units.Count == 0 ? 0 : units.Units.Max(u => Width(u.Abbreviation + " 100%", narrow ? Points : LabelPoints)) + 14;
         return (26, WidthPoints(size) - Math.Max(narrow ? 44 : 56, labelRoom) - 4);
     }
 
@@ -170,7 +170,20 @@ public static class WithholdingLadderFigures
         double keyRows = routePanel == null ? 0 : (keys[^1].Row + 1) * 11;
         double heightMm = ((routePanel == null ? bottom + 30 : routeBottom + keyRows - 11) + 44) * 25.4 / 72;
         var figure = new PublicationFigure(size, heightMm, "Recovery per family across the withholding ladder");
+        figure.RegisterStudy("study", result);
+        figure.RegisterStudy("units", units);
+        figure.RegisterStudy("axis", new { Maximum = 100, TickStep = 25 });
+        foreach (var unit in units.Units) _ = figure.FamilyLabel(unit.FullName, unit.Abbreviation, 50, LabelPoints, tight: true);
+        double markerRadius = narrow ? 1.5 : 1.8;
+        double seriesPitch = markerRadius * 2 + 1.2;
+        double halfSeries = Math.Max(0, units.Units.Count - 1) * seriesPitch / 2;
+        var seriesOffsets = units.Units.Select((unit, index) => (unit.Key, Offset: index * seriesPitch - halfSeries))
+            .ToDictionary(p => p.Key, p => p.Offset, StringComparer.Ordinal);
+        // Categorical steps share one centre. Deterministic within-step offsets keep equal
+        // recoveries readable without changing their y values or the strict geometry gate.
         double X(int i) => steps.Count == 1 ? (left + right) / 2 : left + (right - left) * i / (steps.Count - 1);
+        double SeriesX(int i, double offset) => X(i) + offset
+            + (steps.Count == 1 ? 0 : i == 0 ? halfSeries : i == steps.Count - 1 ? -halfSeries : 0);
         double Y(double fraction) => bottom - (bottom - top) * Math.Clamp(fraction, 0, 1);
         double spacing = steps.Count > 1 ? (right - left) / (steps.Count - 1) : right - left;
 
@@ -181,49 +194,77 @@ public static class WithholdingLadderFigures
             double y = Y(i / 4.0);
             figure.Line(left, y, right, y, RuleColour, .35);
             figure.Text(left - 4, y + 2.5, (25 * i).ToString(CultureInfo.InvariantCulture), Points, "end", Secondary);
+            figure.SourceLast(new(panel ?? "A", "axis", "tick", 25 * i, "%", "axis", "TickStep * " + i));
         }
 
         // The other families first, as their pooled recovery in one dashed grey line, on the same base as panel B's
         // other-families row and panel C. Their median and interquartile range stay in the caption table: the median of
         // many small families is not their signal, and on a dataset where most sit at 100% or 0% the band is a line.
-        double?[] pooled = units.Others.Count == 0 ? Array.Empty<double?>()
-            : steps.Select(s => WithholdingLadder.UnitLeak(result, s.Index, units.Others, pooledOthers: true)[0].Mean).ToArray();
+        var pooledStatistics = units.Others.Count == 0 ? Array.Empty<WithholdingStatistic>()
+            : steps.Select(s => WithholdingLadder.UnitLeak(result, s.Index, units.Others, pooledOthers: true)[0]).ToArray();
+        double?[] pooled = pooledStatistics.Select(statistic => statistic.Mean).ToArray();
+        figure.RegisterStudy("pooled_recovery", pooledStatistics);
         for (int i = 1; i < pooled.Length; i++)
-            if (pooled[i - 1] is double from && pooled[i] is double to) Dashed(figure, X(i - 1), Y(from), X(i), Y(to), Other, 1);
+            if (pooled[i - 1] is double from && pooled[i] is double to)
+                using (figure.Source(new(panel ?? "A", "other", steps[i].Label, 100 * to, "%", "pooled_recovery", "[" + i + "].Mean * 100",
+                    N: pooledStatistics[i].RunCount, Values: new Dictionary<string, double?> { ["previous_percent"] = 100 * from })))
+                    Dashed(figure, X(i - 1), Y(from), X(i), Y(to), Other, 1);
 
         var lines = units.Units.Select(u => (Unit: u, Points: steps.Select(s => WithholdingLadder.UnitRecovery(result, s.Index, u.Members)).ToArray())).ToList();
+        figure.RegisterStudy("recovery", lines.Select(line => new { line.Unit, line.Points }).ToArray());
         foreach (var (unit, values) in lines.AsEnumerable().Reverse())
             for (int i = 0; i < values.Length; i++)
             {
                 if (values[i].Mean is not double mean) continue;
-                if (i > 0 && values[i - 1].Mean is double previous) figure.Line(X(i - 1), Y(previous), X(i), Y(mean), unit.Colour, narrow ? 1.1 : 1.3);
-                if (values[i].StandardDeviation is double sd && sd > 0) figure.Line(X(i), Y(mean - sd), X(i), Y(mean + sd), unit.Colour, .55);
+                double? sourceSd = values[i].StandardDeviation;
+                using var source = figure.Source(new(panel ?? "A", unit.FullName, steps[i].Label, 100 * mean, "%", "recovery",
+                    "[Unit.Key=" + unit.Key + "].Points[" + i + "].Mean * 100", 100 * sourceSd, values[i].RunCount, "sample SD",
+                    ErrorLow: sourceSd.HasValue ? 100 * Math.Clamp(mean - sourceSd.GetValueOrDefault(), 0, 1) : null,
+                    ErrorHigh: sourceSd.HasValue ? 100 * Math.Clamp(mean + sourceSd.GetValueOrDefault(), 0, 1) : null,
+                    Values: new Dictionary<string, double?> { ["previous_percent"] = i > 0 ? 100 * values[i - 1].Mean : null }));
+                double offset = seriesOffsets[unit.Key];
+                if (i > 0 && values[i - 1].Mean is double previous) figure.Line(SeriesX(i - 1, offset), Y(previous), SeriesX(i, offset), Y(mean), unit.Colour, narrow ? 1.1 : 1.3);
+                if (values[i].StandardDeviation is double sd && sd > 0) figure.Line(SeriesX(i, offset), Y(mean - sd), SeriesX(i, offset), Y(mean + sd), unit.Colour, .55);
+                figure.Circle(SeriesX(i, offset), Y(mean), markerRadius, unit.Colour);
             }
 
         // End labels, larger than the ticks: stacked with leader lines, whole percents unless two would read the same.
         var ends = lines.Select(l => (Label: l.Unit.Abbreviation, Colour: l.Unit.Colour,
-                TextColour: FamilyColours.TextVariant(l.Unit.Colour), Value: l.Points.LastOrDefault(p => p.Mean.HasValue)?.Mean))
+                TextColour: FamilyColours.TextVariant(l.Unit.Colour), Value: l.Points.LastOrDefault(p => p.Mean.HasValue)?.Mean,
+                Offset: seriesOffsets[l.Unit.Key], Pooled: false))
             .Concat(pooled.Length > 0 ? new[] { (Label: "other", Colour: Other, TextColour: FamilyColours.PublicationMuted,
-                Value: pooled.LastOrDefault(v => v.HasValue)) } : Array.Empty<(string Label, string Colour, string TextColour, double? Value)>())
-            .Where(e => e.Value.HasValue).Select(e => (e.Label, e.Colour, e.TextColour, Value: e.Value!.Value))
+                Value: pooled.LastOrDefault(v => v.HasValue), Offset: 0.0, Pooled: true) }
+                : Array.Empty<(string Label, string Colour, string TextColour, double? Value, double Offset, bool Pooled)>())
+            .Where(e => e.Value.HasValue).Select(e => (e.Label, e.Colour, e.TextColour, Value: e.Value!.Value, e.Offset, e.Pooled))
             .OrderBy(e => Y(e.Value)).ThenBy(e => e.Label, StringComparer.Ordinal).ToList();
         string[] texts = WholeUnlessAmbiguous(ends.Select(e => e.Value).ToArray());
         double[] at = ends.Select(e => Y(e.Value)).ToArray();
-        double gap = LabelPoints + 1.6;
+        double endLabelPoints = narrow ? Points : LabelPoints;
+        double gap = endLabelPoints + 1.6;
         for (int i = 1; i < at.Length; i++) at[i] = Math.Max(at[i], at[i - 1] + gap);
-        if (at.Length > 0) at[^1] = Math.Min(at[^1], bottom - 2);
+        if (at.Length > 0) at[^1] = Math.Min(at[^1], bottom - 4);
         for (int i = at.Length - 2; i >= 0; i--) at[i] = Math.Min(at[i], at[i + 1] - gap);
         int lastStep = steps.Count - 1;
         for (int i = 0; i < ends.Count; i++)
         {
             double y = Y(ends[i].Value), labelX = right + 10;
-            figure.Line(X(lastStep) + 2.5, y, labelX - 2, at[i], ends[i].Colour, .4);
-            figure.Text(labelX, at[i] + 3, ends[i].Label + " " + texts[i] + "%", LabelPoints, fill: ends[i].TextColour);
+            double endX = ends[i].Pooled ? X(lastStep) : SeriesX(lastStep, ends[i].Offset);
+            figure.Line(endX + 2.5, y, labelX - 2, at[i], ends[i].Colour, .4);
+            figure.Text(labelX, at[i] + 3, ends[i].Label + " " + texts[i] + "%", endLabelPoints, fill: ends[i].TextColour);
+            bool pooledEnd = ends[i].Pooled;
+            var sourcePoints = pooledEnd ? pooledStatistics : lines.First(line => line.Unit.Abbreviation == ends[i].Label).Points;
+            figure.SourceLast(new(panel ?? "A", ends[i].Label, "last available step", 100 * ends[i].Value, "%",
+                pooledEnd ? "pooled_recovery" : "recovery", pooledEnd ? "[last available].Mean * 100"
+                    : "[Unit.Abbreviation=" + ends[i].Label + "].Points[last available].Mean * 100",
+                N: sourcePoints.LastOrDefault(point => point.Mean.HasValue)?.RunCount));
         }
 
         // Step labels: the step, its taxon, and how many entries it withholds.
         for (int i = 0; i < steps.Count; i++)
         {
+            using var source = figure.Source(new(panel ?? "A", "withholding step", steps[i].Label, null, "entries", "study", "Plan.Steps[" + i + "]",
+                Values: new Dictionary<string, double?> { ["WithheldTargets"] = steps[i].WithheldTargets,
+                    ["DatabaseTargets"] = result.Plan.Steps[0].RemainingTargets }));
             string[] words = steps[i].Label.Split(' ', 2);
             bool split = Width(steps[i].Label) > spacing - 8 && words.Length == 2 && steps[i].TaxonName.Length == 0;
             figure.Text(X(i), bottom + 11, split ? words[0] : steps[i].Label, Points, "middle");
@@ -243,6 +284,7 @@ public static class WithholdingLadderFigures
         // Panel C: all families' pooled signal kept by each route at each step.
         if (routePanel != null)
         {
+            var routeSources = new List<object>();
             var families = result.Families.Select(f => f.FamilyUserId).ToHashSet();
             figure.Text(4, routeTop - 4, routePanel, 9, bold: true);
             // No axis and no title (the caption defines it): every bar is 100% of the families' signal, under its step in
@@ -253,13 +295,17 @@ public static class WithholdingLadderFigures
             for (int i = 0; i < steps.Count; i++)
             {
                 var split = WithholdingLadder.RouteSplit(result, steps[i].Index, families);
+                routeSources.Add(new { Step = steps[i], Split = new { split.Kept, split.Homology, split.DeNovo } });
                 double[] parts = { split.Kept.Mean ?? 0, split.Homology.Mean ?? 0, split.DeNovo.Mean ?? 0 };
+                var routeStatistics = new[] { split.Kept, split.Homology, split.DeNovo };
                 double from = 0, beside = double.PositiveInfinity;
                 double barLeft = X(i) - barWidth / 2;
                 figure.Path(Rect(barLeft, R(1), barWidth, R(0) - R(1)), Paper, RuleColour, .35);
                 for (int k = 0; k < parts.Length; k++)
                 {
                     if (parts[k] <= 0) continue;
+                    using var source = figure.Source(new(routePanel, RouteLabels[k], steps[i].Label, 100 * parts[k], "%", "route_splits",
+                        "[" + i + "].Split." + new[] { "Kept", "Homology", "DeNovo" }[k] + ".Mean * 100", N: routeStatistics[k].RunCount));
                     double low = R(from), high = R(from + parts[k]);
                     figure.Path(Rect(barLeft, high, barWidth, low - high), shades[k]);
                     if (shades[k] == RouteHomology) Hatch(figure, barLeft, high, barWidth, low - high);
@@ -280,6 +326,7 @@ public static class WithholdingLadderFigures
                     from += parts[k];
                 }
             }
+            figure.RegisterStudy("route_splits", routeSources);
             string[] keyShades = { shades[0], shades[1], shades[2], Paper };
             for (int k = 0; k < keys.Count; k++)
             {
@@ -295,7 +342,9 @@ public static class WithholdingLadderFigures
             double y = routePanel == null ? bottom + 42 : routeBottom + 16 + keyRows;
             Dashed(figure, left - 18, y - 2.5, left - 4, y - 2.5, Other, 1);
             figure.Text(left, y, Fit("other families (n = " + Count(units.Others.Count) + "), pooled", WidthPoints(size) - left - 4), Points, fill: Secondary);
+            figure.SourceLast(new(panel ?? "A", "other families", "pool size", units.Others.Count, "families", "units", "Others.Count", N: units.Others.Count));
         }
+        figure.Caption = WithholdingLadder.RecoveryCaption(result, units);
         return figure;
     }
 
@@ -384,6 +433,10 @@ public static class WithholdingLadderFigures
         double textTop = keyTop + (scalesOnTwoLines ? 23 : 12);
         double heightMm = (textTop + (keyLines.Count + noteLines.Count) * (Points + 3) + 8) * 25.4 / 72;
         var figure = new PublicationFigure(size, heightMm, "Leak maps");
+        figure.RegisterStudy("study", result);
+        figure.RegisterStudy("units", units);
+        foreach (var unit in units.Units) _ = figure.FamilyLabel(unit.FullName, unit.Abbreviation, labelWidth, Points, tight: true);
+        var cellSources = new List<object>();
         if (panel != null) figure.Text(4, 11, panel, 9, bold: true);
 
         for (int k = 0; k < steps.Count; k++)
@@ -409,9 +462,14 @@ public static class WithholdingLadderFigures
             {
                 double y = top + r * rowHeight;
                 IReadOnlyList<WithholdingStatistic> shares = WithholdingLadder.UnitLeak(result, steps[k].Index, rows[r].Members, rows[r].Pooled);
+                int sourceRow = cellSources.Count;
+                cellSources.Add(new { Step = steps[k], Family = rows[r].Label, Members = rows[r].Members, Shares = shares });
                 for (int c = 0; c < mapColumns.Count; c++)
                 {
                     double? mean = shares[mapColumns[c]].Mean;
+                    using var source = figure.Source(new(panel ?? "B", rows[r].Label, steps[k].Label + " / " + names[mapColumns[c]],
+                        100 * mean, "%", "leak_cells", "[" + sourceRow + "].Shares[" + mapColumns[c] + "].Mean * 100",
+                        N: shares[mapColumns[c]].RunCount, Cell: k + "/" + r + "/" + c));
                     double value = mean ?? 0;
                     bool leak = mapColumns[c] == 1;
                     double strength = leak ? (value > 0 ? .18 + .82 * Math.Min(1, value / .25) : 0) : value;
@@ -423,10 +481,13 @@ public static class WithholdingLadderFigures
                 if (narrow || k == 0)
                 {
                     figure.Path(Rect(4, y + rowHeight / 2 - 3, 6, 6), rows[r].Colour);
-                    figure.Text(14, y + rowHeight / 2 + 2.5, Fit(rows[r].Label, labelWidth - 14), Points);
+                    // The label-width rule already selected approved abbreviations. Do not
+                    // truncate them again because of sub-point subtraction roundoff.
+                    figure.Text(14, y + rowHeight / 2 + 2.5, rows[r].Pooled ? Fit(rows[r].Label, labelWidth - 14) : rows[r].Label, Points);
                 }
             }
         }
+        figure.RegisterStudy("leak_cells", cellSources);
 
         // Compact key: the two scales, then the column names and the lettered leaks.
         double x = 4, scaleTop = keyTop;
@@ -443,6 +504,7 @@ public static class WithholdingLadderFigures
             figure.Text(4, line, text, Points, fill: Secondary);
             line += Points + 3;
         }
+        figure.Caption = WithholdingLadder.LeakCaption(result, units, step => LeakColumns(result, units, step), familyLabel);
         return figure;
     }
 

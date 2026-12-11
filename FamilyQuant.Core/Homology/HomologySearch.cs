@@ -198,6 +198,9 @@ namespace FamilyQuant.Homology
             bool decoysSuppressed = false, targetsSuppressed = false;
             var hits = new List<HomologyHit>();
             bool containment = !tagErrors && options.BestScoreOnly && passed.Any(g => g.ExactOffset >= 0)
+                // K/Q-equivalent gate identities are not literal I/L containment. With Rule B,
+                // score/filter those candidates before competition instead of using the shortcut.
+                && (options.ShortWindowEvidence == null || !options.KQEquivalent)
                 && TryContainmentScore(peptide, foldMap, out _)
                 // List.Sort is not stable for duplicate identifiers with equal score/offset.
                 // Keep the original complete hit list in that case, including its tie behavior.
@@ -213,6 +216,7 @@ namespace FamilyQuant.Homology
                 foreach (GateHit gate in passed)
                     if (gate.ExactOffset >= 0 && IsDecoy(gate.ProteinIndex) == decoyWins)
                         AddHit(gate, gate.ExactOffset, maximumScore);
+                if (options.ShortWindowEvidence is { } exactRule && exactRule.AppliesTo(options.CreditRoute)) hits.RemoveAll(h => !exactRule.Accepts(peptide, h));
             }
             else
             {
@@ -222,21 +226,7 @@ namespace FamilyQuant.Homology
                     int offset = HomologyScorer.BestWindow(peptide, database.Proteins[gate.ProteinIndex].Sequence, out int score);
                     AddHit(gate, offset, score);
                 }
-                if (hasTargets && hasDecoys)
-                {
-                    int bestTarget = hits.Where(h => !h.IsDecoy).Max(h => h.Score);
-                    int bestDecoy = hits.Where(h => h.IsDecoy).Max(h => h.Score);
-                    if (bestTarget > bestDecoy)
-                    {
-                        hits.RemoveAll(h => h.IsDecoy);
-                        decoysSuppressed = true;
-                    }
-                    else
-                    {
-                        hits.RemoveAll(h => !h.IsDecoy);
-                        targetsSuppressed = true;
-                    }
-                }
+                hits = AcceptAndCompete(peptide, hits, options, out decoysSuppressed, out targetsSuppressed);
             }
             hits.Sort(CompareHits);
             if (options.BestScoreOnly && hits.Count > 0)
@@ -279,10 +269,29 @@ namespace FamilyQuant.Homology
             void AddHit(GateHit gate, int offset, int score)
             {
                 HomologyProtein protein = database.Proteins[gate.ProteinIndex];
-                hits.Add(new HomologyHit(protein.Id, offset, score,
+                var hit = new HomologyHit(protein.Id, offset, score,
                     HomologyScorer.IdentityAt(peptide, protein.Sequence, offset, foldMap) / (double)peptide.Length,
-                    GateFraction(gate), protein.Sequence.Substring(offset, peptide.Length), IsDecoy(gate.ProteinIndex)));
+                    GateFraction(gate), protein.Sequence.Substring(offset, peptide.Length), IsDecoy(gate.ProteinIndex));
+                hits.Add(hit);
             }
+        }
+
+        // Candidate scoring depends only on the query and each protein, not its neighbours.
+        // Calibration can reuse full candidate tables, remove a withheld genus, then call this
+        // same acceptance/competition seam without repeating the expensive window search.
+        internal static List<HomologyHit> AcceptAndCompete(string peptide, IEnumerable<HomologyHit> candidates,
+            HomologyOptions options, out bool decoysSuppressed, out bool targetsSuppressed)
+        {
+            var rule = options.ShortWindowEvidence;
+            var hits = candidates.Where(h => rule == null || !rule.AppliesTo(options.CreditRoute) || rule.Accepts(peptide, h)).ToList();
+            decoysSuppressed = targetsSuppressed = false;
+            if (hits.Any(h => !h.IsDecoy) && hits.Any(h => h.IsDecoy))
+            {
+                if (hits.Where(h => !h.IsDecoy).Max(h => h.Score) > hits.Where(h => h.IsDecoy).Max(h => h.Score))
+                { hits.RemoveAll(h => h.IsDecoy); decoysSuppressed = true; }
+                else { hits.RemoveAll(h => !h.IsDecoy); targetsSuppressed = true; }
+            }
+            return hits;
         }
 
         private readonly record struct GateHit(int ProteinIndex, int Identities, int ExactOffset,

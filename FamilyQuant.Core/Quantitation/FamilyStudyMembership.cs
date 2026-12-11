@@ -52,6 +52,9 @@ public static class FamilyStudyMembership
         var studies = Studies(manifest).ToArray();
         if (studies.Length == 0 && manifest.FamilySensitivity == null) return null;
         if (curation == null) return "Open the family database to verify the saved family results before using them.";
+        if (manifest.FamilyMapping?.SharedDomainAttribution != null
+            && manifest.FamilyMapping.SharedDomainContextSha256 != SharedDomainAttributionContext.Fingerprint(curation))
+            return "The saved shared-domain family assignments use different or unrecorded domain positions or family membership. Quantify again before using these results.";
         string current = Fingerprint(curation);
         foreach (var item in studies)
         {

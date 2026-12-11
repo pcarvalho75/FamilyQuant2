@@ -71,4 +71,8 @@ public sealed class PositionEvidenceResponse
 {
     public string Url { get; set; } = string.Empty;
     public string Sha256 { get; set; } = string.Empty;
+    [JsonIgnore(Condition = JsonIgnoreCondition.WhenWritingNull)]
+    public string? ReportedRelease { get; set; }
+    [JsonIgnore(Condition = JsonIgnoreCondition.WhenWritingNull)]
+    public DateTimeOffset? RetrievedAtUtc { get; set; }
 }

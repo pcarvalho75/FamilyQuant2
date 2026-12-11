@@ -14,7 +14,8 @@ namespace FamilyQuant.Evidence.Positions;
 public sealed record DomainPositionOutcome(string Protein, string Accession, string Status, int PfamInstances, string Release,
     DateTimeOffset? RetrievedUtc, int Responses);
 
-/// <summary>A positions-only fetch: per-protein outcomes and the one InterPro release they all came from.</summary>
+/// <summary>A positions-only fetch. A batch release is stated only when every fetched source reports it.</summary>
+/// <remarks>Unreported releases retain per-protein dated endpoint/hash receipts, never an invented batch release.</remarks>
 public sealed class DomainPositionFetchResult
 {
     public string Provider { get; init; } = "InterPro/Pfam";
@@ -31,7 +32,8 @@ public sealed class DomainPositionFetchResult
 /// is fetched through <see cref="ProteinPositionFetcher"/> against its OWN database sequence (length and SHA-256), so
 /// stored coordinates always describe the sequence the search aligned to, and the source (provider, release, retrieval
 /// time, every endpoint and reply hash) is recorded per protein. A protein InterPro holds with another sequence, or
-/// does not hold, is reported and left without positions; any other failure, or two InterPro releases, applies nothing.
+/// does not hold, is reported without refreshing its stored positions; any other failure, or two reported InterPro
+/// releases, applies nothing. Existing positions remain subject to the consumer's sequence/provenance checks.
 /// Proteins without a UniProt evidence record are reported and skipped, so no evidence record is invented.
 /// A bulk scope runs thousands of proteins, so it sends two requests at a time and lets each request use every wait of
 /// the shared retry schedule (InterPro's Retry-After when longer) before the whole fetch is refused.
@@ -133,7 +135,8 @@ public static class DomainPositionFetch
                     + " (InterPro retries " + Volatile.Read(ref retries).ToString(CultureInfo.InvariantCulture) + ")");
         }).ConfigureAwait(false);
 
-        var releases = fetched.Where(f => f.Positions?.DomainSource != null).Select(f => f.Positions!.DomainSource!.Release)
+        var sources = fetched.Where(f => f.Positions?.DomainSource != null).Select(f => f.Positions!.DomainSource!).ToArray();
+        var releases = sources.Select(s => s.Release).Where(r => !string.IsNullOrWhiteSpace(r))
             .Distinct(StringComparer.Ordinal).ToList();
         if (releases.Count > 1)
             throw new InvalidDataException("The InterPro release changed between proteins (" + string.Join(", ", releases) + ")."
@@ -166,7 +169,8 @@ public static class DomainPositionFetch
         }
         return new DomainPositionFetchResult
         {
-            Release = releases.SingleOrDefault() ?? string.Empty, StartedUtc = started, FinishedUtc = DateTimeOffset.UtcNow, Retries = retries,
+            Release = sources.All(s => !string.IsNullOrWhiteSpace(s.Release)) ? releases.SingleOrDefault() ?? string.Empty : string.Empty,
+            StartedUtc = started, FinishedUtc = DateTimeOffset.UtcNow, Retries = retries,
             Outcomes = outcomes.OrderBy(o => o.Protein, StringComparer.Ordinal).ToList(),
         };
     }
