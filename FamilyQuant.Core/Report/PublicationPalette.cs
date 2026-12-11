@@ -7,6 +7,6 @@ public static class PublicationPalette
     public const string Ink = FamilyColours.PublicationInk;
     public const string Paper = FamilyColours.PublicationPaper;
     public const string Grid = FamilyColours.PublicationGrid;
-    public const string OnColour = "white";
-    public const string FallbackInk = "black";
+    public const string OnColour = FamilyColours.PublicationPaper;
+    public const string FallbackInk = "#000000";
 }

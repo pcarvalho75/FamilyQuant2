@@ -54,6 +54,11 @@ public static class WithholdingLadderFigures
     public static string RouteNumberColour(string fill) =>
         ChartPalette.ContrastRatio(BrushOf(fill), BrushOf(Paper)) >= 4.5 ? Paper : FamilyColours.PublicationInk;
 
+    private static string HeatNumberColour(string fill) =>
+        ChartPalette.ContrastRatio(BrushOf(fill), BrushOf(Paper)) >= 4.5 ? Paper
+        : ChartPalette.ContrastRatio(BrushOf(fill), BrushOf(FamilyColours.PublicationInk)) >= 4.5
+            ? FamilyColours.PublicationInk : PublicationPalette.FallbackInk;
+
     /// <summary>A dashed line, drawn as dashes because the writer has no dash pattern.</summary>
     private static void Dashed(PublicationFigure figure, double x1, double y1, double x2, double y2, string colour, double width)
     {
@@ -196,9 +201,11 @@ public static class WithholdingLadderFigures
             }
 
         // End labels, larger than the ticks: stacked with leader lines, whole percents unless two would read the same.
-        var ends = lines.Select(l => (Label: l.Unit.Abbreviation, Colour: l.Unit.Colour, Value: l.Points.LastOrDefault(p => p.Mean.HasValue)?.Mean))
-            .Concat(pooled.Length > 0 ? new[] { (Label: "other", Colour: Other, Value: pooled.LastOrDefault(v => v.HasValue)) } : Array.Empty<(string Label, string Colour, double? Value)>())
-            .Where(e => e.Value.HasValue).Select(e => (e.Label, e.Colour, Value: e.Value!.Value))
+        var ends = lines.Select(l => (Label: l.Unit.Abbreviation, Colour: l.Unit.Colour,
+                TextColour: FamilyColours.TextVariant(l.Unit.Colour), Value: l.Points.LastOrDefault(p => p.Mean.HasValue)?.Mean))
+            .Concat(pooled.Length > 0 ? new[] { (Label: "other", Colour: Other, TextColour: FamilyColours.PublicationMuted,
+                Value: pooled.LastOrDefault(v => v.HasValue)) } : Array.Empty<(string Label, string Colour, string TextColour, double? Value)>())
+            .Where(e => e.Value.HasValue).Select(e => (e.Label, e.Colour, e.TextColour, Value: e.Value!.Value))
             .OrderBy(e => Y(e.Value)).ThenBy(e => e.Label, StringComparer.Ordinal).ToList();
         string[] texts = WholeUnlessAmbiguous(ends.Select(e => e.Value).ToArray());
         double[] at = ends.Select(e => Y(e.Value)).ToArray();
@@ -211,7 +218,7 @@ public static class WithholdingLadderFigures
         {
             double y = Y(ends[i].Value), labelX = right + 10;
             figure.Line(X(lastStep) + 2.5, y, labelX - 2, at[i], ends[i].Colour, .4);
-            figure.Text(labelX, at[i] + 3, ends[i].Label + " " + texts[i] + "%", LabelPoints, fill: ends[i].Colour);
+            figure.Text(labelX, at[i] + 3, ends[i].Label + " " + texts[i] + "%", LabelPoints, fill: ends[i].TextColour);
         }
 
         // Step labels: the step, its taxon, and how many entries it withholds.
@@ -408,9 +415,10 @@ public static class WithholdingLadderFigures
                     double value = mean ?? 0;
                     bool leak = mapColumns[c] == 1;
                     double strength = leak ? (value > 0 ? .18 + .82 * Math.Min(1, value / .25) : 0) : value;
-                    figure.Path(Rect(mapLeft + cell * c + .4, y + .4, cell - .8, rowHeight - .8), Mix(leak ? WarmAccent : NeutralEnd, strength));
+                    string fill = Mix(leak ? WarmAccent : NeutralEnd, strength);
+                    figure.Path(Rect(mapLeft + cell * c + .4, y + .4, cell - .8, rowHeight - .8), fill);
                     string text = WithholdingLadder.CellPercent(mean) + (leak && marks.TryGetValue((k, r), out string? letter) ? " " + letter : "");
-                    Write(figure, mapLeft + cell * (c + .5), y + rowHeight / 2 + 2.5, text, "middle", strength > .7 ? Paper : null);
+                    Write(figure, mapLeft + cell * (c + .5), y + rowHeight / 2 + 2.5, text, "middle", HeatNumberColour(fill));
                 }
                 if (narrow || k == 0)
                 {

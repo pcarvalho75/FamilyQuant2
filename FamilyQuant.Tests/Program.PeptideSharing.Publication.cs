@@ -22,6 +22,9 @@ internal static partial class Program
         {
             var drawing = PeptideSharingPublication.Build(study, project, size);
             var xml = XDocument.Parse(drawing.BuildSvg());
+            var contrast = PublicationFigureGeometry.Check(drawing);
+            Check("PU1 every rendered text element reaches 4.5:1 on its actual background " + size,
+                contrast.TextContrasts.Count > 0 && contrast.TextContrasts.All(pair => pair.Ratio >= 4.5), PublicationContrastSummary("PU1", contrast));
             Check("PU1 paper figure has exact publication width " + size, drawing.WidthMm == (size == PublicationSize.SingleColumn ? 85 : 175)
                 && xml.Root!.Attribute("width")!.Value == (size == PublicationSize.SingleColumn ? "85mm" : "175mm"));
             Check("PU1 paper figure retains vector text and minimum type size " + size, !xml.Descendants(svg + "image").Any()

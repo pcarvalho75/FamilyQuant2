@@ -541,12 +541,15 @@ internal static partial class Program
         foreach (var size in new[] { FamilyQuant.Report.PublicationSize.DoubleColumn, FamilyQuant.Report.PublicationSize.SingleColumn })
         {
             var tiedFigure = FamilyQuant.Report.WithholdingLadderFigures.Recovery(result, tiedUnits, size);
+            string tiedSvg = tiedFigure.BuildSvg();
             var tiedGeometry = FamilyQuant.Report.PublicationFigureGeometry.Check(tiedFigure);
             Check("KO1 every rendered text element reaches 4.5:1 on its actual background " + size,
                 tiedGeometry.TextContrasts.Count > 0 && tiedGeometry.TextContrasts.All(pair => pair.Ratio >= 4.5),
                 PublicationContrastSummary("KO1", tiedGeometry));
             Check("KO1 six coincident families at the full-database step pass the full geometry gate " + size,
-                tiedIds.Length >= 5 && tiedIds.All(id => result.Recovery(0, id)?.Fraction.Mean == 1) && tiedGeometry.IsValid,
+                tiedIds.Length == 6 && tiedIds.All(id => result.Recovery(0, id)?.Fraction.Mean == 1)
+                && tiedIds.Select((id, index) => (id, index)).All(item => tiedSvg.Contains("stroke=\"" + FamilyColours.Palette[item.index] + "\"", StringComparison.Ordinal)
+                    && tiedSvg.Contains(">F" + item.id + " ", StringComparison.Ordinal)) && tiedGeometry.IsValid,
                 string.Join("\n", tiedGeometry.Lines));
             var leakGeometry = FamilyQuant.Report.PublicationFigureGeometry.Check(
                 FamilyQuant.Report.WithholdingLadderFigures.LeakSteps(result, tiedUnits, size, id => "F" + id));

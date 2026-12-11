@@ -77,6 +77,7 @@ public sealed class FamilyColours
     private static (double L, double A, double B) Lab(string colour)
     {
         (double r, double g, double b) = Rgb(colour);
+        r = Linear(r); g = Linear(g); b = Linear(b);
         double x = (.4124564 * r + .3575761 * g + .1804375 * b) / .95047;
         double y = .2126729 * r + .7151522 * g + .0721750 * b;
         double z = (.0193339 * r + .1191920 * g + .9503041 * b) / 1.08883;
@@ -86,13 +87,18 @@ public sealed class FamilyColours
 
     private static string FromLab(double l, double a, double b)
     {
-        double x = (l + 16) / 116, y = a / 500 + x, z = x - b / 200;
-        double xr = x * .95047, zr = z * 1.08883;
-        double r = 3.2404542 * xr - 1.5371385 * y - .4985314 * zr;
-        double g = -.969256 * xr + 1.8760108 * y + .041556 * zr;
-        double blue = .0556434 * xr - .2040259 * y + 1.0572252 * zr;
-        int Channel(double value) => (int)Math.Round(Math.Max(0, Math.Min(255, value * 255)));
-        return "#" + string.Concat(new[] { r, g, blue }.Select(Channel));
+        double fy = (l + 16) / 116, fx = fy + a / 500, fz = fy - b / 200;
+        double x = FInverse(fx) * .95047, y = FInverse(fy), z = FInverse(fz) * 1.08883;
+        double r = 3.2404542 * x - 1.5371385 * y - .4985314 * z;
+        double g = -.969256 * x + 1.8760108 * y + .041556 * z;
+        double blue = .0556434 * x - .2040259 * y + 1.0572252 * z;
+        int Channel(double value)
+        {
+            double clipped = Math.Max(0, Math.Min(1, value));
+            double srgb = clipped <= .0031308 ? 12.92 * clipped : 1.055 * Math.Pow(clipped, 1 / 2.4) - .055;
+            return (int)Math.Round(srgb * 255);
+        }
+        return "#" + string.Concat(new[] { r, g, blue }.Select(value => Channel(value).ToString("X2", CultureInfo.InvariantCulture)));
     }
 
     private static (double R, double G, double B) Rgb(string colour) => (
@@ -101,6 +107,7 @@ public sealed class FamilyColours
         byte.Parse(colour.Substring(5, 2), NumberStyles.HexNumber, CultureInfo.InvariantCulture) / 255d);
 
     private static double F(double t) => t > 216.0 / 24389.0 ? Math.Cbrt(t) : (841.0 / 108.0) * t + 4.0 / 29.0;
+    private static double FInverse(double t) => t > 6.0 / 29.0 ? t * t * t : (108.0 / 841.0) * (t - 4.0 / 29.0);
 
     /// <summary>Only new families get colours. Existing entries remain even when no longer ranked.</summary>
     public bool Ensure(IEnumerable<FamilyColourRank> completeHeadline)

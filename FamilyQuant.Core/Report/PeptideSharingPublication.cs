@@ -132,7 +132,7 @@ public static class PeptideSharingPublication
         const double bTop = 132;
         double rowTop = bTop + (wide ? 32 : 42), chartBottom = rowTop + rowHeights.Sum();
         var figure = new PublicationFigure(size, (chartBottom + 41) * 25.4 / 72, PeptideSharingReport.Title);
-        string muted = FamilyColours.Neutral("others"), accent = FamilyColours.Palette[0], additional = Tint(accent);
+        string muted = FamilyColours.PublicationMuted, accent = FamilyColours.Palette[0], additional = Tint(accent);
         void Rect(double x, double y, double w, double h, string fill, string stroke = "none", double line = .5)
         {
             if (w <= 0) return;

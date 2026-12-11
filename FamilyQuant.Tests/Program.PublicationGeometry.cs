@@ -10,6 +10,28 @@ namespace FamilyQuant.Tests;
 
 internal static partial class Program
 {
+    [TestCommandTable]
+    private static IEnumerable<TestCommand> PublicationGeometryCommands() =>
+    [
+        new("--test-publication-geometry", 100, TestCommandPhase.Normalized, args => args is ["--test-publication-geometry"], (_, workDir) =>
+        {
+            PublicationGeometryTests(Path.Combine(workDir, "publication-geometry"));
+            Console.WriteLine($"===== {passed} passed, {failed} failed, {skipped} skipped =====");
+            return failed == 0 ? 0 : 1;
+        }),
+    ];
+
+    private static string PublicationContrastSummary(string figureId, PublicationGeometryResult geometry)
+    {
+        if (geometry.TextContrasts.Count == 0) return figureId + " has no rendered text to audit";
+        var lowest = geometry.TextContrasts.OrderBy(pair => pair.Ratio).ThenBy(pair => pair.Element, StringComparer.Ordinal).First();
+        string summary = figureId + " " + geometry.WidthMm.ToString("F0", CultureInfo.InvariantCulture) + " mm lowest text contrast: "
+            + lowest.Foreground + " on " + lowest.Background + " = " + lowest.Ratio.ToString("F3", CultureInfo.InvariantCulture)
+            + ":1 | " + lowest.Element;
+        Console.WriteLine(summary);
+        return summary;
+    }
+
     private static void PublicationGeometryTests(string folder)
     {
         Section("M17 every publication export runs the shared geometry gate");
@@ -49,6 +71,24 @@ internal static partial class Program
         var crowdedText = new PublicationFigure(PublicationSize.SingleColumn, 30, "Text overlap guard");
         crowdedText.Text(20, 20, "First label", 7); crowdedText.Text(20, 20, "Second label", 7);
         Check("shared gate rejects overlapping text", PublicationFigureGeometry.Check(crowdedText).Issues.Any(issue => issue.Kind == "text-text"));
+        var lowContrast = new PublicationFigure(PublicationSize.SingleColumn, 30, "Text contrast guard");
+        lowContrast.Path("M 10 10 h 30 v 10 h -30 Z", "#22C38E");
+        lowContrast.Text(25, 18, "Green label", 7, "middle", fill: "#22C38E");
+        var lowContrastResult = PublicationFigureGeometry.Check(lowContrast);
+        Check("shared gate reports text contrast on its actual fill", lowContrastResult.Issues
+            .Any(issue => issue.Kind == "text-contrast" && issue.OtherElement == "#22C38E"), string.Join("\n", lowContrastResult.Lines));
+        Check("shared gate exposes every measured text/background ratio", lowContrastResult.TextContrasts.Single() is
+            { Ratio: 1, Foreground: "#22C38E", Background: "#22C38E", Text: "Green label" });
+        var paperText = new PublicationFigure(PublicationSize.SingleColumn, 30, "Paper contrast guard");
+        paperText.Text(25, 18, "Green label", 7, "middle", fill: "#22C38E");
+        Check("shared gate reports text contrast on paper", PublicationFigureGeometry.Check(paperText).Issues
+            .Any(issue => issue.Kind == "text-contrast" && issue.OtherElement == FamilyColours.PublicationPaper));
+        var knockoutText = new PublicationFigure(PublicationSize.SingleColumn, 30, "Paper knockout contrast guard");
+        knockoutText.Path("M 10 10 h 30 v 10 h -30 Z", "#22C38E");
+        knockoutText.Path("M 15 12 h 20 v 6 h -20 Z", FamilyColours.PublicationPaper);
+        knockoutText.Text(25, 18, "Green label", 7, "middle", fill: "#22C38E");
+        Check("shared gate uses the latest paper knockout behind text", PublicationFigureGeometry.Check(knockoutText).Issues
+            .Any(issue => issue.Kind == "text-contrast" && issue.OtherElement == FamilyColours.PublicationPaper));
         var hiddenKey = new PublicationFigure(PublicationSize.SingleColumn, 30, "Legend marker guard");
         hiddenKey.Path("M 30 17 L 33 20 L 30 23 L 27 20 Z", FamilyColours.PublicationPaper, FamilyColours.PublicationInk);
         hiddenKey.TagLastAttribute("data-legend-profile", "1"); hiddenKey.Text(28, 22, "Key label", 7);
