@@ -8,6 +8,7 @@ public static class HomologyDefaults
 {
     public static HomologyOptions ForNewCompute() => new()
     {
+        ShortWindowEvidence = HomologyShortWindowEvidenceDefaults.Create(),
         Science = new()
         {
             QueryRole = HomologyQueryRole.DeNovo,
@@ -20,6 +21,7 @@ public static class HomologyDefaults
         MinIdentity = mapping?.MinIdentity ?? HomologyOptions.DefaultMinIdentity,
         Science = mapping?.Science?.AnyEnabled == true ? mapping.Science.Clone() : null,
         MinimumHomologyLength = mapping?.MinimumHomologyLength,
+        ShortWindowEvidence = mapping?.ShortWindowEvidence?.Clone(),
     };
 
     /// <summary>The de novo minimum length a project recorded at Quantify (the stored source score distributions,

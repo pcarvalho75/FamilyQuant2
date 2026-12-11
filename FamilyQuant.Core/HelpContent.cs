@@ -156,6 +156,15 @@ namespace FamilyQuant
             sb.AppendLine("therefore counted for none of them.");
             sb.AppendLine();
 
+            sb.AppendLine("HOMOLOGY EVIDENCE");
+            sb.AppendLine("-----------------");
+            sb.AppendLine("A stored homology evidence rule can require a minimum PAM30MS score per aligned");
+            sb.AppendLine("residue, or an identity floor for windows of at most ten residues. It applies to");
+            sb.AppendLine("identified rescue and de novo homology alike; exact I/L-folded containment is");
+            sb.AppendLine("exempt. The form, minimum and independent calibration record travel with the");
+            sb.AppendLine("family mapping. Older projects without this field keep the rule off. Running a");
+            sb.AppendLine("calibration command does not change the project's mapping or program defaults.");
+            sb.AppendLine();
             sb.AppendLine("WHAT A SHARED PEPTIDE IS");
             sb.AppendLine("------------------------");
             sb.AppendLine("A peptide whose sequence occurs in proteins of more than one family. In a redundant");

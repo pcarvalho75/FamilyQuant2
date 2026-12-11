@@ -142,7 +142,8 @@ public static class FamilySensitivityStudy
             Identity = EffectiveIdentity(source), Attribution = (source.FamilyMapping?.Science?.AnyEnabled == true
                 ? FamilyEnvelopeQuant.AttributionMethodFor(source.FamilyMapping.Science) + JsonSerializer.Serialize(source.FamilyMapping.Science)
                 : FamilyEnvelopeQuant.AttributionMethod)
-                + (source.FamilyMapping?.MinimumHomologyLength is int minimum ? "; minimum homology length " + minimum.ToString(CultureInfo.InvariantCulture) : string.Empty),
+                + (source.FamilyMapping?.MinimumHomologyLength is int minimum ? "; minimum homology length " + minimum.ToString(CultureInfo.InvariantCulture) : string.Empty)
+                + (source.FamilyMapping?.ShortWindowEvidence is { } evidence ? "; " + evidence.Method : string.Empty),
             Inputs = source.ScientificInputFingerprints.Select(p => JsonSerializer.Serialize(new
                 { Kind = Path.GetExtension(p.Key).ToUpperInvariant(), Run = Path.GetExtension(p.Key).Equals(".raw", StringComparison.OrdinalIgnoreCase)
                     ? DeNovoReconciler.NormalizeRunName(p.Key).ToUpperInvariant() : string.Empty, Sha256 = p.Value.ToUpperInvariant() }))
