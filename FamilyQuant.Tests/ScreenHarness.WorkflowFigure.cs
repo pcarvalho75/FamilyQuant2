@@ -292,7 +292,7 @@ internal static partial class ScreenHarness
             // segment's own share. The title states the order and callout 1 the number, as the app's chart cannot be changed.
             new WorkflowPanel("D", "results", "Family shares of the measured signal, largest total first",
                 "the Results family chart: the ten largest families, then the rows that close the measured signal",
-                new[] { "identified signal in blue, de novo in green; the number inside a bar is the identified share", "the rows that close the measured signal" }),
+                new[] { "identified signal in blue, de novo in green; each segment number is its own share", "the rows that close the measured signal" }),
         };
 
         // 2 x 2 at 175 mm. Each panel has its own scale (points per screen unit): a row's two crops fill the width at equal
@@ -332,9 +332,8 @@ internal static partial class ScreenHarness
         foreach (WorkflowPanel panel in panels)
             caption.Append(panel.Letter).Append(", ").Append(panel.Caption).Append(" (")
                 .Append(string.Join("; ", panel.Callouts.Select((text, c) => (c + 1).ToString(CultureInfo.InvariantCulture) + ", " + text))).Append("). ");
-        // D's base, so its shares are not read against the figures that divide by the signal credited to families (PF2, M34):
-        // the Results chart has no such base.
-        caption.Append("D's base is the whole measured signal (PSM and de novo); Figures 3 and 5 divide by the signal credited to families, so a family reads lower in D. ");
+        // State D's own base. Pooled and mean-of-run aggregations need not order a family's values the same way.
+        caption.Append("D's base is the whole measured signal (PSM and de novo). ");
         if (fcf.ReportFamilyNames == ReportFamilyNameChoice.OtherLanguageName)
             caption.Append("A shows the curation's names, D the display labels chosen for reports. ");
         caption.Append("Settings, input files and D's readings are in the source data.");
