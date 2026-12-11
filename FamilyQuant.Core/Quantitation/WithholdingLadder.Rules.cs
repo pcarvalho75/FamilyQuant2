@@ -106,19 +106,27 @@ public static partial class WithholdingLadder
             : "not recorded for this explicitly configured rule") + "."
         : "D154 Rule B is off for this rule set; no unrecorded or pending minimum is substituted.";
 
-    public static string RuleComparisonCaption(WithholdingLadderResult before, WithholdingLadderResult after, int step)
+    public static string RuleFigureTitle(WithholdingLadderResult result, string prefix)
     {
-        var coverage = after.DomainCoverage.FirstOrDefault(c => c.Step == step)?.Audit;
-        string sources = coverage == null ? "Position coverage is unavailable."
-            : "Usable positions were absent on " + coverage.DistinctTargetsWithoutPositions.ToString(CultureInfo.InvariantCulture)
-                + " distinct retained homology hit targets (" + coverage.NoPositionsTargetHits.ToString(CultureInfo.InvariantCulture)
-                + " side/sequence/target opportunities); Rule A did not fire for those windows. Sources are recorded in rule_position_sources.csv: "
-                + string.Join("; ", coverage.PositionSources.Where(s => s.Source != null).Select(s => s.Source!).Select(s => s.Provider
-                    + (s.Release.Length > 0 ? " release " + s.Release : "; release not reported, retrieved " + s.RetrievedAtUtc.ToString("O", CultureInfo.InvariantCulture)))
-                    .Distinct(StringComparer.Ordinal));
-        return "Before: " + before.RuleKey + ". After: " + after.RuleKey + ". "
-            + "The same measured features and curated families are used. Cells are arithmetic mean per-run destination fractions of each rule's full-database family-unique signal; "
-            + "different full-database bases are disclosed in rule_full_database_by_rule.csv and n/a is never zero. "
-            + SharedDomainCaption(after) + " " + ShortEvidenceCaption(after) + " " + sources;
+        string minimum = result.MinimumHomologyLength is int minimumLength
+            ? "minimum length " + minimumLength.ToString(CultureInfo.InvariantCulture) : "no minimum length";
+        bool a = result.AppliedOptions?.SharedDomainAttribution != null;
+        bool b = result.AppliedOptions?.ShortWindowEvidence != null;
+        string Credits(HomologyShortWindowEvidenceScope scope) => scope == HomologyShortWindowEvidenceScope.AllRoutes ? "all credits" : "identified credits";
+        string rules = (a, b) switch
+        {
+            (false, false) => "no short-window rule",
+            (true, false) => "Rule A on " + Credits(result.AppliedOptions!.SharedDomainAttribution!.Scope),
+            (false, true) => "Rule B on " + Credits(result.AppliedOptions!.ShortWindowEvidence!.Scope),
+            _ => "Rule A on " + Credits(result.AppliedOptions!.SharedDomainAttribution!.Scope)
+                + "; Rule B on " + Credits(result.AppliedOptions!.ShortWindowEvidence!.Scope),
+        };
+        return prefix + ": " + minimum + ", " + rules;
     }
+
+    public static string RuleComparisonCaption(WithholdingLadderResult before, WithholdingLadderResult after, int step) =>
+        RuleFigureTitle(before, "Before") + ". " + RuleFigureTitle(after, "After") + ". "
+        + "The same measured features and curated families are used. Cells are arithmetic mean per-run destination fractions of each rule's full-database family-unique signal; "
+        + "different full-database bases are disclosed in rule_full_database_by_rule.csv and n/a is never zero. "
+        + "Rule definitions and position receipts are in rule_definitions.csv and rule_position_sources.csv; leak destinations and peptides are in leak_detail.csv.";
 }

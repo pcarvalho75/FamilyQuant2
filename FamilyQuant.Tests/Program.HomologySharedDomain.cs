@@ -184,10 +184,11 @@ internal static partial class Program
             new WithholdingFigureUnits(Array.Empty<WithholdingFigureUnit>(), new HashSet<int> { 1, 2 }, "fixture"),
             _ => new[] { 0, 1, 2, 3 }, f => "F" + f);
         var fullByRule = WithholdingLadder.Tables(combinedLadder).Single(t => t.FileName == "rule_full_database_by_rule.csv");
-        Check("LX1 captions and full-database tables distinguish all named rules and state B's actual minimum",
-            combinedCaption.Contains("HR1+A+B", StringComparison.Ordinal) && combinedCaption.Contains("Rule B", StringComparison.Ordinal)
+        var sensitivity = WithholdingLadder.Tables(combinedLadder).Single(t => t.FileName == "rule_sensitivity.csv");
+        Check("LX1 captions name the primary rule and actual minimum while S7 retains every named rule",
+            combinedCaption.Contains(combinedLadder.RuleKey, StringComparison.Ordinal) && combinedCaption.Contains("Rule B", StringComparison.Ordinal)
             && combinedCaption.Contains("0.95", StringComparison.Ordinal) && combinedCaption.Contains("50%", StringComparison.Ordinal)
-            && scopeRules.All(rule => fullByRule.Rows.Any(r => r[0] == "HR1" && r[1] == rule)));
+            && scopeRules.All(rule => fullByRule.Rows.Any(r => r[0] == "HR1" && r[1] == rule) && sensitivity.Rows.Any(r => r[2] == rule)), combinedCaption);
         var strongBManifest = new QuantManifest { FamilyMapping = FamilyEnvelopeQuant.ProvenanceForScience(withheld, .8, null, 7,
             new HomologyShortWindowEvidenceOptions { Form = HomologyShortWindowEvidenceForm.ShortWindowIdentity, Minimum = .89 }) };
         var isolatedRules = WithholdingLadder.RuleResults(WithholdingLadder.Run(rows.Take(1).ToArray(), strongBManifest, withheld, plan));
@@ -221,10 +222,13 @@ internal static partial class Program
             var figure = Report.WithholdingLadderFigures.RuleComparison(hr1, aOnly, units, 1, size);
             var svg = System.Xml.Linq.XDocument.Parse(figure.BuildSvg());
             var text = svg.Descendants().Where(e => e.Name.LocalName == "text").ToArray();
-            Check("LX1 before-after figure keeps both rule cells, stored family colour and print text " + size,
+            Check("PF2 before-after figure keeps cells and colour, adds D and uses plain rule titles " + size,
                 text.Count(e => (string?)e.Attribute("data-profile") == "HR1") == 5
                 && text.Count(e => (string?)e.Attribute("data-profile") == "HR1+A") == 5
                 && text.Any(e => (string?)e.Attribute("fill") == FamilyColours.Palette[0])
+                && text.Any(e => e.Value == "D") && text.Any(e => e.Value == "Before: minimum length 7")
+                && text.Any(e => e.Value == "no short-window rule") && text.Any(e => e.Value == "After: minimum length 7")
+                && text.Any(e => e.Value == "Rule A on all credits")
                 && text.All(e => double.Parse((string)e.Attribute("font-size")!, System.Globalization.CultureInfo.InvariantCulture) >= figure.MinimumTextPoints));
             var fullLeak = text.Single(e => (string?)e.Attribute("data-profile") == "HR1" && (string?)e.Attribute("data-value") == "1");
             var zeroCell = text.First(e => (string?)e.Attribute("data-profile") == "HR1" && (string?)e.Attribute("data-value") == "0");
@@ -267,9 +271,34 @@ internal static partial class Program
                 contrast.IsValid && contrast.TextContrasts.Count > 0 && contrast.TextContrasts.All(pair => pair.Ratio >= 4.5),
                 string.Join("\n", contrast.Lines));
         }
-        Check("LX1 comparison caption names the half-overlap rule and stored position release",
-            WithholdingLadder.RuleComparisonCaption(hr1, aOnly, 1).Contains("50%", StringComparison.Ordinal)
-            && WithholdingLadder.RuleComparisonCaption(hr1, aOnly, 1).Contains("fixture-release", StringComparison.Ordinal));
+        var pooledUnits = units with { Others = new HashSet<int> { 2 } };
+        foreach (var size in new[] { Report.PublicationSize.SingleColumn, Report.PublicationSize.DoubleColumn })
+        {
+            var figure = Report.WithholdingLadderFigures.RuleComparison(Leaking("before", .25), Leaking("after", .25), pooledUnits, 1, size);
+            var pooledText = System.Xml.Linq.XDocument.Parse(figure.BuildSvg()).Descendants().First(e => e.Name.LocalName == "text" && e.Value == "other families (n = 1), pooled");
+            Check("PF2 pooled comparison label has room and is not clipped " + size,
+                double.Parse((string)pooledText.Attribute("x")!, System.Globalization.CultureInfo.InvariantCulture) >= 95
+                && Report.PublicationFigureGeometry.Check(figure).IsValid);
+        }
+        string comparisonCaption = WithholdingLadder.RuleComparisonCaption(hr1, aOnly, 1);
+        Check("PF2 comparison caption uses plain titles, stays within 1200 characters and points to S7",
+            comparisonCaption.Length <= 1200 && comparisonCaption.Contains("Before: minimum length 7, no short-window rule", StringComparison.Ordinal)
+            && comparisonCaption.Contains("After: minimum length 7, Rule A on all credits", StringComparison.Ordinal)
+            && comparisonCaption.Contains("rule_position_sources.csv", StringComparison.Ordinal)
+            && comparisonCaption.Contains("rule_definitions.csv", StringComparison.Ordinal)
+            && !comparisonCaption.Contains("fixture-release", StringComparison.Ordinal), comparisonCaption);
+        var oldResult = Leaking("old", 0);
+        var featured = Leaking("HR1+B identified-only", 0);
+        featured.MinimumHomologyLength = 7;
+        featured.AppliedOptions = new HomologyOptions { MinimumHomologyLength = 7,
+            ShortWindowEvidence = new HomologyShortWindowEvidenceOptions { Scope = HomologyShortWindowEvidenceScope.IdentifiedOnly } };
+        string featuredSvg = Report.WithholdingLadderFigures.RuleComparison(oldResult, featured, units, 1, Report.PublicationSize.DoubleColumn).BuildSvg();
+        Check("PF2 featured old and HR1 plus B identified-only titles explain the rules without keys",
+            featuredSvg.Contains("Before: no minimum length", StringComparison.Ordinal)
+            && featuredSvg.Contains("no short-window rule", StringComparison.Ordinal)
+            && featuredSvg.Contains("After: minimum length 7", StringComparison.Ordinal)
+            && featuredSvg.Contains("Rule B on identified credits", StringComparison.Ordinal)
+            && !featuredSvg.Contains("Before: old", StringComparison.Ordinal) && !featuredSvg.Contains("After: HR1", StringComparison.Ordinal));
         HomologyStoredFallbackTests(workDir, rows.ToList());
         HomologyEvidenceScopeTests(workDir, file, rows);
         HomologyDomainScopeTests(workDir, file, rows);
