@@ -338,6 +338,8 @@ internal static class SuiteCommandInventory
         SuiteCommandRule.Covered("--test-withholding-ladder", "FamilyQuant.Tests.Program.WithholdingLadderTests(System.String)"),
         SuiteCommandRule.Covered("--test-homology-minimum-length", "FamilyQuant.Tests.Program.HomologyMinimumLengthTests(System.String)"),
         SuiteCommandRule.Covered("--test-homology-shared-domain", "FamilyQuant.Tests.Program.HomologySharedDomainTests(System.String)"),
+        SuiteCommandRule.Covered("--test-calibration-figure", "FamilyQuant.Tests.Program.CalibrationFigureTests(System.String)"),
+        SuiteCommandRule.Excluded("--calibration-figure", "Native public-calibration figure producer; CalibrationFigureTests covers both populations/forms, selected point, source preservation, complete data and shared-writer exports in DefaultSuite."),
         SuiteCommandRule.Excluded("--homology-rule-study", "Copy-only selected-project rule comparison; HomologySharedDomainTests exercises the native route with synthetic quantitation, source hashes, coverage/provenance and before/after share outputs in DefaultSuite."),
         SuiteCommandRule.Covered("--test-short-window-evidence", "FamilyQuant.Tests.Program.ShortWindowEvidenceTests()"),
         SuiteCommandRule.Excluded("--calibrate-short-window-evidence", "Requires an explicit known-answer input; ShortWindowEvidenceTests exercises the command on synthetic stored lineages and source peptides in DefaultSuite."),
