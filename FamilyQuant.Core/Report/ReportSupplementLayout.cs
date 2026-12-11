@@ -58,7 +58,7 @@ public static class ReportSupplementLayout
             var table = ReportCsvTable.Build(id, export.Key, export.Value,
                 "Native program export. The values and empty availability cells are retained as written by the source exporter.");
             sheets.Add(new(id, owner, SheetName(id, export.Key), table)
-                { SourceTableId = export.Key == PeptideSharingReport.CsvFile ? PeptideSharingReport.Id : null });
+                { SourceTableId = export.Key is PeptideSharingReport.CsvFile or PeptideSharingReport.ProvenanceFile ? PeptideSharingReport.Id : null });
         }
         var supplement = sections.FindIndex(s => s.Id == ReportSectionIds.Supplements);
         if (supplement >= 0)

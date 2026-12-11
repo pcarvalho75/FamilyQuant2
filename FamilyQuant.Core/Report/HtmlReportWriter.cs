@@ -28,10 +28,24 @@ public static class HtmlReportWriter
 
     public static void Write(string htmlPath, HtmlReportPayload payload, OperationContext? operation = null)
     {
+        ArgumentException.ThrowIfNullOrWhiteSpace(htmlPath);
+        ArgumentNullException.ThrowIfNull(payload);
         operation?.ThrowIfCancellationRequested();
-        using var stream = new FileStream(htmlPath, FileMode.Create, FileAccess.Write, FileShare.Read);
-        Write(stream, payload);
-        operation?.ThrowIfCancellationRequested();
+        string destination = Path.GetFullPath(htmlPath);
+        string temporary = Path.Combine(Path.GetDirectoryName(destination)!, ".fq-html-" + Guid.NewGuid().ToString("N") + ".tmp");
+        try
+        {
+            // Keep streaming, but publish only a completed page. A serializer failure or
+            // cancellation must not replace an existing report with a partial template/JSON.
+            using (var stream = new FileStream(temporary, FileMode.CreateNew, FileAccess.Write, FileShare.None))
+                Write(stream, payload);
+            operation?.ThrowIfCancellationRequested();
+            File.Move(temporary, destination, overwrite: true);
+        }
+        finally
+        {
+            if (File.Exists(temporary)) File.Delete(temporary);
+        }
     }
 
     // A stored peptide-sharing table can make the page larger than one .NET string. Write the
