@@ -34,7 +34,7 @@ public sealed class SisterAuditResult
 /// CA1, a report that changes no curation. A family the walk placed in no list row is a sister of a row when one of its
 /// target members carries a Pfam domain the row lists, or a UniProt family a member applied to the row carries (or the
 /// row names). It is the same protein type by FamilyQuant's own evidence when every member with a UniProt family carries
-/// one of the row's, or when no member carries another UniProt family and every member with a listed domain supports the
+/// one the row names or its walked members carry, or when no member carries a UniProt family and every member with a listed domain supports the
 /// row alone by the Panel links domain rule with no domain another row owns; otherwise it is different, with the evidence
 /// that says so. Why the walk did not place it is the current proposal for each member, computed again as CF1 does. Shares
 /// are the stored full-database family run shares of the measured signal, used only for a family whose membership equals
@@ -43,8 +43,8 @@ public sealed class SisterAuditResult
 public static partial class CurationSisterAudit
 {
     public const string Method = "CA1 sister audit: families outside every list row that share a row's Pfam domain or a row member's UniProt family. " +
-        "Same protein type: every member with a UniProt family carries one of the row's, or no member carries another UniProt family (not compared when " +
-        "the row has none) and every member " +
+        "Same protein type: every member with a UniProt family carries one the row names or its walked members carry, or no member carries a UniProt " +
+        "family and every member " +
         "with a listed domain supports the row alone (most shared domains, then the most complete row) with no domain another row owns. " +
         "Why not placed: the current panel proposal for each member (Family, flag codes, Reason, scope). Shares: stored family run shares of the " +
         "measured signal, family-unique policy, sample SD over runs; a family whose membership differs from the quantified project has no share. Report only.";
@@ -179,8 +179,10 @@ public static partial class CurationSisterAudit
     {
         var comparer = StringComparer.OrdinalIgnoreCase;
         int withFamily = sources.Count(s => s.Length > 0);
-        // A row that names no UniProt family and holds no applied member with one leaves the domains to decide.
-        string[] other = rowFamilies.Count == 0 ? Array.Empty<string>() : sources.Where(s => s.Length > 0 && !s.Any(rowFamilies.Contains))
+        // CA1-fix (desk M13, within D156): a member's UniProt family that the row's own evidence (named, or carried by its walked
+        // members) does not hold makes the sister another protein type, also for a row with no UniProt evidence at all. Only a
+        // sister with no UniProt family anywhere is left to the domain rule.
+        string[] other = sources.Where(s => s.Length > 0 && !s.Any(rowFamilies.Contains))
             .SelectMany(s => s).Distinct(comparer).Order(StringComparer.OrdinalIgnoreCase).ToArray();
         bool uniProt = rowFamilies.Count > 0 && withFamily > 0 && other.Length == 0;
         int[] withDomains = Enumerable.Range(0, evidence.Length).Where(i => domains[i].Any(listed.Contains)).ToArray();
@@ -189,13 +191,14 @@ public static partial class CurationSisterAudit
         bool domainSupport = other.Length == 0 && withDomains.Length > 0
             && support.All(s => s.Rows.SequenceEqual(new[] { row }, StringComparer.Ordinal) && s.Owned.Length == 0);
         if (uniProt || domainSupport)
-            return (true, (uniProt ? "every member with a UniProt family carries the row's" : rowFamilies.Count == 0
-                    ? "the row has no UniProt family to compare (none named, no applied member carries one)" : "no member carries another UniProt family")
+            return (true, (uniProt ? "every member with a UniProt family carries the row's" : "no member carries a UniProt family")
                 + (domainSupport ? "; every member with a listed domain supports the row alone, with no domain another row owns"
                     : withDomains.Length == 0 ? "; no member carries a listed domain" : ""));
         var reasons = new List<string>();
         if (other.Length > 0) reasons.Add((withFamily - sources.Count(s => s.Any(rowFamilies.Contains))).ToString(CultureInfo.InvariantCulture)
-            + " of " + withFamily.ToString(CultureInfo.InvariantCulture) + " members with a UniProt family carry another: " + string.Join("; ", other));
+            + " of " + withFamily.ToString(CultureInfo.InvariantCulture) + " members with a UniProt family carry "
+            + (rowFamilies.Count == 0 ? "one, and the row has no UniProt evidence (it names none, and no walked member carries one): "
+                : "one the row's own evidence does not hold: ") + string.Join("; ", other));
         string[] owned = support.SelectMany(s => s.Owned).Select(o => o.Domain + " (row " + o.Owner + ")").Distinct(StringComparer.Ordinal)
             .Order(StringComparer.Ordinal).ToArray();
         if (owned.Length > 0) reasons.Add("a member carries a domain another row owns: " + string.Join(", ", owned));
