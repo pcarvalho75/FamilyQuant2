@@ -80,7 +80,7 @@ internal static partial class Program
         catch (ReportPublicationRecoveryException exception) { recovery = exception.RecoveryDirectory; }
         finally { locked?.Dispose(); }
         Check("rollback failure keeps identifiable recovery copies", recovery == Path.GetDirectoryName(pair.Word)
-            && Directory.EnumerateFiles(recovery!, ".previous-word-*").Any(path => File.ReadAllText(path) == "old word recovery bytes"));
+            && Directory.EnumerateFiles(recovery!, ".previous-artifact-*").Any(path => File.ReadAllText(path) == "old word recovery bytes"));
         Console.WriteLine($"===== {passed} passed, {failed} failed, {skipped} skipped =====");
         return failed == 0 ? 0 : 1;
     }
