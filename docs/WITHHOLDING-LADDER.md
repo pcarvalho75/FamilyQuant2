@@ -62,8 +62,8 @@ carry graphics and a compact key, the captions the title, definitions and values
   (the base of B's other-families row and of C), drawn first, with their median and interquartile
   range in the caption; the entries each step withholds under its label. C, under the
   same steps and without an axis: all families' pooled signal still credited to its own family,
-  split into exact containment (dark ink), homology and de novo (the program's identified and de
-  novo chart tokens, not family colours). Families the report does not rank because of a panel
+  split into exact containment (ink), homology and de novo (a gold ramp kept out of the family
+  colours: figure route colours in ChartPalette.LadderRouteColours). Families the report does not rank because of a panel
   mapping conflict are named in the caption, not drawn.
 - `leak_by_step` (panel B): one map per withholding step; rows the same seven families and one
   pooled row of the others; columns same family, other families, unattributed, plus, per map,

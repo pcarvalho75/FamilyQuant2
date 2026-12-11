@@ -24,17 +24,18 @@ public static class WithholdingLadderFigures
     private static readonly string WarmAccent = FamilyColours.Palette[1];
     private const string Minus = "−", Arrow = "→";
 
-    // Panel C's routes: exact containment in dark ink; homology and de novo in the program's semantic chart tokens for
-    // identified and de novo signal, which are not family colours. The one place to switch to publication accent tokens.
-    private static readonly string RouteExact = Hex(ChartPalette.Light.Ink);
-    private static readonly string RouteHomology = Hex(ChartPalette.Light.Identified);
-    private static readonly string RouteDeNovo = Hex(ChartPalette.Light.DeNovo);
+    // KO1's one colour seam for panel C: figure route colours, not family colours (a gold ramp, see LadderRouteColours).
+    public static IReadOnlyList<string> RouteColours { get; } = new[] { LadderRouteColours.Exact, LadderRouteColours.Homology, LadderRouteColours.DeNovo };
+    private static readonly string RouteExact = RouteColours[0], RouteHomology = RouteColours[1], RouteDeNovo = RouteColours[2];
 
-    private static string Hex(System.Windows.Media.Brush brush)
-    {
-        System.Windows.Media.Color c = ChartPalette.ColorOf(brush);
-        return Rgb(c.R, c.G, c.B);
-    }
+    private static System.Windows.Media.SolidColorBrush BrushOf(string hex) => new(System.Windows.Media.Color.FromRgb(
+        byte.Parse(hex.Substring(1, 2), NumberStyles.HexNumber, CultureInfo.InvariantCulture),
+        byte.Parse(hex.Substring(3, 2), NumberStyles.HexNumber, CultureInfo.InvariantCulture),
+        byte.Parse(hex.Substring(5, 2), NumberStyles.HexNumber, CultureInfo.InvariantCulture)));
+
+    /// <summary>The colour of a number printed on a route fill: white where it keeps 4.5:1, else the ink.</summary>
+    public static string RouteNumberColour(string fill) =>
+        ChartPalette.ContrastRatio(BrushOf(fill), BrushOf(Paper)) >= 4.5 ? Paper : LadderRouteColours.Exact;
 
     /// <summary>A dashed line, drawn as dashes because the writer has no dash pattern.</summary>
     private static void Dashed(PublicationFigure figure, double x1, double y1, double x2, double y2, string colour, double width)
@@ -228,7 +229,7 @@ public static class WithholdingLadderFigures
                     double low = R(from), high = R(from + parts[k]);
                     figure.Path(Rect(barLeft, high, barWidth, low - high), shades[k]);
                     string value = WithholdingLadder.CellPercent(parts[k]);
-                    if (low - high >= Points + 1) Write(figure, barLeft + barWidth / 2, (low + high) / 2 + 2.5, value, "middle", Paper);
+                    if (low - high >= Points + 1) Write(figure, barLeft + barWidth / 2, (low + high) / 2 + 2.5, value, "middle", RouteNumberColour(shades[k]));
                     else
                     {
                         double y = Math.Min((low + high) / 2 + 2.5, beside - Points - 1);

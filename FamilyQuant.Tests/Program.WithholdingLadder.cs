@@ -304,6 +304,57 @@ internal static partial class Program
         return rows;
     }
 
+    // Machado, Oliveira and Fernandes (2009) full-severity matrices on linear sRGB, encoded again: the simulation the
+    // RC1a-3 palette test uses, with its floors (CIE76 30 in normal vision, 25 under each simulation).
+    private static System.Windows.Media.SolidColorBrush LadderSimulated(string hex, bool? protanopia)
+    {
+        byte Hex(int at) => byte.Parse(hex.Substring(at, 2), NumberStyles.HexNumber, CultureInfo.InvariantCulture);
+        if (protanopia == null) return new(System.Windows.Media.Color.FromRgb(Hex(1), Hex(3), Hex(5)));
+        double[,] matrix = protanopia.Value ? new double[,] { { .152286, 1.052583, -.204868 }, { .114503, .786281, .099216 }, { -.003882, -.048116, 1.051998 } }
+            : new double[,] { { .367322, .860646, -.227968 }, { .280085, .672501, .047413 }, { -.011820, .042940, .968881 } };
+        double[] rgb = new[] { 1, 3, 5 }.Select(i => Hex(i) / 255d).Select(v => v <= .04045 ? v / 12.92 : Math.Pow((v + .055) / 1.055, 2.4)).ToArray();
+        byte Channel(int channel)
+        {
+            double linear = Math.Clamp(Enumerable.Range(0, 3).Sum(i => matrix[channel, i] * rgb[i]), 0, 1);
+            double encoded = linear <= .0031308 ? 12.92 * linear : 1.055 * Math.Pow(linear, 1 / 2.4) - .055;
+            return (byte)Math.Round(encoded * 255);
+        }
+        return new(System.Windows.Media.Color.FromRgb(Channel(0), Channel(1), Channel(2)));
+    }
+
+    /// <summary>M8: panel C's gold route colours against every family colour the figure can draw (RC1a-3 values and this
+    /// branch's palette), in normal vision and under simulated protanopia and deuteranopia; numbers on fills at 4.5:1.</summary>
+    private static void LadderRouteColourTests()
+    {
+        string[] families = new[] { "#0072B2", "#EE6C2B", "#573CDD", "#22C38E", "#882255", "#1CB6C4", "#763E19" }
+            .Concat(FamilyColours.Palette.Take(8)).Distinct().ToArray();
+        IReadOnlyList<string> routes = FamilyQuant.Report.WithholdingLadderFigures.RouteColours;
+        string[] names = { "exact containment", "homology", "de novo" };
+        double Distance(string a, string b, bool? protanopia) => ChartPalette.PerceptualDistance(LadderSimulated(a, protanopia), LadderSimulated(b, protanopia));
+        var contrast = routes.Select(r => ChartPalette.ContrastRatio(LadderSimulated(FamilyQuant.Report.WithholdingLadderFigures.RouteNumberColour(r), null),
+            LadderSimulated(r, null))).ToArray();
+        Check("KO1 panel C numbers keep at least 4.5:1 on every route fill", contrast.All(c => c >= 4.5),
+            string.Join("; ", names.Select((n, i) => n + " " + contrast[i].ToString("F2", CultureInfo.InvariantCulture))));
+        var report = new List<string>();
+        bool clear = true;
+        foreach (var (mode, simulation, floor) in new[] { ("normal", (bool?)null, 30.0), ("protanopia", true, 25.0), ("deuteranopia", false, 25.0) })
+            for (int r = 0; r < routes.Count; r++)
+            {
+                var nearest = families.Select(f => (Family: f, Distance: Distance(routes[r], f, simulation))).OrderBy(x => x.Distance).First();
+                clear &= nearest.Distance >= floor;
+                report.Add(names[r] + " " + mode + " " + nearest.Distance.ToString("F1", CultureInfo.InvariantCulture) + " to " + nearest.Family);
+            }
+        Check("KO1 panel C route colours clear CIE76 30 against every family colour, and 25 under simulated protanopia and deuteranopia", clear, string.Join("; ", report));
+        double[] apart = new bool?[] { null, true, false }.Select(m => Distance(routes[1], routes[2], m)).ToArray();
+        Check("KO1 homology and de novo stay apart: CIE76 30 in normal vision, 25 under both simulations",
+            apart[0] >= 30 && apart[1] >= 25 && apart[2] >= 25, string.Join("; ", apart.Select(a => a.ToString("F1", CultureInfo.InvariantCulture))));
+        Console.WriteLine("KO1 route colours " + string.Join(", ", names.Select((n, i) => n + " " + routes[i] + " (numbers "
+            + FamilyQuant.Report.WithholdingLadderFigures.RouteNumberColour(routes[i]) + ", " + contrast[i].ToString("F2", CultureInfo.InvariantCulture) + ":1)")));
+        Console.WriteLine("KO1 route nearest family colour: " + string.Join("; ", report));
+        Console.WriteLine("KO1 homology vs de novo: normal " + apart[0].ToString("F1", CultureInfo.InvariantCulture) + ", protanopia "
+            + apart[1].ToString("F1", CultureInfo.InvariantCulture) + ", deuteranopia " + apart[2].ToString("F1", CultureInfo.InvariantCulture));
+    }
+
     private static string SvgTexts(string svg) =>
         string.Join("|", System.Text.RegularExpressions.Regex.Matches(svg, ">([^<]+)</text>").Select(m => m.Groups[1].Value));
 
@@ -504,6 +555,7 @@ internal static partial class Program
             WithholdingLadder.FamilyFigureName(curation, manifest, 3) == "Receiving toxin" && WithholdingLadder.FamilyFigureName(curation, manifest, 1) == "Recovered toxin"
             && WithholdingLadder.FamilyFigureName(twins, new QuantManifest(), 22) == "Twin toxin (P0DTW2)",
             WithholdingLadder.FamilyFigureName(curation, manifest, 3) + " / " + WithholdingLadder.FamilyFigureName(twins, new QuantManifest(), 22));
+        LadderRouteColourTests();
         Check("KO1 heat map rows add up to one with other families pooled",
             WithholdingLadder.LeakHeatMap(result, 2).Rows.All(r => KoNear(r.Means.Sum(m => m ?? 0), 1)));
 

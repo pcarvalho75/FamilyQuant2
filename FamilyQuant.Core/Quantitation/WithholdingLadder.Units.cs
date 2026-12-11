@@ -290,7 +290,7 @@ namespace FamilyQuant
                 .Append(result.Families.Count.ToString(CultureInfo.InvariantCulture))
                 .Append(" families still credited to its own family at each step, as a share of their pooled full-database signal, split by route: ")
                 .Append("exact containment (identified peptides still contained in a remaining protein), homology (identified peptides whose proteins were all withheld, ")
-                .Append("found again by the homology search) and de novo (de novo peptides mapped by homology), in dark ink and two accent colours that are not ")
+                .Append("found again by the homology search) and de novo (de novo peptides mapped by homology), in ink and a gold ramp kept out of the ")
                 .Append("family colours; the outlined rest of the bar was not recovered ")
                 .Append("(credited to another family, shared or unattributed). Mean of ").Append(runs).Append(" runs. ")
                 .Append(NotRankedText(result, units)).Append(LineageText(result)).Append("\r\n\r\n");

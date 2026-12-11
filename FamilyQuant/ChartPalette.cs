@@ -394,4 +394,20 @@ namespace FamilyQuant
         private static double F(double t) =>
             t > 216.0 / 24389.0 ? Math.Cbrt(t) : (841.0 / 108.0) * t + 4.0 / 29.0;
     }
+
+    /// <summary>
+    /// The withholding ladder's panel C route colours: figure route colours, not family colours. A gold ramp, the one hue
+    /// family kept out of the family colours ("rescue = gold"): exact containment in ink, homology a saturated gold, de
+    /// novo a pale gold; "not recovered" is an outlined white box. Against every family colour the ladder figure can draw
+    /// (RC1a and RC1a-3 values) each clears CIE76 30 in normal vision and 25 under the Machado 2009 protanopia and
+    /// deuteranopia simulations, and homology and de novo clear the same floors against each other. A darker gold cannot:
+    /// under both simulations it meets the orange and brown family colours. Ink is #111111 because #1A1A1A falls to 23 against
+    /// the wine family colour under protanopia. Numbers are white on ink and ink on the golds (contrast at least 4.5:1).
+    /// </summary>
+    public static class LadderRouteColours
+    {
+        public const string Exact = "#111111";
+        public const string Homology = "#FDCC01";
+        public const string DeNovo = "#FDE88F";
+    }
 }
