@@ -1,5 +1,7 @@
 # PU1 validation
 
+The numeric study below is the receipt for `a8626686`. Its first manuscript drawing is superseded by the M3 presentation-only redesign documented in [PU1-FIGURE-VALIDATION.md](PU1-FIGURE-VALIDATION.md). The numeric engine, stored study and tables are unchanged by that redesign.
+
 Base: `ea4913f1` (published 2.1.20). Worker branch: `fq/v2121-unique`. No RAW extraction or new peptide identification search was used.
 
 The known-answer synthetic test was run against an empty study implementation before the engine was added: **1 passed, 19 failed**. The completed focused fixture has **79 passed, 0 failed, 0 skipped**, including the original seven representative cases, exact containment with I/L folded, de novo best-score ties, native grain and suppression, panel collapse and names, sample SD, project-copy preservation, stored hit reuse, OpenXML, exact native HTML traces, printed closure and equivalent shared-ion-current display readings, stable complete-headline colours, native bar geometry, physical figure widths, vector text and PNG DPI. `--test-peptide-sharing` is enrolled in DefaultSuite and the suite command inventory.
