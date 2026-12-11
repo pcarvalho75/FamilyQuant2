@@ -145,14 +145,15 @@ namespace FamilyQuant.Tests
             }
             CheckTooltipCoverage("AnalyticsControl", analytics);
 
-            // Export choice/action and Top N. Export kinds stay pinned in the view-model check.
+            // Top N, shared export and published-composition comparison. Export kinds stay pinned below.
             var analyticsControls = WalkTree(analytics).OfType<FrameworkElement>()
                 .Where(e => e.TemplatedParent == null)
                 .Where(e => e is Button || e is CheckBox || e is ComboBox || e is TextBox || e is Label)
                 .ToList();
 
             Check("the Results screen offers its Top N selector and shared Export action",
-                analyticsControls.Count == 2,
+                analyticsControls.Select(control => control.Name).OrderBy(name => name, StringComparer.Ordinal)
+                    .SequenceEqual(new[] { "ButtonExport", "ButtonReferenceComparison", "ComboBoxFamilyTopN" }),
                 string.Join(", ", analyticsControls.Select(Describe)));
 
             var topN = UiField<ComboBox>(analytics, "ComboBoxFamilyTopN")!;
