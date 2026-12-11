@@ -1,0 +1,22 @@
+{
+  "Decision": "D154",
+  "PamMinimumStart": -4.0,
+  "PamMinimumEnd": 16.0,
+  "PamMinimumStep": 0.1,
+  "AdditionalPamMinimums": [
+    100.0
+  ],
+  "IdentityMinimums": [
+    0.8,
+    0.81,
+    0.86,
+    0.88,
+    0.89,
+    0.91,
+    1.0
+  ],
+  "IdentityExplanation": "These floors distinguish all possible identity acceptance classes for lengths 7 through 10 at the identity gate 0.8. Exact containment is always exempt.",
+  "HighPamControl": "100 rejects every nonexact hit while preserving exact containment; it is included as a feasibility control, not a default.",
+  "Selection": "Among candidates with leak <= 1%, maximize same-family recovery, then minimize leak; form order and ascending minimum break exact ties. Baseline OFF is shown but is not a candidate.",
+  "LockedBeforeFirstPublicOutcomeSweep": true
+}

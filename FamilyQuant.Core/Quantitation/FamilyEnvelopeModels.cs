@@ -281,6 +281,9 @@ namespace FamilyQuant
         public SharedDomainRuleAudit? SharedDomainCoverage { get; set; }
         [System.Text.Json.Serialization.JsonIgnore(Condition = System.Text.Json.Serialization.JsonIgnoreCondition.WhenWritingNull)]
         public string? SharedDomainContextSha256 { get; set; }
+        /// <summary>D154 Rule B; absent means OFF for legacy projects.</summary>
+        [System.Text.Json.Serialization.JsonIgnore(Condition = System.Text.Json.Serialization.JsonIgnoreCondition.WhenWritingNull)]
+        public Homology.HomologyShortWindowEvidenceOptions? ShortWindowEvidence { get; set; }
     }
 
     /// <summary>The homology hits of a quant's peptides against a curation's proteins, independent of the

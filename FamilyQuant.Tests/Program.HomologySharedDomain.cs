@@ -106,7 +106,8 @@ internal static partial class Program
             && FamilyEnvelopeQuant.AttributeHits(warm, file).IdentifiedBySequence[LxQuery].Count == 2);
         var regrouped = FamilyClusterFile.FromJsonText(before); regrouped.MyExtendedFastaItems[1].UserID = 1;
         Check("LX1 A a cached protein hit is rejoined against current domain-family ownership", FamilyEnvelopeQuant.AttributeHits(warm, regrouped).IdentifiedBySequence[LxQuery].SequenceEqual(new[] { 1 }));
-        var provenance = FamilyEnvelopeQuant.ProvenanceForScience(file, .8, null, 7, enabled.SharedDomainAttribution, shared.SharedDomainAudit)!;
+        var provenance = FamilyEnvelopeQuant.ProvenanceForScience(file, .8, null, 7,
+            sharedDomainAttribution: enabled.SharedDomainAttribution, sharedDomainCoverage: shared.SharedDomainAudit)!;
         var manifest = new QuantManifest { FamilyMapping = provenance };
         FamilyCompositionStudy.StoreRunShares(manifest, FamilyEnvelopeQuant.AttributePeptides(FamilyEnvelopeQuant.PreparePeptides(rows), shared));
         string project = Path.Combine(workDir, "provenance-" + Guid.NewGuid().ToString("N") + ".fqproj");
@@ -145,11 +146,20 @@ internal static partial class Program
             hr1.Leak.Single(c => c.Step == 1 && c.FromFamily == 1 && c.ToFamily == 2).Signal == 100
             && aOnly.Leak.Single(c => c.Step == 1 && c.FromFamily == 1 && c.To == WithholdingDestination.Shared).Signal == 100);
         Check("LX1 A ladder exports named rules, position coverage and source receipts", WithholdingLadder.Tables(ladder)
-            .Any(t => t.FileName == "rule_position_coverage.csv") && WithholdingLadder.RuleSensitivityRows(ladder)
-            .Select(r => r.Rule).Distinct().Order().SequenceEqual(new[] { "HR1", "HR1+A", "old" }.Order()));
-        Check("LX1 imported leak detail names every compared rule without relabeling A as HR1", WithholdingLadder.Tables(ladder)
-            .Single(t => t.FileName == "leak_detail.csv").Rows.Select(r => r[3]).Distinct().Order()
-            .SequenceEqual(new[] { "HR1", "HR1+A", "old" }.Order()));
+            .Any(t => t.FileName == "rule_position_coverage.csv") && new[] { "HR1", "HR1+A", "old" }
+                .All(rule => WithholdingLadder.RuleSensitivityRows(ladder).Any(r => r.Rule == rule)));
+        Check("LX1 imported leak detail names every compared rule without relabeling A as HR1", new[] { "HR1", "HR1+A", "old" }
+            .All(rule => WithholdingLadder.Tables(ladder).Single(t => t.FileName == "leak_detail.csv").Rows.Any(r => r[3] == rule)));
+        var configuredB = new HomologyShortWindowEvidenceOptions { Form = HomologyShortWindowEvidenceForm.ShortWindowIdentity, Minimum = .95 };
+        var combinedManifest = new QuantManifest { FamilyMapping = FamilyEnvelopeQuant.ProvenanceForScience(withheld, .8, null, 7, configuredB) };
+        var combinedLadder = WithholdingLadder.Run(rows.Take(1).ToArray(), combinedManifest, withheld, plan);
+        Check("LX1 combined study runs old, HR1, A control and A+B with an explicit evidence rule", new[] { "old", "HR1", "HR1+A", "HR1+A+B" }
+            .All(rule => WithholdingLadder.RuleResults(combinedLadder).Any(r => r.RuleKey == rule))
+            && combinedLadder.Leak.Single(c => c.Step == 1 && c.FromFamily == 1 && c.To == WithholdingDestination.Unattributed).Signal == 100);
+        var both = FamilyEnvelopeQuant.ProvenanceForScience(file, .8, null, 7, configuredB, enabled.SharedDomainAttribution, shared.SharedDomainAudit)!;
+        Check("LX1 both recorded rules survive replay and method validation", HomologyDefaults.ForStoredMapping(both) is
+            { SharedDomainAttribution: not null, ShortWindowEvidence.Minimum: .95 }
+            && both.Method == FamilyEnvelopeQuant.AttributionMethodForMapping(both));
         var units = new WithholdingFigureUnits(new[] { new WithholdingFigureUnit("user:1", "F1", "Fixture family", FamilyColours.Palette[0], new HashSet<int> { 1 }) },
             new HashSet<int>(), "synthetic");
         foreach (var size in new[] { Report.PublicationSize.SingleColumn, Report.PublicationSize.DoubleColumn })

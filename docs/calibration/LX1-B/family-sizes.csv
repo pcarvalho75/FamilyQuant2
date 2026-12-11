@@ -1,0 +1,401 @@
+uniprot_family,target_entries
+'GDSL' lipolytic enzyme family,1
+4HPPD family,3
+5'-nucleotidase family,10
+AMP family,2
+ATP:guanido phosphotransferase family,1
+AVIT (prokineticin) family,23
+Acrorhagin I family,2
+Ant pilosulin family,6
+Antimalarial peptide (group 5) family,1
+Arg-specific ADP-ribosyltransferase family,4
+CADD family,1
+CART family,1
+CREC family,1
+CRISP family,139
+CdiA toxin family,10
+Chloride channel inhibitor family,20
+Cif family,4
+ClpA/ClpB family,1
+Cnidaria small cysteine-rich protein (SCRiP) family,14
+ConoGAY family,1
+Conopeptide Y family,2
+Consomatin family,15
+Contryphan family,45
+CorC/HlyC family,5
+DNA/RNA non-specific endonuclease family,1
+DNase II family,1
+E superfamily,2
+EGF domain peptide family,11
+F superfamily,1
+FARP (FMRFamide related peptide) family,14
+GhoT/OrtT toxin family,1
+Hau1a/HC18/HC19 family,3
+HipA Ser/Thr kinase family,1
+HlyA hemolysin family,4
+I1 superfamily,1
+LXG family,6
+Lipase family,28
+Lipocalin family,2
+Long chain multifunctional peptide (group 2) family,32
+MCD family,93
+MIT-like AcTx family,7
+MSDIN fungal toxin family,74
+Medium-length antimicrobial peptide (group 3) family,33
+NEP3 family,4
+NGF-beta family,36
+NPY family,5
+Nitrophorin family,3
+NleE/OspZ family,4
+Ntn-hydrolase family,1
+O1 superfamily,1
+O2 superfamily,1
+OspC family,7
+PBP/GOBP family,16
+PDGF/VEGF growth factor family,21
+Pg turripeptide superfamily,8
+Potassium channel inhibitor family,248
+Potassium channel inhibitor kappa-KTx family,21
+RHS/WapA nuclease family,7
+RTX prokaryotic toxin (TC 1.C.11) family,33
+RaCI family,7
+SA81-like family,4
+SLPTX(15) family,1
+SNTX/VTX toxin family,7
+Scorpion BPP (group 1) family,2
+Short antimicrobial peptide (group 4) family,86
+Sodium channel inhibitor family,446
+Sodium/Potassium channel inhibitor family,5
+SpvB family,6
+StxB family,2
+TCTP family,5
+TDH hemolysin family,6
+TlyA family,3
+Toxin_15 family,1
+Triabin family,8
+UPF0073 (Hly-III) family,1
+UPF0161 family,1
+Urease alpha subunit family,1
+VgrG protein family,2
+WTF family,15
+actinoporin family,48
+acyl carrier protein (ACP) family,1
+adenylyl cyclase class-2 family,1
+aegerolysin family,1
+aegyptin family,4
+aerolysin family,38
+anophelin family,4
+ant myrmeciitoxin-01 family,2
+ant venom allergen 2/4 family,5
+apyrase family,3
+arthropod CHH/MIH/GIH/VIH hormone family,9
+arthropod phospholipase D family,220
+asilidin-1 family,5
+asilidin-12 family,2
+bacterial binary toxin family,1
+bacterial exotoxin subunit A family,2
+bacterial phospholipase C family,1
+bacterial zinc-metallophospholipase C family,5
+beta-defensin family,4
+bombinin family,3
+bradykinin inhibitor peptide family,3
+bradykinin-potentiating peptide family,27
+bradykinin-related peptide family,76
+calmodulin family,8
+calycin family,1
+caterpillar 1 family,1
+caterpillar 11 family,1
+caterpillar 2 family,2
+caterpillar 3 family,2
+caterpillar 4 family,1
+caterpillar 8 family,1
+caterpillar 9 family,1
+cathelicidin family,7
+cationic peptide 01 (latrotoxin) family,13
+cationic peptide 02 (oxyopinin-2) family,7
+cationic peptide 03 (latarcin) family,11
+cationic peptide 04 (cupiennin) family,52
+cationic peptide 06 (cytoinsectotoxin) family,20
+cell wall amidase Dae2/Tae2-like family,1
+cerato-platanin family,1
+cerato-ulmin hydrophobin family,1
+cholesterol-dependent cytolysin family,25
+clostridial glucosylating toxin (LCGT) family,7
+conopeptide I2-like superfamily,2
+conopeptide P-like superfamily,11
+conophan family,4
+conotoxin A superfamily,192
+conotoxin B superfamily,14
+conotoxin B2 family,1
+conotoxin C superfamily,3
+conotoxin D superfamily,32
+conotoxin E superfamily,1
+conotoxin G superfamily,2
+conotoxin H superfamily,4
+conotoxin I1 superfamily,36
+conotoxin I2 superfamily,32
+conotoxin I3 superfamily,8
+conotoxin J superfamily,8
+conotoxin K superfamily,5
+conotoxin L superfamily,10
+conotoxin M family,3
+conotoxin M superfamily,178
+conotoxin N superfamily,4
+conotoxin NSf-1 superfamily,2
+conotoxin O1 family,2
+conotoxin O1 superfamily,281
+conotoxin O2 family,2
+conotoxin O2 superfamily,57
+conotoxin O3 superfamily,22
+conotoxin P superfamily,8
+conotoxin Q superfamily,2
+conotoxin R superfamily,9
+conotoxin S superfamily,9
+conotoxin T superfamily,146
+conotoxin U superfamily,3
+conotoxin V superfamily,2
+conotoxin Y superfamily,1
+crotamine-myotoxin family,17
+cry6A endotoxin family,2
+cystatin family,22
+cyt1/cyt2 endotoxin family,7
+damage-control phosphatase family,1
+delta endotoxin family,87
+delta-lysin family,8
+diapausin family,1
+disintegrin family,36
+disintegrin-like family,2
+diuretic hormone class 2 family,2
+ectatomin family,7
+elevenin family,3
+endothelin/sarafotoxin family,6
+enterotoxin A family,6
+ergtoxin family,29
+ficolin lectin family,5
+flavin monoamine oxidase family,42
+formicidae venom clade 1 family,14
+formicidae venom clade 2 family,4
+formicidae venom clade 3 family,2
+formicidae venom clade 4 family,3
+formicidae venom precursor-01 superfamily,37
+frog skin active peptide (FSAP) family,12
+gastrin/cholecystokinin family,1
+glucagon family,7
+glutaminyl-peptide cyclotransferase family,4
+glycoprotein hormones subunit alpha family,1
+glycoprotein hormones subunit beta family,1
+glycosyl hydrolase 13 family,1
+glycosyl hydrolase 18 family,1
+glycosyl hydrolase 22 family,1
+glycosyl hydrolase 37 family,1
+glycosyl hydrolase 56 family,45
+glycosyl hydrolase 84 family,1
+glycosyltransferase 10 family,3
+glycosyltransferase NleB family,12
+grammistin family,7
+gympietide family,2
+hainantoxin family,7
+heat-stable enterotoxin family,11
+helical arthropod-neuropeptide-derived (HAND) family,3
+hemolin family,1
+hemolysin E family,4
+histidine acid phosphatase family,1
+hydralysin family,4
+insect vpf1 family,2
+insulin family,26
+invertebrate defensin family,10
+ixodegrin family,4
+jellyfish toxin family,8
+lasioglossin-like family,6
+leguminous lectin family,14
+limacoditoxin-1 (ACP-like) family,3
+limacoditoxin-12 family,1
+limacoditoxin-13 family,2
+limacoditoxin-2 (cecropin-like) family,2
+limacoditoxin-22 family,1
+limacoditoxin-3 family,2
+limacoditoxin-59 family,1
+limacoditoxin-6 family,1
+limacoditoxin-7 family,1
+long (3 C-C) scorpion toxin superfamily,28
+long (4 C-C) scorpion toxin superfamily,1
+long chain scorpion toxin family,44
+lysenin family,4
+megalysin family,2
+melittin family,10
+met-lysine family,2
+multicopper oxidase family,4
+myrmexin family,5
+natriuretic peptide family,48
+natterin family,5
+nemertide family,12
+neurotoxin 01 (U2-agtx) family,28
+neurotoxin 02 (plectoxin) family,42
+neurotoxin 03 (Tx2) family,42
+neurotoxin 04 (omega-agtx) family,30
+neurotoxin 05 (agouti) family,10
+neurotoxin 06 (delta-actx) family,8
+neurotoxin 07 (Beta/delta-agtx) family,32
+neurotoxin 08 (Shiva) family,30
+neurotoxin 09 (Tx3-6) family,9
+neurotoxin 10 (Hwtx-1) family,292
+neurotoxin 11 (kappa toxin) family,7
+neurotoxin 12 (Hwtx-2) family,85
+neurotoxin 13 (insecticidal toxin ABC) family,7
+neurotoxin 14 (magi-1) family,97
+neurotoxin 15 family,9
+neurotoxin 16 (SFI) family,10
+neurotoxin 17 (21C2) family,6
+neurotoxin 19 (CSTX) family,185
+neurotoxin 20 family,3
+neurotoxin 21 family,11
+neurotoxin 23 family,1
+neurotoxin 25 family,18
+neurotoxin 26 (DTX) family,3
+neurotoxin 27 (Jztx-72) family,8
+neurotoxin 28 (Litx) family,3
+neurotoxin 30 (phrixotoxin) family,19
+neurotoxin 31 family,6
+neurotoxin 32 family,4
+neurotoxin 33 family,4
+neurotoxin 35 family,2
+neurotoxin 36 family,12
+neurotoxin 37 family,2
+neurotoxin 39 family,2
+neurotoxin omega-lctx family,8
+neutral sphingomyelinase family,4
+non-disulfide-bridged peptide (NDBP) superfamily,17
+nucleotide pyrophosphatase/phosphodiesterase family,5
+ohanin/vespryn family,6
+opioid neuropeptide precursor family,2
+pHpG family,3
+pardaxin family,7
+peptidase A1 family,2
+peptidase C10 family,7
+peptidase M10B family,2
+peptidase M10C family,1
+peptidase M13 family,1
+peptidase M27 family,16
+peptidase M34 family,1
+peptidase S1 family,202
+peptidase S1B family,2
+peptidase S8 family,3
+peptidase S9B family,2
+peroxiredoxin family,1
+pertussis toxin S2/S3 subunits family,2
+phospholipase A2 family,487
+phospholipase B-like family,2
+phrixotoxin family,1
+plant thionin (TC 1.C.44) family,30
+ponericin-G family,15
+ponericin-L family,4
+ponericin-Q family,3
+poneritoxin-Ae1 family,7
+protease inhibitor I14 (hirudin) family,1
+protease inhibitor I19 family,5
+protease inhibitor I3 (leguminous Kunitz-type inhibitor) family,2
+protease inhibitor I68 family,1
+protease inhibitor I7 (squash-type serine protease inhibitor) family,1
+psalmotoxin-1 family,6
+rTX family,2
+redulysin-like family,3
+ribosome-inactivating protein family,83
+rotavirus NSP4 family,47
+salp14 family,3
+scolopendra neurotoxin 10 family,4
+scolopendra neurotoxin 3 family,5
+scolopendra neurotoxin 6 family,3
+scolopendra neurotoxin 8 family,1
+scolopendra toxin 1 family,2
+scolopendra toxin 2 family,2
+scolopendra toxin 3 family,3
+scolopendra toxin 4 family,2
+scolopendra toxin 5 family,2
+scolopendra toxin 6 family,1
+scolopendra toxin 7 family,1
+scolopendra toxin 8 family,4
+scolopendra toxin 9 family,1
+scoloptoxin family,1
+scoloptoxin-01 family,3
+scoloptoxin-03 family,9
+scoloptoxin-04 family,14
+scoloptoxin-05 family,9
+scoloptoxin-06 family,1
+scoloptoxin-07 family,6
+scoloptoxin-08 family,8
+scoloptoxin-09 family,1
+scoloptoxin-10 family,12
+scoloptoxin-11 family,16
+scoloptoxin-12 family,3
+scoloptoxin-13 family,6
+scoloptoxin-14 family,3
+scoloptoxin-15 family,14
+scoloptoxin-16 family,20
+scoloptoxin-17 family,3
+scoloptoxin-18 family,1
+scoloptoxin-19 family,2
+scoloptoxin-20 family,2
+scoloptoxin-21 family,3
+scoloptoxin-22 family,2
+scoloptoxin-23 family,2
+scoloptoxin-24 family,2
+scoloptoxin-25 family,1
+scoloptoxin-XY family,2
+scorpion La1-like peptide family,7
+scorpion calcin family,9
+scorpion calcin-like family,7
+scutigerotoxin-01 family,1
+scutigerotoxin-02 family,4
+scutigerotoxin-03 family,1
+sea anemone 8 toxin family,5
+sea anemone BBH family,10
+sea anemone short toxin (type III) family,8
+sea anemone sodium channel inhibitory toxin family,81
+sea anemone type 1 potassium channel toxin family,25
+sea anemone type 3 (BDS) potassium channel toxin family,44
+sea anemone type 5 potassium channel toxin family,3
+sea anemone type 6 potassium channel toxin family,1
+sea anemonne PHAB family,1
+secapin family,10
+serine protease inhibitor-like (TIL domain-containing) family,12
+serpin family,9
+short scorpion toxin superfamily,1
+snaclec family,170
+spider toxin CSTX family,3
+spiderine family,7
+staphylococcal hemolytic protein family,10
+staphylococcal/streptococcal toxin family,28
+stxB family,4
+sylv/frat/paul family,3
+tachykinin family,15
+tectonin family,2
+teretoxin A (TA) superfamily,2
+teretoxin C (TC) superfamily,4
+teretoxin H (TH) superfamily,2
+teretoxin J (TJ) superfamily,1
+teretoxin M (TM) superfamily,6
+teretoxin N (TN) superfamily,1
+three-finger toxin family,537
+toxin_10 family,7
+transferrin family,1
+true venom lectin family,40
+turripeptide family,2
+type-B carboxylesterase/lipase family,5
+u-CNTX family,4
+u18-CNTX family,2
+urticatoxin-2 family,5
+vasopressin/oxytocin family,13
+venom CUB family,3
+venom Kunitz-type family,260
+venom Ptu1-like knottin family,11
+venom complement C3 homolog family,5
+venom metalloproteinase (M12B) family,238
+venom protein 11 family,23
+venom waprin family,36
+waglerin family,2
+worm B-toxin family,2
+worm cytolysin family,8
+xibalbin-1 family,1
+xibalbin-13 family,3
+xibalbin-2 family,1
+xylopin-like family,7

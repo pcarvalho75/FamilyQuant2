@@ -37,8 +37,14 @@ public static class HomologyRuleStudy
         var baseline = HomologyDefaults.ForStoredMapping(manifest.FamilyMapping);
         baseline.MinimumHomologyLength ??= HomologyDefaults.StoredDeNovoMinimumLength(manifest) ?? new DeNovoFilterCriteria().MinLength;
         baseline.SharedDomainAttribution = null;
+        baseline.ShortWindowEvidence = null;
         var combined = baseline.Clone(); combined.SharedDomainAttribution = new();
-        var options = new[] { (Name: "HR1", Options: baseline), (Name: "HR1+A", Options: combined) };
+        var options = new List<(string Name, HomologyOptions Options)> { ("HR1", baseline), ("HR1+A", combined) };
+        var evidence = manifest.FamilyMapping?.ShortWindowEvidence?.Clone() ?? HomologyShortWindowEvidenceDefaults.Create();
+        if (evidence != null)
+        {
+            var guarded = combined.Clone(); guarded.ShortWindowEvidence = evidence; options.Add(("HR1+A+B", guarded));
+        }
         var prepared = FamilyEnvelopeQuant.PreparePeptides(rows);
         var names = FamilyNaming.Names(file.MyExtendedFastaItems.Where(p => !SequenceLabels.IsDecoy(p.SequenceIdentifier)));
         var mapped = options.Select(rule =>
@@ -61,7 +67,8 @@ public static class HomologyRuleStudy
             var moved = pairs.Where(p => p.First.FamilyUserIds.Count == 1 && p.Second.FamilyUserIds.Count > 1).ToArray();
             var lost = pairs.Where(p => p.First.FamilyUserIds.Count > 0 && p.Second.FamilyUserIds.Count == 0).ToArray();
             reads.Add(new(after.Name, after.Options, FamilyEnvelopeQuant.ProvenanceForScience(file, after.Options.MinIdentity,
-                after.Options.Science, after.Options.MinimumHomologyLength, after.Options.SharedDomainAttribution, after.Attribution.SharedDomainAudit),
+                after.Options.Science, after.Options.MinimumHomologyLength, shortWindowEvidence: after.Options.ShortWindowEvidence,
+                sharedDomainAttribution: after.Options.SharedDomainAttribution, sharedDomainCoverage: after.Attribution.SharedDomainAudit),
                 pairs.Count(Changed), moved.Length, moved.Sum(p => p.First.Peptide.EnvelopeSum), lost.Length,
                 lost.Sum(p => p.First.Peptide.EnvelopeSum), after.Peptides.Peptides.Sum(p => p.Peptide.EnvelopeSum)));
             foreach (int family in before.Shares.Families.Select(f => f.FamilyUserId).Union(after.Shares.Families.Select(f => f.FamilyUserId)).Order())

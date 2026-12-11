@@ -80,6 +80,9 @@ public static class ReportMethods
         Add("Family mapping method", manifest.FamilyMapping?.Method);
         Add("Family mapping minimum identity (fraction)", manifest.FamilyMapping == null ? null : Number(manifest.FamilyMapping.MinIdentity));
         Add("Family mapping protein-set SHA-256", manifest.FamilyMapping?.ProteinSetSha256);
+        Add("Homology window evidence", manifest.FamilyMapping?.ShortWindowEvidence is { } evidence
+            ? evidence.Method + "; calibration source " + (evidence.Calibration?.Source ?? "not recorded")
+            : "Not recorded; disabled for this stored mapping (legacy).");
         Add("Shared-domain homology rule", manifest.FamilyMapping?.SharedDomainAttribution is { } domainRule
             ? domainRule.Version + "; overlap >= " + Number(100 * domainRule.MinimumOverlapFraction) + "% of one domain instance"
             : "Not recorded; disabled for this stored mapping (legacy).");

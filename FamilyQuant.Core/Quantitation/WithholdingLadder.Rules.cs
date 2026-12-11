@@ -21,10 +21,16 @@ public static partial class WithholdingLadder
         int minimum = recorded ?? deNovo ?? new DeNovoFilterCriteria().MinLength;
         string source = recorded != null ? "recorded with the project's family mapping"
             : deNovo != null ? "the project's de novo minimum length" : "the program's default de novo minimum length; the project recorded none";
-        var old = stored.Clone(); old.MinimumHomologyLength = null; old.SharedDomainAttribution = null;
+        var old = stored.Clone(); old.MinimumHomologyLength = null; old.SharedDomainAttribution = null; old.ShortWindowEvidence = null;
         var hr1 = old.Clone(); hr1.MinimumHomologyLength = minimum;
         var domain = hr1.Clone(); domain.SharedDomainAttribution = new();
-        var rules = new[] { (Key: "old", Options: old), (Key: "HR1", Options: hr1), (Key: "HR1+A", Options: domain) };
+        var rules = new List<(string Key, HomologyOptions Options)> { ("old", old), ("HR1", hr1), ("HR1+A", domain) };
+        var evidence = stored.ShortWindowEvidence?.Clone() ?? HomologyShortWindowEvidenceDefaults.Create();
+        if (evidence != null)
+        {
+            var combined = domain.Clone(); combined.ShortWindowEvidence = evidence;
+            rules.Add(("HR1+A+B", combined));
+        }
         var results = new List<WithholdingLadderResult>();
         foreach (var rule in rules)
         {
@@ -34,7 +40,7 @@ public static partial class WithholdingLadder
             result.MinimumHomologyLength = rule.Options.MinimumHomologyLength; result.MinimumHomologyLengthSource = source;
             result.Method += " Counterfactual rule " + rule.Key + "; stored measurements and curated families unchanged. "
                 + "D150 minimum homology length: " + (result.MinimumHomologyLength?.ToString(CultureInfo.InvariantCulture) ?? "none")
-                + " (" + source + "). " + SharedDomainCaption(result);
+                + " (" + source + "). " + SharedDomainCaption(result) + " " + ShortEvidenceCaption(result);
             results.Add(result);
         }
         var pfam = FamilyPfam(curation, results);
@@ -52,6 +58,12 @@ public static partial class WithholdingLadder
             + "% of one Pfam instance carried by two or more full-curation families remain shared. Only source-sequence-verified stored positions are used; unavailable positions do not trigger the rule and are counted. Exact containment is unchanged."
         : "D154 Rule A is off for this rule set.";
 
+    public static string ShortEvidenceCaption(WithholdingLadderResult result) => result.AppliedOptions?.ShortWindowEvidence is { } rule
+        ? rule.Method + ". Calibration source: " + (rule.Calibration is { } calibration
+            ? calibration.Source + "; " + calibration.PeptideUnit + "; input SHA-256 " + calibration.InputSha256
+            : "not recorded for this explicitly configured rule") + "."
+        : "D154 Rule B is off for this rule set; no unrecorded or pending minimum is substituted.";
+
     public static string RuleComparisonCaption(WithholdingLadderResult before, WithholdingLadderResult after, int step)
     {
         var coverage = after.DomainCoverage.FirstOrDefault(c => c.Step == step)?.Audit;
@@ -65,6 +77,6 @@ public static partial class WithholdingLadder
         return "Before: " + before.RuleKey + ". After: " + after.RuleKey + ". "
             + "The same measured features and curated families are used. Cells are arithmetic mean per-run destination fractions of each rule's full-database family-unique signal; "
             + "different full-database bases are disclosed in rule_full_database.csv and n/a is never zero. "
-            + SharedDomainCaption(after) + " " + sources;
+            + SharedDomainCaption(after) + " " + ShortEvidenceCaption(after) + " " + sources;
     }
 }

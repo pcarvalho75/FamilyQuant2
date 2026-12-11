@@ -61,14 +61,16 @@ namespace FamilyQuant
 
         public static FamilyMappingProvenance? ProvenanceForScience(FamilyClusterFile curation, double minIdentity,
             Homology.HomologyScienceOptions? science, int? minimumHomologyLength = null,
+            Homology.HomologyShortWindowEvidenceOptions? shortWindowEvidence = null,
             Homology.SharedDomainAttributionOptions? sharedDomainAttribution = null, SharedDomainRuleAudit? sharedDomainCoverage = null) =>
             HasRepeatedProteinIdentifiers(curation) ? null : new FamilyMappingProvenance
             {
                 ProteinSetSha256 = ProteinSetFingerprint(curation),
                 MinIdentity = minIdentity,
-                Method = AttributionMethodFor(science, minimumHomologyLength, sharedDomainAttribution),
+                Method = AttributionMethodFor(science, minimumHomologyLength, shortWindowEvidence, sharedDomainAttribution),
                 Science = science?.AnyEnabled == true ? science.Clone() : null,
                 MinimumHomologyLength = minimumHomologyLength,
+                ShortWindowEvidence = shortWindowEvidence?.Clone(),
                 SharedDomainAttribution = sharedDomainAttribution is { } rule ? rule with { } : null,
                 SharedDomainCoverage = sharedDomainCoverage,
                 SharedDomainContextSha256 = sharedDomainAttribution == null ? null
@@ -76,9 +78,10 @@ namespace FamilyQuant
             };
 
         public static string AttributionMethodForMapping(FamilyMappingProvenance mapping) =>
-            AttributionMethodFor(mapping.Science, mapping.MinimumHomologyLength, mapping.SharedDomainAttribution);
+            AttributionMethodFor(mapping.Science, mapping.MinimumHomologyLength, mapping.ShortWindowEvidence, mapping.SharedDomainAttribution);
 
         public static string AttributionMethodFor(Homology.HomologyScienceOptions? science, int? minimumHomologyLength = null,
+            Homology.HomologyShortWindowEvidenceOptions? shortWindowEvidence = null,
             Homology.SharedDomainAttributionOptions? sharedDomainAttribution = null) =>
             (science?.AnyEnabled == true
                 ? "identified peptides: target proteins tied at the best homology score; de novo peptides: retained target proteins under the recorded identity and score-tier options; both after target-decoy competition, joined on User IDs; v4 2026-11-03"
@@ -90,7 +93,8 @@ namespace FamilyQuant
             + (sharedDomainAttribution == null ? string.Empty : "; " + sharedDomainAttribution.Version
                 + ": homology-only windows overlapping at least "
                 + (100 * sharedDomainAttribution.MinimumOverlapFraction).ToString("0.###", System.Globalization.CultureInfo.InvariantCulture)
-                + "% of one Pfam instance shared by two or more curated families remain shared; exact containment is unchanged");
+                + "% of one Pfam instance shared by two or more curated families remain shared; exact containment is unchanged")
+            + (shortWindowEvidence == null ? string.Empty : "; " + shortWindowEvidence.Method);
 
         /// <summary>D150: whether a hit credits its protein under the minimum homology length. Exact containment
         /// (window identity 1) always does; a homologous window does only for a peptide of at least the minimum.</summary>

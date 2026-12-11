@@ -18,7 +18,7 @@ public static partial class WithholdingLadder
         {
             r.RuleKey, r.MinimumHomologyLength is int m ? N(m) : "", r.AppliedOptions?.SharedDomainAttribution?.Version ?? "off",
             R(r.AppliedOptions?.SharedDomainAttribution?.MinimumOverlapFraction), JsonSerializer.Serialize(r.AppliedOptions),
-            "Counterfactual attribution only; source project measurement values are unchanged. " + SharedDomainCaption(r),
+            "Counterfactual attribution only; source project measurement values are unchanged. " + SharedDomainCaption(r) + " " + ShortEvidenceCaption(r),
         }).ToArray());
         var coverage = new List<IReadOnlyList<string>>(); var sources = new List<IReadOnlyList<string>>();
         foreach (var rule in rules)

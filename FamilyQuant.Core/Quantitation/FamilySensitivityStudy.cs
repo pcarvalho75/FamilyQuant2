@@ -82,7 +82,8 @@ public static class FamilySensitivityStudy
             SourceSha256 = projectSha256 ?? rowsHash,
             DeNovoInputs = JsonSerializer.Deserialize<List<DeNovoInputManifest>>(JsonSerializer.Serialize(source.DeNovoInputs))!,
             Mapping = FamilyEnvelopeQuant.ProvenanceForScience(curation, mapping.IdentityThreshold, source.FamilyMapping?.Science,
-                source.FamilyMapping?.MinimumHomologyLength, source.FamilyMapping?.SharedDomainAttribution, mapping.SharedDomainAudit),
+                source.FamilyMapping?.MinimumHomologyLength, shortWindowEvidence: source.FamilyMapping?.ShortWindowEvidence,
+                sharedDomainAttribution: source.FamilyMapping?.SharedDomainAttribution, sharedDomainCoverage: mapping.SharedDomainAudit),
         };
         foreach (var policy in Enum.GetValues<SharedPeptidePolicy>())
         {
@@ -144,7 +145,8 @@ public static class FamilySensitivityStudy
                 ? FamilyEnvelopeQuant.AttributionMethodFor(source.FamilyMapping.Science) + JsonSerializer.Serialize(source.FamilyMapping.Science)
                 : FamilyEnvelopeQuant.AttributionMethod)
                 + (source.FamilyMapping?.MinimumHomologyLength is int minimum ? "; minimum homology length " + minimum.ToString(CultureInfo.InvariantCulture) : string.Empty)
-                + (source.FamilyMapping?.SharedDomainAttribution is { } domainRule ? JsonSerializer.Serialize(domainRule) : string.Empty),
+                + (source.FamilyMapping?.SharedDomainAttribution is { } domainRule ? JsonSerializer.Serialize(domainRule) : string.Empty)
+                + (source.FamilyMapping?.ShortWindowEvidence is { } evidence ? "; " + evidence.Method : string.Empty),
             Inputs = source.ScientificInputFingerprints.Select(p => JsonSerializer.Serialize(new
                 { Kind = Path.GetExtension(p.Key).ToUpperInvariant(), Run = Path.GetExtension(p.Key).Equals(".raw", StringComparison.OrdinalIgnoreCase)
                     ? DeNovoReconciler.NormalizeRunName(p.Key).ToUpperInvariant() : string.Empty, Sha256 = p.Value.ToUpperInvariant() }))

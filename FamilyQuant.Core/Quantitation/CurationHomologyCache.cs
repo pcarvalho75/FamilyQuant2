@@ -110,6 +110,7 @@ public static partial class CurationHomologyCache
         // D150, likewise appended only when set: the minimum homology length changes the compact hits.
         if (options.MinimumHomologyLength is int minimum) Text("minimum homology length " + minimum.ToString(System.Globalization.CultureInfo.InvariantCulture));
         if (options.SharedDomainAttribution != null) Add(JsonSerializer.SerializeToUtf8Bytes(options.SharedDomainAttribution));
+        if (options.ShortWindowEvidence != null) Text(options.ShortWindowEvidence.Method);
         foreach (var row in rows)
         {
             token.ThrowIfCancellationRequested();

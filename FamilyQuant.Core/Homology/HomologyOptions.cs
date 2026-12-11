@@ -114,6 +114,10 @@ namespace FamilyQuant.Homology
         [JsonIgnore(Condition = JsonIgnoreCondition.WhenWritingNull)]
         public SharedDomainAttributionOptions? SharedDomainAttribution { get; set; }
         internal SharedDomainAttributionContext? SharedDomainContext { get; set; }
+        /// <summary>D154: optional evidence at hit acceptance, before target-decoy competition
+        /// and best-score/top-hit cuts. Null preserves legacy behavior; calibration is pending.</summary>
+        [JsonIgnore(Condition = JsonIgnoreCondition.WhenWritingNull)]
+        public HomologyShortWindowEvidenceOptions? ShortWindowEvidence { get; set; }
 
         /// <summary>A copy, so a search cannot be perturbed by a caller mutating the options while it
         /// runs.</summary>
@@ -134,6 +138,7 @@ namespace FamilyQuant.Homology
                 MinimumHomologyLength = MinimumHomologyLength,
                 SharedDomainAttribution = SharedDomainAttribution is { } domainRule ? domainRule with { } : null,
                 SharedDomainContext = SharedDomainContext,
+                ShortWindowEvidence = ShortWindowEvidence?.Clone(),
             };
         }
 
@@ -178,6 +183,7 @@ namespace FamilyQuant.Homology
                 throw new ArgumentOutOfRangeException(nameof(MinimumHomologyLength),
                     "MinimumHomologyLength must be at least 1, was " + minimum.ToString(CultureInfo.InvariantCulture) + ".");
             }
+            ShortWindowEvidence?.Validate();
             Science?.Validate();
             SharedDomainAttribution?.Validate();
         }
