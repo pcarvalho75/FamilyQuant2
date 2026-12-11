@@ -163,6 +163,14 @@ internal static partial class Program
             File.Exists(Path.Combine(output, "calibration_" + width + ".caption.txt"))
             && File.ReadAllText(Path.Combine(output, "calibration_" + width + ".caption.txt")) is { Length: >= 200 and <= 1200 } caption
             && caption.Contains("Recovery is", StringComparison.Ordinal) && caption.Contains(width[..^2] + " mm", StringComparison.Ordinal)));
+        Check("PF3-S3b both exported captions distinguish measured calibration from frozen rule application", new[] { "85mm", "175mm" }.All(width =>
+            File.ReadAllText(Path.Combine(output, "calibration_" + width + ".caption.txt")).Contains(
+                "Calibration measured on all routes; the frozen rule is applied to identified peptides only.", StringComparison.Ordinal)));
+        var identifiedCalibration = source.Clone(); identifiedCalibration.Scope = HomologyShortWindowEvidenceScope.IdentifiedOnly;
+        string identifiedBefore = JsonSerializer.Serialize(identifiedCalibration);
+        Check("PF3-S3b measured scope wording follows the record without changing its evidence", ShortWindowCalibrationFigure.Caption(identifiedCalibration).Contains(
+                "Calibration measured on identified peptides only; the frozen rule is applied to identified peptides only.", StringComparison.Ordinal)
+            && identifiedBefore == JsonSerializer.Serialize(identifiedCalibration));
         var invalid = CalibrationFigureFixture(); invalid.Curve.RemoveAll(p => p.Population == "homology_needed");
         Check("S3 refuses a missing population instead of drawing a partial calibration", Throws<ArgumentException>(() => ShortWindowCalibrationFigure.Validate(invalid)));
         var infeasible = CalibrationFigureFixture(); infeasible.Minimum = .8;
