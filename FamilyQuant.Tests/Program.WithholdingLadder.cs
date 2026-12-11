@@ -753,9 +753,9 @@ internal static partial class Program
         string recoveryNarrow = File.ReadAllText(Path.Combine(output, "recovery_by_step_85mm.svg"));
         string leakSvg = File.ReadAllText(Path.Combine(output, "leak_by_step_175mm.svg"));
         string recoveryCaption = File.ReadAllText(Path.Combine(output, "recovery_by_step.caption.txt"));
-        Check("PF3-FIG4 leak accent is free red with graphic contrast", leakSvg.Contains("#C0392B", StringComparison.Ordinal)
-            && !FamilyColours.Palette.Contains("#C0392B", StringComparer.OrdinalIgnoreCase)
-            && FamilyColours.ContrastRatio("#C0392B", FamilyColours.PublicationPaper) >= 3);
+        Check("PF3-FIG4 leak accent is free red with graphic contrast", leakSvg.Contains(FamilyColours.PublicationLeakAccent, StringComparison.Ordinal)
+            && !FamilyColours.Palette.Contains(FamilyColours.PublicationLeakAccent, StringComparer.OrdinalIgnoreCase)
+            && FamilyColours.ContrastRatio(FamilyColours.PublicationLeakAccent, FamilyColours.PublicationPaper) >= 3);
         bool ItalicTaxa(string svg)
         {
             var xml = System.Xml.Linq.XDocument.Parse(svg);
