@@ -213,8 +213,8 @@ internal static partial class Program
                     && double.Parse(e.Attribute("y")!.Value, CultureInfo.InvariantCulture) > double.Parse(band.Attribute("data-row-top")!.Value, CultureInfo.InvariantCulture)
                     && double.Parse(e.Attribute("y")!.Value, CultureInfo.InvariantCulture) < double.Parse(band.Attribute("data-row-bottom")!.Value, CultureInfo.InvariantCulture))));
         var panelB = firstSvg.Elements().Single(e => e.Attribute("data-panel")?.Value == "B");
-        Check("panel B begins directly after the donut callouts", double.Parse(panelB.Attribute("y")!.Value, CultureInfo.InvariantCulture)
-            - double.Parse(panelB.Attribute("data-panel-a-bottom")!.Value, CultureInfo.InvariantCulture) <= 10);
+        Check("panel B clears the donut callouts", double.Parse(panelB.Attribute("y")!.Value, CultureInfo.InvariantCulture)
+            - double.Parse(panelB.Attribute("data-panel-a-bottom")!.Value, CultureInfo.InvariantCulture) is > 10 and <= 24);
         Check("dot plot uses the left side of the publication width", firstSvg.Elements().Any(e =>
             e.Attribute("data-axis-value")?.Value == "0" && double.Parse(e.Attribute("x")!.Value, CultureInfo.InvariantCulture) <= 100));
         Check("all publication numbers use tabular figures and no text falls below 7 pt", firstSvg.Elements().Where(e => e.Name.LocalName == "text")
@@ -644,6 +644,53 @@ internal static partial class Program
             var tieGeometry = PublicationFigureGeometry.Check(tiedFigure.Scene);
             Check((width == 0 ? "175" : "85") + " mm three-way tie plus coincident variant passes the export geometry gate",
                 tieGeometry.IsValid, string.Join("\n", tieGeometry.Lines));
+        }
+        var oldPlacement = new PublicationFigure(PublicationSize.DoubleColumn, 40, "Pre-fix label placement");
+        oldPlacement.Path("M 15 20 H 490 V 48 H 15 Z", FamilyColours.PublicationRowBand);
+        oldPlacement.TagLastAttribute("data-row-family", "user:1");
+        oldPlacement.Text(92, 36, "Synthetic long family label X", 8, "end");
+        oldPlacement.TagLastAttribute("data-band-family", "user:1");
+        oldPlacement.Circle(95, 34, 3.4, FamilyColours.Palette[0]);
+        var oldGeometry = PublicationFigureGeometry.Check(oldPlacement);
+        Check("pre-fix 175 mm anchor still trips label-outside-family-band and marker-label",
+            oldGeometry.Issues.Any(issue => issue.Kind == "label-outside-family-band" && issue.Family == "user:1")
+            && oldGeometry.Issues.Any(issue => issue.Kind == "marker-label" && issue.Family == "user:1"),
+            string.Join("\n", oldGeometry.Lines));
+        var oldHeaders = new PublicationFigure(PublicationSize.DoubleColumn, 30, "Pre-fix value headers");
+        oldHeaders.Text(438, 20, "Referenceone Titletwo", 7, "end");
+        oldHeaders.Text(487, 20, "Referenceone Titlethree", 7, "end");
+        var oldHeaderGeometry = PublicationFigureGeometry.Check(oldHeaders);
+        Check("pre-fix 49 pt header gap still trips text-text",
+            oldHeaderGeometry.Issues.Any(issue => issue.Kind == "text-text"), string.Join("\n", oldHeaderGeometry.Lines));
+        var longHeadline = new[]
+        {
+            new ReferenceFamilyValue("user:1", "Synthetic long family label X", 0.4),
+            new ReferenceFamilyValue("user:2", "Other family", 15),
+            new ReferenceFamilyValue("user:3", "Third family", 35),
+            new ReferenceFamilyValue("user:4", "Fourth family", 50),
+        };
+        ReferenceComposition LongRef(string id, string title) => new()
+        {
+            Id = id, Name = title, FigureTitle = title, FigureSubtitle = "Published shares", NormalizeTo = "CreditedFamilies",
+            Rows = new()
+            {
+                new() { Label = "Small", FamilyKey = "user:1", Percent = 0.4 },
+                new() { Label = "Mid", FamilyKey = "user:2", Percent = 15 },
+                new() { Label = "High", FamilyKey = "user:3", Percent = 35 },
+                new() { Label = "Top", FamilyKey = "user:4", Percent = 50 },
+            },
+        };
+        var longColours = new FamilyColours();
+        longColours.Ensure(longHeadline.Select(value => new FamilyColourRank(value.Key, value.HeadlinePercent)));
+        var longLeft = ReferenceComparisonStudy.Compare(LongRef("long-a", "Referenceone Titletwo"), longHeadline);
+        var longRight = ReferenceComparisonStudy.Compare(LongRef("long-b", "Referenceone Titlethree"), longHeadline);
+        for (int width = 0; width < 2; width++)
+        {
+            var fixedFigure = ReferenceComparisonFigure.Build(new[] { longLeft, longRight }, longColours,
+                width == 0 ? PublicationSize.DoubleColumn : PublicationSize.SingleColumn);
+            var fixedGeometry = PublicationFigureGeometry.Check(fixedFigure.Scene);
+            Check((width == 0 ? "175" : "85") + " mm long labels, a near-zero marker and two long headers clear the gate",
+                fixedGeometry.IsValid, string.Join("\n", fixedGeometry.Lines));
         }
     }
 

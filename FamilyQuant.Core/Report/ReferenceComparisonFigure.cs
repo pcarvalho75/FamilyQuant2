@@ -291,9 +291,37 @@ public static class ReferenceComparisonFigure
             }
         }
 
-        plotTop = panelABottom + (narrow ? 70 : 44);
-        double x0 = narrow ? 55 : 95, x1 = narrow ? 108 : 302;
+        // The panel letter is a 11/13 pt glyph. Its baseline has to clear the callout ink.
+        plotTop = panelABottom + (narrow ? 82 : 56);
+        double keyOrigin = narrow ? 55 : 95;
+        double labelFont = narrow ? 6 : 8;
+        int labelLimit = narrow ? 12 : 28;
+        string FamilyLabel(string key, bool dagger)
+        {
+            string label = nativeLabels[key].Label;
+            if (label.Length > labelLimit) label = key.StartsWith("panel:", StringComparison.Ordinal)
+                ? key[6..] : label[..(labelLimit - 1)] + "…";
+            return dagger ? label + "†" : label;
+        }
+        // Measured Arial prose is about half an em, and the box extends past an end anchor.
+        // A marker centred on zero reaches 4.55 pt to its left.
+        double GlyphWidth(string text, double font) => text.Length * font * 0.50 + 2;
+        double widestLabel = rowKeys.Length == 0 ? 0 : rowKeys.Max(key => GlyphWidth(FamilyLabel(key, true), labelFont));
+        double x0 = Math.Max(keyOrigin, 17 + widestLabel + 8);
+        string[] keyNames = profiles.Select((_, index) => index == 0 ? "FamilyQuant" : FigureTitle(comparisons[index - 1].Reference)).ToArray();
+        double headerFont = narrow ? 6 : 7;
+        // Share numbers stay on the reviewed anchors. A title wider than the gap lifts, and the axis does not shrink.
         double[] valueColumns = narrow ? new[] { 148d, 206d, width - 3 } : new[] { 361d, 438d, 487d };
+        // The single-column axis keeps its reviewed 53 pt span when the label gutter grows, and stops short of the value column.
+        double x1 = narrow ? Math.Min(128, Math.Max(108, x0 + 53)) : 302;
+        double HeaderReach(string text) => text.Length * headerFont * 0.48 + 2;
+        var headerLift = new double[keyNames.Length];
+        for (int column = 1; column < keyNames.Length; column++)
+        {
+            double gap = valueColumns[column] - valueColumns[column - 1];
+            if (HeaderReach(keyNames[column]) + 1 > gap)
+                headerLift[column] = headerLift[column - 1] + headerFont + 4;
+        }
         double max = profiles.SelectMany(p => p.Values).Concat(variantPlots.SelectMany(plot => plot.Profiles[plot.ReplacedProfileIndex].Values))
             .Select(v => v.Percent).DefaultIfEmpty(0).Max();
         foreach (var value in profiles[0].Values)
@@ -355,11 +383,10 @@ public static class ReferenceComparisonFigure
         scene.TagLastAttribute("data-panel", "B");
         scene.TagLastAttribute("data-panel-a-bottom", N(panelABottom));
         // The key sits directly above the rows. It describes geometry only; values are in the cells.
-        string[] keyNames = profiles.Select((_, index) => index == 0 ? "FamilyQuant" : FigureTitle(comparisons[index - 1].Reference)).ToArray();
         double nextNarrowKeyY = plotTop - 54;
         for (int p = 0; p < profiles.Count; p++)
         {
-            double x = narrow ? 18 : x0 + 17 + p * 105;
+            double x = narrow ? 18 : keyOrigin + 17 + p * 105;
             double y = narrow ? nextNarrowKeyY : plotTop - 30;
             if (p == 0) scene.Circle(x, y, 2.5, Ink);
             else if (p == 1) scene.Path("M " + N(x) + " " + N(y - 3.3) + " L " + N(x + 3.3) + " " + N(y)
@@ -406,7 +433,7 @@ public static class ReferenceComparisonFigure
         }
         for (int column = 0; column < profiles.Count; column++)
         {
-            scene.Text(valueColumns[column], plotTop - 8, keyNames[column], narrow ? 6 : 7, "end", Muted);
+            scene.Text(valueColumns[column], plotTop - 8 - headerLift[column], keyNames[column], narrow ? 6 : 7, "end", Muted);
             scene.TagLastAttribute("data-value-header", keyNames[column]);
         }
         for (int i = 0; i < count; i++)
@@ -420,7 +447,7 @@ public static class ReferenceComparisonFigure
             int limit = narrow ? 12 : 28;
             if (label.Length > limit) label = key.StartsWith("panel:", StringComparison.Ordinal)
                 ? key[6..] : label[..(limit - 1)] + "…";
-            scene.Text(x0 - 3, y + 2.5, label + (marked.Contains(key) ? "†" : ""), narrow ? 6 : 8, "end", Ink);
+            scene.Text(x0 - 8, y + 2.5, label + (marked.Contains(key) ? "†" : ""), narrow ? 6 : 8, "end", Ink);
             Tag(family, labelProfile, "family-label");
             scene.TagLastAttribute("data-band-family", key);
             var defaults = defaultMaps.Select(map => map.GetValueOrDefault(key)).ToArray();
