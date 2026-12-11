@@ -224,7 +224,7 @@ internal static partial class Program
                 }
                 catch (InvalidOperationException) { Check("R4c " + name + " task refusal remains inside Database gap", false); }
                 Check("R4c " + name + " copied inputs unchanged and native window remains offscreen", inputHash == TestFileHash.Upper(project)
-                    && plpHash == TestFileHash.Upper(plp) && HasProofWindowPlacement(main) && !main.IsActive);
+                    && plpHash == TestFileHash.Upper(plp) && HasProofWindowPlacement(main) && !main.IsActive, ProofWindowPlacementDetail(main));
             }
             finally { main.Close(); PumpDispatcher(); }
 

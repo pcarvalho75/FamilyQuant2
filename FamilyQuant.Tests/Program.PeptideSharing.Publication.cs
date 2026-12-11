@@ -22,6 +22,9 @@ internal static partial class Program
         {
             var drawing = PeptideSharingPublication.Build(study, project, size);
             var xml = XDocument.Parse(drawing.BuildSvg());
+            var contrast = PublicationFigureGeometry.Check(drawing);
+            Check("PU1 every rendered text element reaches 4.5:1 on its actual background " + size,
+                contrast.TextContrasts.Count > 0 && contrast.TextContrasts.All(pair => pair.Ratio >= 4.5), PublicationContrastSummary("PU1", contrast));
             Check("PU1 paper figure has exact publication width " + size, drawing.WidthMm == (size == PublicationSize.SingleColumn ? 85 : 175)
                 && xml.Root!.Attribute("width")!.Value == (size == PublicationSize.SingleColumn ? "85mm" : "175mm"));
             Check("PU1 paper figure retains vector text and minimum type size " + size, !xml.Descendants(svg + "image").Any()
@@ -38,7 +41,7 @@ internal static partial class Program
             Check("PU1 figure contains no title, subtitle, E notation or bold text " + size,
                 xml.Descendants(svg + "text").All(t => !t.Value.Contains("Protein-unique against", StringComparison.Ordinal)
                     && !t.Value.Contains("PSM only", StringComparison.Ordinal) && !Regex.IsMatch(t.Value, @"\d(?:\.\d+)?E[+-]\d+")
-                    && t.Attribute("font-weight")?.Value == "normal"));
+                    && t.Attribute("font-weight")?.Value == "400"));
             Check("PU1 direct residual labels replace the legend and number block " + size,
                 new[] { "shared 30.0", "unattributed 15.0", "contaminants 25.0" }.All(label => xml.Descendants(svg + "text").Any(t => t.Value == label))
                 && xml.Descendants(svg + "text").All(t => !t.Value.Contains('±') && t.Value != "Shared" && t.Value != "Family-only"));
@@ -66,12 +69,22 @@ internal static partial class Program
                 && xml.Descendants(svg + "text").Any(t => t.Value == "kept by")
                 && xml.Descendants(svg + "text").Any(t => t.Value.Contains("family-unique", StringComparison.Ordinal) && (t.Value.Contains('/') || t.Value.Contains('%'))));
             Check("PU1 ranked family ratios use primary ink " + size,
-                xml.Descendants(svg + "text").Single(t => t.Value == "33%").Attribute("fill")?.Value == "#222222");
+                xml.Descendants(svg + "text").Single(t => t.Value == "33%").Attribute("fill")?.Value == FamilyColours.PublicationInk);
             var selected = PeptideSharingPublication.SelectRows(study, project, size);
             Check("PU1 figure uses canonical headline families and an Others row " + size,
                 selected.Count == 2 && selected[0].FamilyIds.SequenceEqual(new[] { 1 }) && selected[^1].IsOthers
                 && selected[0].Label == "Family" && !selected[0].Label.Contains("(F", StringComparison.Ordinal));
         }
+        static SolidColorBrush BrushOf(string hex) => new(Color.FromRgb(
+            byte.Parse(hex.Substring(1, 2), NumberStyles.HexNumber, CultureInfo.InvariantCulture),
+            byte.Parse(hex.Substring(3, 2), NumberStyles.HexNumber, CultureInfo.InvariantCulture),
+            byte.Parse(hex.Substring(5, 2), NumberStyles.HexNumber, CultureInfo.InvariantCulture)));
+        var textBackgrounds = new[] { ("#FFFFFF", FamilyColours.Palette[0]), (FamilyColours.PublicationInk, PeptideSharingPublication.Tint(FamilyColours.Palette[0])) }
+            .Concat(FamilyColours.Palette.Select(colour => (FamilyColours.PublicationInk, PeptideSharingPublication.Tint(colour))))
+            .Append((FamilyColours.PublicationInk, PeptideSharingPublication.Tint(FamilyColours.Neutral("shared between families"))));
+        double[] contrasts = textBackgrounds.Select(pair => ChartPalette.ContrastRatio(BrushOf(pair.Item1), BrushOf(pair.Item2))).ToArray();
+        Check("PU1 text keeps at least 4.5:1 on every text-bearing fill and family tint", contrasts.All(ratio => ratio >= 4.5),
+            "lowest " + contrasts.Min().ToString("F2", CultureInfo.InvariantCulture) + ":1");
         Check("PU1 changing figure size changes no stored colour or quantity", JsonSerializer.Serialize(project.FamilyColours) == colours
             && JsonSerializer.Serialize(study.Series) == numbers);
         var variable = JsonSerializer.Deserialize<PeptideSharingResult>(JsonSerializer.Serialize(study))!;

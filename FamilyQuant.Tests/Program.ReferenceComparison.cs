@@ -398,6 +398,10 @@ internal static partial class Program
                 .Count(e => e.Attribute("data-plot-role")?.Value == "whisker") == 7
             && System.Xml.Linq.XElement.Parse(finalWide.Scene.BuildSvg()).Elements()
                 .Any(e => e.Attribute("data-label")?.Value == "centre-runs" && e.Value == "2 runs"));
+        foreach (var files in new[] { finalWideFiles, finalNarrowFiles })
+            Check("RC1 every rendered text element reaches 4.5:1 on its actual background at " + files.Geometry.WidthMm + " mm",
+                files.Geometry.TextContrasts.Count > 0 && files.Geometry.TextContrasts.All(pair => pair.Ratio >= 4.5),
+                PublicationContrastSummary("RC1", files.Geometry));
         Console.WriteLine("Final 175 mm SVG: " + finalWideFiles.Svg);
         Console.WriteLine("Final 175 mm PNG: " + finalWideFiles.Png);
         Console.WriteLine("Final 175 mm PDF: " + finalWideFiles.Pdf);
