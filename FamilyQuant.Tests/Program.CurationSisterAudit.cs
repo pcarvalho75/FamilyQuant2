@@ -170,7 +170,12 @@ internal static partial class Program
                 Protein("tr|P57008|SYNTHETIC", "Lectin cousin", "Source lectin family", false, 8, "domain-y"),
                 Protein("tr|P57009|SYNTHETIC", "Lectin fragment", "", false, 9, "domain-h"),
                 Protein("tr|P57010|SYNTHETIC", "Ring transporter", "Source transporter family", false, 10, "domain-g"),
+                Protein("tr|P57011|SYNTHETIC", "Mixed ring transporter", "Source ring family", false, 11, "domain-g"),
             },
+        };
+        file.MyExtendedFastaItems[^1].Evidence!.FamilyMemberships = new()
+        {
+            new() { Family = "Source ring family" }, new() { Family = "Source transporter family" },
         };
         var proposal = PanelEvidenceClassifier.Propose(file, new EvidenceClassificationOptions { ScopeTerms = new[] { "selected" } });
         EvidenceApply.Apply(file, proposal, new EvidenceApplySelection { SourceFingerprint = proposal.SourceFingerprint,
@@ -207,7 +212,7 @@ internal static partial class Program
             && different.VerdictReason.Contains("domain-h (row lectin)", StringComparison.Ordinal) && Pair(5, "lectin") is { SameType: false });
         var ring = result.Totals.Single(t => t.Row == "ring");
         Check("CA1 the row total sums its same-type sisters per run (mean and sample SD)", ring.SameTypeFamilies.SequenceEqual(new[] { 3, 4 })
-            && ring.DifferentFamilies == 2 && Math.Abs(ring.RunShares[0]!.Value - 0.03) < 1e-12 && Math.Abs(ring.RunShares[1]!.Value - 0.05) < 1e-12
+            && ring.DifferentFamilies == 3 && Math.Abs(ring.RunShares[0]!.Value - 0.03) < 1e-12 && Math.Abs(ring.RunShares[1]!.Value - 0.05) < 1e-12
             && Math.Abs(ring.MeanShare!.Value - 0.04) < 1e-12 && Math.Abs(ring.ShareStandardDeviation!.Value - Math.Sqrt(0.0002)) < 1e-12);
         Check("CA1-fix a sister carrying a UniProt family is another type for a row with no UniProt evidence", Pair(7, "lectin") is { SameType: false } carried
             && carried.VerdictReason.Contains("the row has no UniProt evidence", StringComparison.Ordinal) && carried.SharedDomains.SequenceEqual(new[] { "domain-h" }));
@@ -216,6 +221,9 @@ internal static partial class Program
             && lectin.SubfamilyNote == "no subfamily recorded" && lectin.SharedDomains.SequenceEqual(new[] { "domain-h" }));
         Check("CA1-fix a transporter sharing only the row's domain, with its own UniProt family, is not joined to a row of venom members",
             Pair(10, "ring") is { SameType: false } transporter && transporter.VerdictReason.Contains("Source transporter family", StringComparison.Ordinal));
+        Check("CA1-fix a member carrying both the row's family and another family makes its sister different",
+            Pair(11, "ring") is { SameType: false } mixed && mixed.VerdictReason.StartsWith("1 of 1 members", StringComparison.Ordinal)
+            && mixed.VerdictReason.Contains("Source transporter family", StringComparison.Ordinal));
         Check("CA1 the audit changes nothing", System.Text.Json.JsonSerializer.Serialize(file) == before);
         var moved = new FamilyClusterFile { MyExtendedFastaItems = file.MyExtendedFastaItems.Select((p, i) => new FastaItemExtended
             { SequenceIdentifier = p.SequenceIdentifier, Sequence = p.Sequence, UserID = i == 3 ? 3 : p.UserID }).ToList() };
@@ -237,7 +245,7 @@ internal static partial class Program
         Check("CA1 the command writes the audit, its per-row table, workbook and summary and leaves the input unchanged", exit == 0
             && FileFingerprint.Sha256(path) == hash && File.ReadAllLines(Path.Combine(outdir, "sister_audit.csv")).Length == 1 + result.Rows.Count
             && File.Exists(Path.Combine(outdir, "sister_rows.csv")) && File.Exists(Path.Combine(outdir, "sister_audit.xlsx"))
-            && File.ReadAllText(Path.Combine(outdir, "summary.txt")).Contains("ring (Ring group): 2 same type, 2 different; 4.000% SD 1.414%", StringComparison.Ordinal));
+            && File.ReadAllText(Path.Combine(outdir, "summary.txt")).Contains("ring (Ring group): 2 same type, 3 different; 4.000% SD 1.414%", StringComparison.Ordinal));
 
         // Applied (Paulo, 12-10): the same-type sisters join their row; the different family and the unrelated one stay apart.
         var applied = Fixture(); var items = applied.MyExtendedFastaItems; int ringFamily = items[0].UserID;
@@ -252,6 +260,7 @@ internal static partial class Program
         Check("CA1 apply: a row no family holds takes its sister in place, locked; different and unrelated families stay apart",
             items[8].UserID == 9 && facts[8].PanelFamilyKey == "lectin" && applied.LockedUserIds.Contains(9) && appliedMap.UserFamilies[9].PanelFamilyKey == "lectin"
             && items[6].UserID == 7 && !facts[6].IsApplied && items[9].UserID == 10 && !facts[9].IsApplied
+            && items[10].UserID == 11 && !facts[10].IsApplied
             && items[4].UserID == 5 && !facts[4].IsApplied && items[5].UserID == 6 && appliedMap.IsCurrent && appliedMap.ConflictingUserIds.Count == 0
             && PanelAssignmentEvidenceStore.Current(applied) != null);
         var ringChange = resolution.RowChanges.Single(c => c.Row == "ring");

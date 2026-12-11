@@ -182,8 +182,9 @@ public static partial class CurationSisterAudit
         // CA1-fix (desk M13, within D156): a member's UniProt family that the row's own evidence (named, or carried by its walked
         // members) does not hold makes the sister another protein type, also for a row with no UniProt evidence at all. Only a
         // sister with no UniProt family anywhere is left to the domain rule.
-        string[] other = sources.Where(s => s.Length > 0 && !s.Any(rowFamilies.Contains))
-            .SelectMany(s => s).Distinct(comparer).Order(StringComparer.OrdinalIgnoreCase).ToArray();
+        string[] other = sources.SelectMany(s => s).Where(family => !rowFamilies.Contains(family))
+            .Distinct(comparer).Order(StringComparer.OrdinalIgnoreCase).ToArray();
+        int otherMembers = sources.Count(s => s.Any(family => !rowFamilies.Contains(family)));
         bool uniProt = rowFamilies.Count > 0 && withFamily > 0 && other.Length == 0;
         int[] withDomains = Enumerable.Range(0, evidence.Length).Where(i => domains[i].Any(listed.Contains)).ToArray();
         var support = withDomains.Select(i => (Rows: PanelEvidenceClassifier.DomainRows(judge.Panel, evidence[i]),
@@ -195,7 +196,7 @@ public static partial class CurationSisterAudit
                 + (domainSupport ? "; every member with a listed domain supports the row alone, with no domain another row owns"
                     : withDomains.Length == 0 ? "; no member carries a listed domain" : ""));
         var reasons = new List<string>();
-        if (other.Length > 0) reasons.Add((withFamily - sources.Count(s => s.Any(rowFamilies.Contains))).ToString(CultureInfo.InvariantCulture)
+        if (other.Length > 0) reasons.Add(otherMembers.ToString(CultureInfo.InvariantCulture)
             + " of " + withFamily.ToString(CultureInfo.InvariantCulture) + " members with a UniProt family carry "
             + (rowFamilies.Count == 0 ? "one, and the row has no UniProt evidence (it names none, and no walked member carries one): "
                 : "one the row's own evidence does not hold: ") + string.Join("; ", other));
