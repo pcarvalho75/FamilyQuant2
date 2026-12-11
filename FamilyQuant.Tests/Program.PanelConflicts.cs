@@ -205,7 +205,8 @@ internal static partial class Program
             text.Append("  ").Append(N(id)).Append(": list rows ").Append(string.Join("; ", was.PanelKeys))
                 .Append(was.HasOutsideMembers ? " and outside members" : "").Append("; moved ").Append(N(plan.Moves.Count(move => move.FromUserId == id)))
                 .Append(", undecided ").Append(N(plan.Undecided.Count(item => item.UserId == id))).Append("; now ")
-                .Append(now == null ? "absent" : now.HasConflict ? "still in conflict" : "mapped to list row " + now.PanelFamilyKey + " without conflict")
+                .Append(now == null ? "absent" : now.HasConflict ? "still in conflict" : "mapped to list row " + now.PanelFamilyKey
+                    + " (panel decision " + now.Decision + ") without conflict")
                 .Append("\r\n");
         }
         text.Append("Resolved project: resolved.fqproj").Append(changed ? "" : " (an unchanged copy of the input)").Append("\r\n");
