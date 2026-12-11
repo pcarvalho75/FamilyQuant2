@@ -10,6 +10,10 @@ namespace FamilyQuant.Evidence;
 public sealed record PanelConflictMove(int ProteinIndex, string Identifier, string Description, int FromUserId, string FromPanelKey,
     int ToUserId, string ToFamilyName, bool NewFamily, string Rule, string Reason);
 
+/// <summary>D151: a member the proposal refused only for an accompanying domain another row lists, kept in its family's
+/// row because its links and the domains of every member of the family support that row.</summary>
+public sealed record PanelConflictStand(int ProteinIndex, string Identifier, string Description, int UserId, string PanelKey, string Overruled, string Reason);
+
 /// <summary>One protein of a conflicting family the proposal cannot place. It is never moved.</summary>
 public sealed record PanelConflictUndecided(int ProteinIndex, string Identifier, string Description, int UserId, string PanelKey, string Category, string Reason);
 
@@ -18,6 +22,7 @@ public sealed class PanelConflictPlan
     public IReadOnlyList<int> ConflictsBefore { get; init; } = Array.Empty<int>();
     public IReadOnlyList<PanelConflictMove> Moves { get; init; } = Array.Empty<PanelConflictMove>();
     public IReadOnlyList<PanelConflictUndecided> Undecided { get; init; } = Array.Empty<PanelConflictUndecided>();
+    public IReadOnlyList<PanelConflictStand> Stands { get; init; } = Array.Empty<PanelConflictStand>();
 }
 
 /// <summary>A resolved family's stored figure colour: moved from its User ID key to its list-row key, or kept on the list
@@ -41,8 +46,10 @@ public sealed class PanelConflictResolution
 /// places in another row joins the one family that holds that row. A member the proposal places in no row, by its rules,
 /// leaves into a new locked family, one per source family and destination (in scope outside the list, outside the scope,
 /// or a database contaminant), named after its proteins. A member the proposal cannot place (a tie, contradictory panel
-/// keys or a missing result), or one moved by hand after Apply grouping, is listed as undecided and not moved. A family
-/// holding two rows keeps the row Apply grouping gave its number. The move is the program's own: BatchCuration, with
+/// keys or a missing result), or one moved by hand after Apply grouping, is listed as undecided and not moved. D151: a
+/// member refused only because an accompanying domain is listed by another row stays and takes its family's row when
+/// its links name that row and the domains of every member support that row alone; the objection is recorded as
+/// overruled. A family holding two rows keeps the row Apply grouping gave its number. The move is the program's own: BatchCuration, with
 /// the facts following it (EX2) and one Undo step. No protein, family or domain is named here.
 /// </summary>
 public static class PanelConflictResolver
@@ -90,6 +97,7 @@ public static class PanelConflictResolver
         var moves = new List<PanelConflictMove>();
         var undecided = new List<PanelConflictUndecided>();
         var leaving = new List<(PanelProteinAssignment Row, string Destination, string Reason)>();
+        var domainRefused = new List<(PanelProteinAssignment Row, string Category, string Objection)>();
         foreach (var row in facts.Where(row => conflicts.Contains(row.FamilyUserId!.Value)).OrderBy(row => row.FamilyUserId).ThenBy(row => row.ProteinIndex))
         {
             int source = row.FamilyUserId!.Value;
@@ -133,10 +141,43 @@ public static class PanelConflictResolver
                     NameOf(families[0]), false, "Placed by the proposal in list row " + target, placement.Reason));
                 continue;
             }
-            if (UndecidedReason(placement) is var (category, why)) { Undecided(category, why); continue; }
+            if (UndecidedReason(placement) is var (category, why))
+            {
+                if (placement.Flags.Any(flag => flag.Code == "panel_domain_conflict" && flag.Message == why)) domainRefused.Add((row, category, why));
+                else Undecided(category, why);
+                continue;
+            }
             string destination = SequenceLabels.IsContaminant(row.Identifier) ? ContaminantDestination
                 : placement.HasScopeAnnotation ? InScopeDestination : OutsideScopeDestination;
             leaving.Add((row, destination, placement.Reason));
+        }
+
+        // D151: the family's own row stands for a member refused only for an accompanying domain another row lists, when
+        // its links name that row and the domains of every member support it alone, by the rule Panel links use.
+        var links = proposal.PanelContext?.Links.ToDictionary(link => link.Key, StringComparer.Ordinal) ?? new();
+        var stands = new List<PanelConflictStand>();
+        bool DomainsSupport(int id, string key) => facts.Where(member => member.FamilyUserId == id).All(member =>
+            PanelEvidenceClassifier.DomainRows(panel, file.MyExtendedFastaItems[member.ProteinIndex].Evidence).SequenceEqual(new[] { key }, StringComparer.Ordinal));
+        var supported = new Dictionary<int, bool>();
+        foreach (var (row, category, objection) in domainRefused)
+        {
+            int source = row.FamilyUserId!.Value;
+            var protein = file.MyExtendedFastaItems[row.ProteinIndex];
+            if (home[source] is string key && row.LinkKeys.Count > 0 && row.LinkKeys.All(link => links.TryGetValue(link, out var found)
+                    && found.SelectedFamilyKey != null && Key(found.SelectedFamilyKey) == key)
+                && (supported.TryGetValue(source, out bool all) ? all : supported[source] = DomainsSupport(source, key)))
+            {
+                string[] observed = EvidenceDomains.Ordered(protein.Evidence);
+                string shared = string.Join(", ", panel.Families.GroupBy(family => Key(family.Key), StringComparer.Ordinal)
+                    .Select(group => (Row: group.Key, Count: group.SelectMany(family => family.Pfam).Select(domain => domain.Accession)
+                        .Distinct(StringComparer.Ordinal).Count(observed.Contains)))
+                    .Where(item => item.Count > 0).OrderByDescending(item => item.Count).ThenBy(item => item.Row, StringComparer.Ordinal)
+                    .Select(item => item.Row + " " + item.Count.ToString(System.Globalization.CultureInfo.InvariantCulture)));
+                stands.Add(new(row.ProteinIndex, row.Identifier, protein.Description ?? "", source, key, objection,
+                    PanelMembershipEdit.ResolvedByEvidence + ": the row stands. Its links and the Pfam domains of every member of this family support list row "
+                    + key + " (shared domains: " + shared + "); the proposal's objection is overruled: " + objection));
+            }
+            else undecided.Add(new(row.ProteinIndex, row.Identifier, protein.Description ?? "", source, home[source] ?? "", category, objection));
         }
 
         int next = EvidenceApply.MaximumId(file);
@@ -154,7 +195,8 @@ public static class PanelConflictResolver
         {
             ConflictsBefore = map.ConflictingUserIds.ToArray(),
             Moves = moves.OrderBy(move => move.FromUserId).ThenBy(move => move.ProteinIndex).ToArray(),
-            Undecided = undecided.ToArray(),
+            Undecided = undecided.OrderBy(item => item.UserId).ThenBy(item => item.ProteinIndex).ToArray(),
+            Stands = stands.ToArray(),
         };
     }
 
@@ -181,7 +223,7 @@ public static class PanelConflictResolver
     public static PanelConflictResolution Resolve(FamilyClusterFile file)
     {
         var plan = Plan(file);
-        if (plan.Moves.Count == 0) return new() { Plan = plan, ConflictsAfter = plan.ConflictsBefore };
+        if (plan.Moves.Count == 0 && plan.Stands.Count == 0) return new() { Plan = plan, ConflictsAfter = plan.ConflictsBefore };
         var proteins = file.MyExtendedFastaItems;
         var undo = GroupingSnapshot.Capture(file, plan.Moves.Select(move => proteins[move.ProteinIndex]));
         undo.KeepFamilyColours(file);
@@ -193,7 +235,8 @@ public static class PanelConflictResolver
             // A family with no protein name keeps no label of the family its proteins left.
             if (group.Key.ToFamilyName.Length == 0) foreach (var protein in members) protein.UserAnnotation = string.Empty;
         }
-        if (edit.Commit(PanelMembershipEdit.ResolvedByEvidence, undo) != plan.Moves.Count)
+        if (edit.Commit(PanelMembershipEdit.ResolvedByEvidence, undo, plan.Stands.ToDictionary(stand => stand.ProteinIndex, stand => stand.Reason))
+            != plan.Moves.Count + plan.Stands.Count)
         {
             undo.Restore(file);
             throw new InvalidOperationException("The family assignment facts could not follow the moved proteins. Nothing was changed.");
@@ -221,6 +264,10 @@ public static class PanelConflictResolver
     public static string UndecidedCsv(PanelConflictPlan plan) => Csv("Protein,Accession,Description,UserID,ListRow,Category,Reason",
         plan.Undecided.Select(item => new[] { item.Identifier, NearestReviewed.EntryAccession(item.Identifier), item.Description, CsvFormatting.Number(item.UserId),
             item.PanelKey, item.Category, item.Reason }));
+
+    public static string StandsCsv(PanelConflictPlan plan) => Csv("Protein,Accession,Description,UserID,ListRow,Overruled,Reason",
+        plan.Stands.Select(item => new[] { item.Identifier, NearestReviewed.EntryAccession(item.Identifier), item.Description, CsvFormatting.Number(item.UserId),
+            item.PanelKey, item.Overruled, item.Reason }));
 
     private static string Csv(string header, IEnumerable<string[]> rows)
     {
