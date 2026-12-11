@@ -1843,3 +1843,66 @@ Ana's deck `FamilyQuant_V19.pptx` (11-14, 10 slides on 2.1.19). Slide 3 is the t
 | PF2-FIG3 | FIG3 polish: CF1 strip dropped when zero, contaminants as text, distinct Families colour, panel C statement (items 9, 10) | S | 1.0 | PF1-reh | RL13e | Renders; reviewer APPROVED | FQKnock | Orchestrator | 0 | 0 |  |
 | PF2-FIG2 | FIG2 polish: labels centred on bars, distinguishable slivers at 85 mm, SVMP blue distinct (item 12) | S | 0.7 | ARC1-sel | RL13e | Renders; reviewer APPROVED | FQRef | Orchestrator | 0 | 0 |  |
 
+## Version 26 (2026-12-11 06:19 to 12-11 10:46), finished: the canonical run, Rule A measured, the respin and the final package, every figure approved, the [V] set, 2.1.21 published
+
+### W60 Finish the canonical run on the frozen 2.1.21 (D166, D168)
+
+| ID | Step | Diff | Hrs | Blocked by | Opens | Done-check | Worker | Status | Prog | Cred | ETA |
+|---|---|---|---|---|---|---|---|---|---|---|---|
+| BM1e | The rest of the canonical run: the Rule B all-routes sensitivity arm (Quantify, export, PU1, RC1, KO1, LO1, FamilyWorld, COMP1) and the input hashes after; RESULT BM1b posted with the manifest | S | 0.8 |  | POST1, SUPP2, PF1, V1 | Manifest: every step exit 0, every check ok; input hashes equal (AnaG unchanged) | FQConf | Orchestrator | 0 | 0 |  |
+| POST1 | The commands added after the freeze, run on the canonical primary project from the analyses build with its commit recorded: --study-summary (STAT1) and --world-rules (KA_BEFORE, KA_AFTER); FamilyWorld's known answers to CSV | S | 0.5 | BM1e | V1, BM1i | study_summary.csv and world_rules.csv written; build commit recorded | FQConf | Orchestrator | 0 | 0 |  |
+| SUPP2 | Supplementary table from the canonical sister audit: the sisters the strict rule leaves outside each row, with their UniProt family and signal, and the domain-only joins (D163, D169) | S | 0.5 | BM1e | SUPP1 | Table and source CSV written | FQConf | Orchestrator | 0 | 0 |  |
+| SUPP1 | The supplement manifest final: S1 LO1, S2 FamilyWorld, S3 calibration, S4 CV, S5 PU1, S6 sensitivity, S7 KO1 rule sets (with BM1-A's Rule A rows), SUPP2; each item with its command, commit and files | S | 0.5 | POST1, SUPP2, BM1-A | ARC1 | Manifest lists every item with command, commit and SHA-256 | FQConf | Orchestrator | 0 | 0 |  |
+
+### W61 Respin 2.1.21 (D167, D168, D170, D171, D172)
+
+| ID | Step | Diff | Hrs | Blocked by | Opens | Done-check | Worker | Status | Prog | Cred | ETA |
+|---|---|---|---|---|---|---|---|---|---|---|---|
+| POS2 | Positions out of the family-assignment facts fingerprint (built: 00b16b7b; findings posted by FQLoo; reviewed inside REV-B) | S | 0.2 |  | REV-B | FINDINGS POS2 posted | FQKnock | Orchestrator | 0 | 0 |  |
+| PF2-FIG4 | FIG4 polish (built: 9ec88342; findings posted by FQKnock, the Core ladder files checked for number parity; reviewed inside REV-B) | S | 0.2 |  | REV-B | FINDINGS PF2-FIG4 posted | FQRevK | Orchestrator | 0 | 0 |  |
+| ENG-CUR | The Curate families table shows the English display names when reports use them (D171); display only | S | 1.0 |  | REV-B, NOTES3 | Test: table text follows the report-name choice; project bytes unchanged | FQRef | Orchestrator | 0 | 0 |  |
+| RA-DEF | Rule A default Off for new projects (D170); stored projects keep their recorded scope; tests, docs and Help updated | S | 0.7 |  | REV-B, NOTES3 | Default Off test; stored scopes unchanged | FQLoo | Orchestrator | 0 | 0 |  |
+| NOTES3 | Release notes and the staged release-page drafts: Rule A Off by default, English names in the curation table, the positions fix, the figure polish; command names from INDEX | S | 0.4 | ENG-CUR, RA-DEF | RL13e | Notes match INDEX; no em or en dash | FQRef | Orchestrator | 0 | 0 |  |
+| REV-B | One bundle review of the changed lines of POS2, PF2-FIG4 (Core ladder files), ENG-CUR and RA-DEF: can a change move a number, a stored project or a paper claim; fixes in place, the desk checks the delta (D172) | S | 0.8 | POS2, PF2-FIG4, ENG-CUR, RA-DEF | RL13f | APPROVED or FIXED REV-B with the commit list | FQRevG | Orchestrator | 0 | 0 |  |
+| RL13e | Respin merge: the analyses tip with POS2, PF2-FIG4, ENG-CUR, RA-DEF and NOTES3 merged into fq/v2121-release; build 0 warnings; the full suite starts at once, beside REV-B (D173) | S | 0.8 | ENG-CUR, RA-DEF, NOTES3 | RL13f | Full suite 0 failed apart from the D155 skip | FQUniq | Orchestrator | 0 | 0 |  |
+| RL13f | Respin package in test mode (Setup.exe and zip), package checks, staged under D:/FamilyQuant-data/release/2.1.21 replacing the first staging; nothing published. A REV-B fix after the suite started reruns its focused tests and the quick suite | S | 0.5 | RL13e, REV-B | BM1-A, FIG1, RL13-pub | Package checks pass; hashes recorded | FQUniq | Orchestrator | 0 | 0 |  |
+
+### W62 Rule A for the supplement (D168, D170)
+
+| ID | Step | Diff | Hrs | Blocked by | Opens | Done-check | Worker | Status | Prog | Cred | ETA |
+|---|---|---|---|---|---|---|---|---|---|---|---|
+| BM1-A | Rule A arms on the respin build: a positions-bearing copy of the canonical project (attempt 1's 3,949-target fetch reused), the IdentifiedOnly comparison arm with aoff-diff, and KO1's Rule A rows (PLI_AFTER_A, A_SHARED_GENUS, A_WRONG_DELTA) | S | 1.0 | RL13f | SUPP1, BM1i | aoff-diff zero or explained; Rule A rows written | FQConf | Orchestrator | 0 | 0 |  |
+
+### W63 The paper's figures on her data (one print review, D172)
+
+| ID | Step | Diff | Hrs | Blocked by | Opens | Done-check | Worker | Status | Prog | Cred | ETA |
+|---|---|---|---|---|---|---|---|---|---|---|---|
+| PF1 | Render every paper figure on the canonical BM1b projects with the analyses tip (every merged figure fix): FIG1 to FIG5 and S3 at 85 and 175 mm with caption, source data and label key, into pf1-canonical with index.md | M | 1.0 | BM1e | PRE1, PF2 | Every figure written; geometry ok; index.md | FQKnock | Orchestrator | 0 | 0 |  |
+| PRE1 | Pre-print check of PF1's renders: legibility at print size, captions under about 1,200 characters with the base named, label consistency across figures; fixes in place through the figure commands, never by hand | S | 0.8 | PF1 | PF2 | A short list of what was fixed, renders refreshed | FQRevK | Orchestrator | 0 | 0 |  |
+| PF2 | The manuscript session's single print-size review of every figure | S | 1.0 | PRE1, PF3-FIG4, PF3-FIG5, PF3-FIG1 | FIGSET | Approval, or a list of fixes | Manuscript session | Orchestrator | 0 | 0 |  |
+| PF3-FIG4 | FIG4 B leak accent in a free red, italic binomials through the shared writer, the subfamily map header spacing; FIG3 B CTL label inside the strip (D175) | S | 1.0 | PF1 | RL13g, FIGSET | Renders; desk checked the delta | FQLoo | Orchestrator | 0 | 0 |  |
+| PF3-FIG5 | FIG5: rescaled donut subtitle, primary-only panel B with the variant in the caption, the all-variants version as supplement S8, one reference subtitle style, short one-line headers (D175) | S | 1.0 | PF1 | RL13g, FIGSET | Renders including S8; desk checked the delta | FQRef | Orchestrator | 0 | 0 |  |
+| PF3-FIG1 | FIG1: the unused DeepNovo setting cropped from C, no truncation in D, D's base in the caption's first clause (D175) | S | 0.7 | PF1 | RL13g, FIGSET | Render; desk checked the delta | FQKnock | Orchestrator | 0 | 0 |  |
+| PF3-S3 | S3 after the final print review: a stated minimum of accepted credits for drawn points in C, 0-6 or 0-10 axes for the wrong panels, ink and the leak red instead of family colours, 'off' for the rule-off break, C and D marked as the selection basis; FIG1 D bottom margin (PF2, D175) | S | 0.8 | PF2 | RL13g, FIGSET | Renders; manuscript session approves S3 | FQLoo | Orchestrator | 0 | 0 |  |
+| PF3-S8 | S8 after the print review: a labelled sub-row per mapping variant with its values, a legend line for the pale variant markers, each variant's overlap and rho in the caption from the program's own comparison (PF2) | S | 0.8 | PF2 | RL13g, FIGSET | Render; manuscript session approves S8 | FQRef | Orchestrator | 0 | 0 |  |
+| PF3-S8b | Last look: variants identical to their primary are not drawn (general rule, caption says so from the data); FIG5 and S8 panel A name the common-set size and the families a pair adds, with one generated caption sentence on pairwise against drawn values (PF2) | S | 0.8 | PF3-S8 | RL13g, FIGSET | Renders; data identical; manuscript session approves | FQRef | Orchestrator | 0 | 0 |  |
+| PF3-S3b | Last look: S3 caption clause, calibration measured on all routes and the frozen rule applied to identified peptides only (D160) | S | 0.3 | PF3-S3 | RL13g, FIGSET | Render; calibration-figure green | FQLoo | Orchestrator | 0 | 0 |  |
+| RL13g | Final respin: every PRE1 and PF3 figure fix merged into fq/v2121-release, full suite, package in test mode replacing RL13f's staging; nothing published (D175) | S | 1.0 | PRE1, PF3-FIG4, PF3-FIG5, PF3-FIG1, RL13f, PF3-S3, PF3-S8, PF3-S8b, PF3-S3b | FIG1, RL13-pub | Full suite 0 failed apart from the D155 skip; package checks pass | FQUniq | Orchestrator | 0 | 0 |  |
+
+### W64 The [V] set
+
+| ID | Step | Diff | Hrs | Blocked by | Opens | Done-check | Worker | Status | Prog | Cred | ETA |
+|---|---|---|---|---|---|---|---|---|---|---|---|
+| V1 | The slot map final against the canonical outputs: every [V] slot by key (ARC1-sel), the manuscript session's choices applied, gaps listed | S | 0.5 | BM1e, POST1 | BM1i | Every bound slot resolves to one value | FQConf | Orchestrator | 0 | 0 |  |
+| LADDER-SUM | --withholding-ladder writes ladder_summary.csv and a read-only --ladder-summary reads the canonical KO1 output: KO_LEAK_MAX, KO_GENUS_HOM/EXACT/DN, HR1_MAX_DELTA, WRONG_BEFORE/AFTER, FULLDB_MAX_DELTA (D174) | S | 1.0 |  | REV-C | Known-answer test; NA with reasons | FQLoo | Orchestrator | 0 | 0 |  |
+| STAT2 | Study-summary and curation-summary additions: list rows reached, de novo share of all family signal, CV range below the top N, the top de novo family's display name, the domain-only join count, LO1's scorable count (D174) | S | 1.0 |  | REV-C | Known-answer tests; NA with reasons | FQRef | Orchestrator | 0 | 0 |  |
+| REV-C | One bundle review of LADDER-SUM and STAT2: do the outputs equal what the stored tables hold; fixes in place, the desk checks the delta (D172) | S | 0.5 | LADDER-SUM, STAT2 | POST2 | APPROVED or FIXED REV-C | FQRevG | Orchestrator | 0 | 0 |  |
+| POST2 | Run LADDER-SUM and STAT2 on the canonical outputs from the analyses build with its commit recorded; FQConf binds the new slots in the map | S | 0.5 | REV-C | BM1i | Outputs written; the slots bind by key | FQConf | Orchestrator | 0 | 0 |  |
+| BM1i | The desk compiles the [V] set from the canonical run through the slot tool: each number traced to file and key, PEP_MULTIPROT above or below 50% flagged; sent to the manuscript session with the figure paths and captions | M | 1.0 | V1, BM1-A, FIGSET, POST2 | ARC1, RL13-pub | Message delivered; every number traced | Orchestrator | Orchestrator | 0 | 0 |  |
+
+### W65 Archive and close
+
+| ID | Step | Diff | Hrs | Blocked by | Opens | Done-check | Worker | Status | Prog | Cred | ETA |
+|---|---|---|---|---|---|---|---|---|---|---|---|
+| RL13-pub | Publish 2.1.21 on Paulo's word: the release page, README and the merge to master | S | 0.5 | BM1i, RL13g |  | Release page live; digests match | Orchestrator | Paulo | 0 | 0 |  |
+
