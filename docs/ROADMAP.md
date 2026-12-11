@@ -36,11 +36,12 @@ Version 24 delivered 20 of 31 steps, now in the archive: the reference compariso
 | FQLoo (LO) | Sol 6.1 xhigh | LX1 integration: Rule A, Rule B merged, the D158 fallbacks, the D160 scope setting, KO1's rule sets | `D:/FamilyQuant-wt/loo` |
 | FQUniq (UQ) | Sol 6.1 xhigh | Freezes 2.1.21: release branch, notes, full suite, package (RL13 to RL13d) | `D:/FamilyQuant-wt/unique` |
 | FQConf (CJ) | Opus 5.5 xhigh, Juliana's account | Runs the canonical benchmark with its runner (BM1 to BM1e, RC2, PU2, KO2) | `D:/FamilyQuant-wt/conf` |
-| FQKnock (KN) | Opus 5.5 xhigh, Juliana's account | LX1 acceptance on the desk copy (LX1-bench) and Figure 1 from the screens (FIG1) | `D:/FamilyQuant-wt/knock` |
+| FQKnock (KN) | Opus 5.5 xhigh, Juliana's account | Reviews the LX1 integration (LX1-rev), LX1 acceptance on the desk copy (LX1-bench), Figure 1 from the screens (FIG1, rehearsed now on the desk copy) | `D:/FamilyQuant-wt/knock` |
 | FQRevG (RG) | Grok 4.7 xhigh | Reviews Rule B (LX1-B-rev) and approves SEAM1 (SEAM1-rev) | `D:/FamilyQuant-wt/revg` |
-| FQRevK (RK) | Kimi K3.1 Pro | Fixes SEAM1 (text contrast, tied markers) and reviews the LX1 integration (LX1-rev) | `D:/FamilyQuant-wt/revk` |
+| FQRevK (RK) | Kimi K3.1 Pro | Fixes SEAM1 (text contrast, tied markers) | `D:/FamilyQuant-wt/revk` |
+| FQRef (RF) | Sol 6.1 xhigh | Stages the 2.1.21 website folder and the release page (SI5) | `D:/FamilyQuant-wt/ref` |
 
-Any worker may read the collaborator's data (D159); nobody writes in AnaG. FQRef finished its lane in version 24 and has no step here.
+Any worker may read the collaborator's data (D159); nobody writes in AnaG. No worker sits idle: when a lane waits on the critical path, the desk pulls rehearsal, preparation or review forward (Paulo, 12-10 21:57), and the watcher wakes the desk on any worker quiet for 10 minutes.
 
 ## Design rules for the look (hard requirements)
 
@@ -62,7 +63,7 @@ Every row is a small step with its own done-check. A step is done when a reviewe
 |---|---|---|---|---|---|---|---|---|---|---|---|
 | LX1-B-rev | Grok reviews Rule B at 0d1ae575 (fq/v2121-lx1b): the identity gate of 0.89 for windows of 10 residues or fewer, the Swiss-Prot calibration selected on the homology subset, provenance, legacy off; re-runs the calibration from the committed public input | S | 0.7 |  | LX1-rev | APPROVED verdict; calibration re-run gives the same selection and hashes | FQRevG | Orchestrator | 0 | 0 |  |
 | LX1 | Integrate the leak fix on fq/v2121-lx1 (on f27d4b4c): Rule A (a homology-only window at least 50% inside a Pfam domain carried by two or more curated families becomes shared; domain positions' source recorded, targets without positions counted), Rule B merged (0d1ae575), the four D158 fallbacks through the stored mapping, the D160 scope setting (AllRoutes default, IdentifiedOnly override), KO1's seven rule sets, panel B before and after, captions | L | 2.5 |  | LX1-rev | READY LX1 with known-answer tests; Release 0 warnings | FQLoo | Orchestrator | 0 | 0 |  |
-| LX1-rev | Kimi reviews the LX1 integration: Rule A as stated, both scopes, the fallbacks, provenance and legacy, KO1's rule sets, the figures | M | 1.0 | LX1, LX1-B-rev, SEAM1 | LX1-merge | APPROVED verdict | FQRevK | Orchestrator | 0 | 0 |  |
+| LX1-rev | FQKnock (Opus, a different model family from both Sol authors) reviews the LX1 integration: Rule A as stated, both scopes, the fallbacks, provenance and legacy, KO1's rule sets, the figures; it runs the integration on the desk copy too (D159) | M | 1.0 | LX1, LX1-B-rev | LX1-merge | APPROVED verdict | FQKnock | Orchestrator | 0 | 0 |  |
 | LX1-merge | The desk merges LX1 into fq/v2121-analyses after SEAM1; build 0 warnings; focused tests (homology, ladder, sensitivity, resolve, sister audit, coverage) | S | 0.5 | LX1-rev, SEAM1-merge | LX1-bench, RL13, BM1 | Merge commit; focused tests 0 failed | Orchestrator | Orchestrator | 0 | 0 |  |
 | LX1-bench | LX1 acceptance on the desk benchmark copy under BOTH Rule B scopes (D160): full-database shares with every change reported (the 0.05 pp stop reports, it does not halt), FamilyWorld known-answer and decoy rates, KO1 leak per family under old, HR1, HR1 + LX1 identified-only and all-routes with destinations, same-family recovery per step | M | 1.5 | LX1-merge | LX1-scope | Four checks reported under both scopes | FQKnock | Orchestrator | 0 | 0 |  |
 | LX1-scope | Paulo decides Rule B's scope (D160) with LX1-bench's and BM1's numbers in hand: identified-only (the manuscript session's recommendation) or all routes (D154 as written) | L | 0.1 | LX1-bench | RL13-pub | Decision recorded in the roadmap | Paulo | Paulo | 0 | 0 |  |
@@ -79,17 +80,18 @@ Every row is a small step with its own done-check. A step is done when a reviewe
 
 | ID | Step | Diff | Hrs | Blocked by | Opens | Done-check | Worker | Status | Prog | Cred | ETA |
 |---|---|---|---|---|---|---|---|---|---|---|---|
-| RL13 | Release branch fq/v2121-release from the analyses tip after LX1-merge; bump all three version fields to 2.1.21 | S | 0.5 | LX1-merge | RL13b | Version 2.1.21 in the app, core and tests; build 0 warnings | FQUniq | Orchestrator | 0 | 0 |  |
+| RL13 | Release branch fq/v2121-release from the analyses tip now; bump all three version fields to 2.1.21; SEAM1 and LX1 are merged into it as they land | S | 0.5 |  | RL13b | Version 2.1.21 in the app, core and tests; build 0 warnings | FQUniq | Orchestrator | 0 | 0 |  |
 | RL13b | Release notes final from the desk draft (notes/RL13-release-notes-draft.md): Rule B's value 0.89 and its scope setting, the D155 receipt statement, every new command | S | 0.5 | RL13 | RL13c | RELEASE_NOTES.md section; no em or en dash | FQUniq | Orchestrator | 0 | 0 |  |
-| RL13c | Ledger refresh and the full suite on the release commit; the suite line states the receipt skip plainly (D155) | M | 1.5 | RL13b | RL13d | Full suite 0 failed apart from the stated receipt skip | FQUniq | Orchestrator | 0 | 0 |  |
+| RL13c | Ledger refresh and the full suite on the release commit; the suite line states the receipt skip plainly (D155) | M | 1.5 | RL13b, LX1-merge | RL13d | Full suite 0 failed apart from the stated receipt skip | FQUniq | Orchestrator | 0 | 0 |  |
 | RL13d | Package in test mode (Setup.exe and zip), package checks, staged under D:/FamilyQuant-data/release/2.1.21; nothing published | S | 0.7 | RL13c | BM1b | Package checks pass; hashes recorded | FQUniq | Orchestrator | 0 | 0 |  |
-| RL13-pub | Publish 2.1.21 on Paulo's word: flip the D160 default first if he chose identified-only and re-stage; publish the release page, README, merge to master | S | 0.5 | LX1-scope, BM1i |  | Release page live; digests match | Orchestrator | Paulo | 0 | 0 |  |
+| SI5 | Stage the website folder familyquant-2.1.21 (version, one paragraph per new feature, UPLOAD-LIST) and draft the v2.1.21 release page and README change; nothing uploaded or published | S | 1.0 |  | RL13-pub | Folder and drafts written; UPLOAD-LIST against live 2.1.20 | FQRef | Orchestrator | 0 | 0 |  |
+| RL13-pub | Publish 2.1.21 on Paulo's word: flip the D160 default first if he chose identified-only and re-stage; publish the release page, README, merge to master | S | 0.5 | LX1-scope, BM1i, SI5 |  | Release page live; digests match | Orchestrator | Paulo | 0 | 0 |  |
 
 ### W52 The canonical benchmark (D147) and the [V] set
 
 | ID | Step | Diff | Hrs | Blocked by | Opens | Done-check | Worker | Status | Prog | Cred | ETA |
 |---|---|---|---|---|---|---|---|---|---|---|---|
-| BM1 | The BM1 runner final: LX1's rule-set names, both Rule B scopes, the sister-family step, the positions count; dry pass on the analyses build | S | 0.5 | LX1-merge | BM1b | Dry pass clean | FQConf | Orchestrator | 0 | 0 |  |
+| BM1 | The BM1 runner final (LX1's rule-set names, both Rule B scopes, the sister-family step, the positions count) and a REHEARSAL of the canonical chain on today's analyses build: walk, resolve, sisters and Quantify on the desk copy, to time each step, warm the XIC cache and catch runtime faults before the staged run | S | 0.5 |  | BM1b | Rehearsal outputs and timings posted; runner dry pass clean | FQConf | Orchestrator | 0 | 0 |  |
 | BM1b | On the staged build: input hashes before; walk the 11-03 project with her 38-family list and UniProt families | S | 0.7 | BM1, RL13d | BM1c | Walked project; hashes recorded | FQConf | Orchestrator | 0 | 0 |  |
 | BM1c | Resolve panel conflicts (CF1 with VES1) and sister families (CA1): 0 conflicts, every move logged | S | 0.3 | BM1b | BM1d | 0 conflicts; moves.csv, kept.csv, sister_moves.csv | FQConf | Orchestrator | 0 | 0 |  |
 | BM1d | Quantify under both Rule B scopes with her settings (ALC 90, length 7, stretch 5 at 90, isotope ceiling 6, minimum points 5, PatternLab wins) | M | 1.5 | BM1c | BM1e, RC2, PU2, KO2, FIG1 | Two computed projects, provenance names the scope | FQConf | Orchestrator | 0 | 0 |  |
@@ -122,7 +124,7 @@ Every row is a small step with its own done-check. A step is done when a reviewe
 
 ## Critical path
 
-SEAM1 (Kimi) and LX1 (FQLoo) run in parallel; Grok reviews Rule B, then approves SEAM1; Kimi reviews LX1. LX1-merge opens three lines at once: LX1-bench on the desk copy, the freeze (RL13 to RL13d) and the BM1 runner. The freeze no longer waits for LX1-bench, which only measures and reports (D160). The staged build then runs the canonical benchmark (BM1b to BM1e, RC2, PU2, KO2) under both scopes; FIG1 starts as soon as BM1d's projects exist. The [V] set (BM1i) ends the paper's numbers; publication waits for Paulo's scope choice and his word.
+SEAM1 (Kimi) and LX1 (FQLoo) run in parallel; Grok reviews Rule B, then approves SEAM1; FQKnock reviews LX1, so no review waits for another. Meanwhile the freeze is prepared (RL13, RL13b) and the canonical chain is rehearsed on today's build (BM1). LX1-merge opens the full suite (RL13c) and LX1-bench. The freeze no longer waits for LX1-bench, which only measures and reports (D160). The staged build then runs the canonical benchmark (BM1b to BM1e, RC2, PU2, KO2) under both scopes; FIG1 starts as soon as BM1d's projects exist. The [V] set (BM1i) ends the paper's numbers; publication waits for Paulo's scope choice and his word.
 
 ## Paulo's decisions
 
