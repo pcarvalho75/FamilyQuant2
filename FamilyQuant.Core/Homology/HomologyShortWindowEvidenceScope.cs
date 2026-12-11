@@ -13,10 +13,10 @@ public static class HomologyShortWindowEvidenceScopes
         _ => throw new ArgumentOutOfRangeException(nameof(scope)),
     };
 
-    public static HomologyShortWindowEvidenceScope Parse(string value) => value switch
+    public static HomologyShortWindowEvidenceScope Parse(string value, string optionName = "ShortWindowEvidenceScope") => value switch
     {
         _ when string.Equals(value, nameof(HomologyShortWindowEvidenceScope.AllRoutes), StringComparison.OrdinalIgnoreCase) => HomologyShortWindowEvidenceScope.AllRoutes,
         _ when string.Equals(value, nameof(HomologyShortWindowEvidenceScope.IdentifiedOnly), StringComparison.OrdinalIgnoreCase) => HomologyShortWindowEvidenceScope.IdentifiedOnly,
-        _ => throw new ArgumentException("ShortWindowEvidenceScope must be AllRoutes or IdentifiedOnly.", nameof(value)),
+        _ => throw new ArgumentException(optionName + " must be AllRoutes or IdentifiedOnly.", nameof(value)),
     };
 }

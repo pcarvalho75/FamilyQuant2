@@ -93,7 +93,8 @@ namespace FamilyQuant
             + (sharedDomainAttribution == null ? string.Empty : "; " + sharedDomainAttribution.Version
                 + ": homology-only windows overlapping at least "
                 + (100 * sharedDomainAttribution.MinimumOverlapFraction).ToString("0.###", System.Globalization.CultureInfo.InvariantCulture)
-                + "% of one Pfam instance shared by two or more curated families remain shared; exact containment is unchanged")
+                + "% of one Pfam instance shared by two or more curated families remain shared; scope "
+                + Homology.HomologyShortWindowEvidenceScopes.Label(sharedDomainAttribution.Scope) + "; exact containment is unchanged")
             + (shortWindowEvidence == null ? string.Empty : "; " + shortWindowEvidence.Method);
 
         /// <summary>D150: whether a hit credits its protein under the minimum homology length. Exact containment

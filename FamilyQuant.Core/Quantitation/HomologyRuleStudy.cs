@@ -42,18 +42,8 @@ public static class HomologyRuleStudy
         baseline.MinimumHomologyLength ??= HomologyDefaults.StoredDeNovoMinimumLength(manifest) ?? new DeNovoFilterCriteria().MinLength;
         baseline.SharedDomainAttribution = null;
         baseline.ShortWindowEvidence = null;
-        var combined = baseline.Clone(); combined.SharedDomainAttribution = new();
-        var options = new List<(string Name, HomologyOptions Options)> { ("HR1", baseline), ("HR1+A", combined) };
         var evidence = manifest.FamilyMapping?.ShortWindowEvidence?.Clone() ?? HomologyShortWindowEvidenceDefaults.Create();
-        if (evidence != null)
-        {
-            foreach (bool withA in new[] { false, true })
-                foreach (var scope in new[] { HomologyShortWindowEvidenceScope.IdentifiedOnly, HomologyShortWindowEvidenceScope.AllRoutes })
-                {
-                    var configured = (withA ? combined : baseline).Clone(); configured.ShortWindowEvidence = evidence.WithScope(scope);
-                    options.Add((WithholdingLadder.EvidenceRuleKey(withA, scope), configured));
-                }
-        }
+        var options = WithholdingLadder.RuleProfiles(baseline, evidence).Select(p => (Name: p.Key, p.Options)).ToArray();
         var prepared = FamilyEnvelopeQuant.PreparePeptides(rows);
         var names = FamilyNaming.Names(file.MyExtendedFastaItems.Where(p => !SequenceLabels.IsDecoy(p.SequenceIdentifier)));
         var mapped = options.Select(rule =>
@@ -91,9 +81,21 @@ public static class HomologyRuleStudy
                         run.MeasuredSignal > 0 ? signalB / run.MeasuredSignal : null));
                 }
         }
-        var comparisons = mapped.Length == 2 ? new[] { (Before: 0, After: 1) }
-            : new[] { (Before: 0, After: 1), (Before: 0, After: 2), (Before: 0, After: 3), (Before: 1, After: 4),
-                (Before: 1, After: 5), (Before: 2, After: 4), (Before: 3, After: 5) };
+        var comparisons = new List<(int Before, int After)>();
+        int Index(HomologyShortWindowEvidenceScope? a, HomologyShortWindowEvidenceScope? b) =>
+            Array.FindIndex(mapped, p => p.Name == WithholdingLadder.EvidenceRuleKey(a, b));
+        foreach (var a in new[] { HomologyShortWindowEvidenceScope.AllRoutes, HomologyShortWindowEvidenceScope.IdentifiedOnly })
+            comparisons.Add((0, Index(a, null)));
+        if (evidence != null)
+            foreach (var b in new[] { HomologyShortWindowEvidenceScope.IdentifiedOnly, HomologyShortWindowEvidenceScope.AllRoutes })
+            {
+                comparisons.Add((0, Index(null, b)));
+                foreach (var a in new[] { HomologyShortWindowEvidenceScope.IdentifiedOnly, HomologyShortWindowEvidenceScope.AllRoutes })
+                {
+                    comparisons.Add((Index(a, null), Index(a, b)));
+                    comparisons.Add((Index(null, b), Index(a, b)));
+                }
+            }
         var transitions = comparisons.Select(pair =>
         {
             var a = mapped[pair.Before]; var b = mapped[pair.After];

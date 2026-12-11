@@ -12,6 +12,10 @@ public static class HomologyLeakRulesHelp
         + "Fragments of one instance count together without filling their gaps; separate repeated instances are not pooled. "
         + "The check uses stored positions only after their source-sequence hash matches. Missing, unfetched or mismatched positions "
         + "do not trigger it and their counts are reported, both as query/target opportunities and distinct proteins, with per-family counts.\n\n"
+        + "New computations use Rule A in " + HomologyShortWindowEvidenceScopes.Label(SharedDomainAttributionDefaults.DefaultScope)
+        + " scope. Identified-only applies the domain rule to identified homology rescue while de novo keeps its own gates. "
+        + "All-routes is a recorded alternative. Missing-position counts concern only routes where the recorded domain scope is active. "
+        + "Saved projects retain their recorded scope; older projects without Rule A keep it off.\n\n"
         + "New computations record Rule B in " + HomologyShortWindowEvidenceScopes.Label(HomologyShortWindowEvidenceDefaults.DefaultScope)
         + " scope: at least " + HomologyShortWindowEvidenceDefaults.Minimum.ToString("R", CultureInfo.InvariantCulture)
         + " I/L-folded identity in the reported aligned window for homology windows of ten residues or fewer. Exact containment stays exempt. "
