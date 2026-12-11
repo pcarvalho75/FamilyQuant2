@@ -185,10 +185,10 @@ internal static partial class Program
             _ => new[] { 0, 1, 2, 3 }, f => "F" + f);
         var fullByRule = WithholdingLadder.Tables(combinedLadder).Single(t => t.FileName == "rule_full_database_by_rule.csv");
         var sensitivity = WithholdingLadder.Tables(combinedLadder).Single(t => t.FileName == "rule_sensitivity.csv");
-        Check("RA-DEF Off primary caption states B's actual minimum while S7 retains every named alternative",
-            combinedCaption.Contains(combinedLadder.RuleKey, StringComparison.Ordinal)
-            && combinedCaption.Contains("HR1+B identified-only", StringComparison.Ordinal) && combinedCaption.Contains("Rule B", StringComparison.Ordinal)
-            && combinedCaption.Contains("0.95", StringComparison.Ordinal) && combinedCaption.Contains("Rule A is off", StringComparison.Ordinal)
+        Check("LX1 and RA-DEF captions name the Off primary rule and B's actual minimum while S7 retains every named rule",
+            combinedCaption.Contains(combinedLadder.RuleKey, StringComparison.Ordinal) && combinedLadder.RuleKey.StartsWith("HR1+B ", StringComparison.Ordinal)
+            && combinedCaption.Contains("Rule B", StringComparison.Ordinal) && combinedCaption.Contains("0.95", StringComparison.Ordinal)
+            && !combinedLadder.RuleKey.Contains("+A", StringComparison.Ordinal) && !combinedCaption.Contains("Rule set: HR1+A", StringComparison.Ordinal)
             && scopeRules.All(rule => fullByRule.Rows.Any(r => r[0] == "HR1" && r[1] == rule) && sensitivity.Rows.Any(r => r[2] == rule)), combinedCaption);
         var strongBManifest = new QuantManifest { FamilyMapping = FamilyEnvelopeQuant.ProvenanceForScience(withheld, .8, null, 7,
             new HomologyShortWindowEvidenceOptions { Form = HomologyShortWindowEvidenceForm.ShortWindowIdentity, Minimum = .89 }) };
