@@ -49,7 +49,8 @@ internal static partial class Program
             CoreAssemblySha256 = FileFingerprint.Sha256(typeof(ShortWindowCalibrationFigure).Assembly.Location),
             record.InputSha256, record.Form, record.Minimum, MeasuredScope = record.Scope,
             ProductionDefaultScope = HomologyShortWindowEvidenceDefaults.DefaultScope, Rows = record.Curve.Count,
-            Figures = files.Select(f => new { f.Svg, f.Png, f.Pdf }).ToArray(),
+            MinimumDisplayedAcceptedWeight = ShortWindowCalibrationFigure.MinimumDisplayedAcceptedWeight, ErrorAxesShared = true,
+            Figures = files.Select(f => new { f.Svg, f.Png, f.Pdf, f.Caption, f.SourceStudy }).ToArray(),
         }, new JsonSerializerOptions { WriteIndented = true }), new UTF8Encoding(false));
         Console.WriteLine("Calibration figure: " + output);
         Console.WriteLine("Full curve rows: " + record.Curve.Count.ToString(CultureInfo.InvariantCulture) + "; recorded selection " + record.Form + " " + record.Minimum.ToString("R", CultureInfo.InvariantCulture));
@@ -65,7 +66,7 @@ internal static partial class Program
         {
             int extra = population == "all" ? 2 : 0, count = 8 + extra;
             void Add(HomologyShortWindowEvidenceForm? form, double? minimum, decimal same, decimal wrong) =>
-                result.Curve.Add(new(form, minimum, count, same + extra, wrong, 0, 8 - same - wrong, population, count));
+                result.Curve.Add(new(form, minimum, count * 10, (same + extra) * 10, wrong * 10, 0, (8 - same - wrong) * 10, population, count * 10));
             Add(null, null, 6, 2);
             foreach (var (minimum, same, wrong) in new[] { (0d, 6m, 2m), (1d, 4m, 2m), (2d, 2m, 1m), (3d, 1m, 0m), (100d, 0m, 0m) })
                 Add(HomologyShortWindowEvidenceForm.Pam30MsPerResidue, minimum, same, wrong);
@@ -83,6 +84,20 @@ internal static partial class Program
         {
             var figure = ShortWindowCalibrationFigure.Build(source, size);
             var xml = XDocument.Parse(figure.BuildSvg());
+            Check("PF2-S3 both widths use a compact two-by-two layout " + size, figure.HeightMm <= 180);
+            var errorAxes = xml.Descendants().Where(e => (string?)e.Attribute("data-rate-kind") == "accepted wrong").ToArray();
+            Check("PF2-S3 all four error plots state the same y range " + size, errorAxes.Length == 4
+                && errorAxes.Select(e => (string?)e.Attribute("data-y-ceiling")).Distinct().Count() == 1);
+            Check("PF2-S3 x axes name both quantities " + size, xml.Descendants().Any(e => e.Value == "Identity fraction")
+                && xml.Descendants().Any(e => e.Value.Contains("PAM30MS score per", StringComparison.Ordinal)));
+            Check("PF2-S3 x ticks use explicit round numeric values " + size,
+                xml.Descendants().Count(e => (string?)e.Attribute("data-axis") == "x") >= 12
+                && xml.Descendants().Where(e => (string?)e.Attribute("data-axis") == "x").All(e =>
+                {
+                    double value = double.Parse((string)e.Attribute("data-value")!, CultureInfo.InvariantCulture);
+                    double multiple = (string?)e.Attribute("data-axis-form") == "Pam30MsPerResidue" ? value : 20 * value;
+                    return Math.Abs(multiple - Math.Round(multiple)) < 1e-9;
+                }));
             Check("S3 both populations and both forms have separate recovery and error plots " + size,
                 xml.Descendants().Count(e => e.Name.LocalName == "text" && e.Value == "Same-family recovery (%)") == 4
                 && xml.Descendants().Count(e => e.Name.LocalName == "text" && e.Value == "Wrong among accepted (%)") == 4);
@@ -104,12 +119,29 @@ internal static partial class Program
         Check("S3 rates use the population denominator and accepted-credit denominator separately",
             selectedAll[9] == "60" && selectedNeeded[9] == "50" && selectedAll[10] == "0" && selectedNeeded[10] == "0");
         Check("S3 building and exporting the curve does not alter its frozen evidence", before == JsonSerializer.Serialize(source));
+        var sparse = CalibrationFigureFixture();
+        sparse.Curve.Add(new(HomologyShortWindowEvidenceForm.Pam30MsPerResidue, 2.5, 80, .1m, .9m, 0, 79, "homology_needed", 80));
+        string sparseBefore = JsonSerializer.Serialize(sparse);
+        var sparseSvg = XDocument.Parse(ShortWindowCalibrationFigure.Build(sparse, PublicationSize.SingleColumn).BuildSvg());
+        Check("PF2-S3 low accepted weight hides only the error point and retains recovery/source counts",
+            !sparseSvg.Descendants().Any(e => (string?)e.Attribute("data-label") == "accepted wrong" && (string?)e.Attribute("data-minimum") == "2.5")
+            && sparseSvg.Descendants().Any(e => (string?)e.Attribute("data-label") == "recovery" && (string?)e.Attribute("data-minimum") == "2.5")
+            && ShortWindowCalibrationFigure.SourceDataCsv(sparse).Split('\n').Single(line => line.StartsWith("homology_needed,Pam30MsPerResidue,2.5,", StringComparison.Ordinal))
+                .TrimEnd('\r').EndsWith(",1.0,false", StringComparison.Ordinal)
+            && ShortWindowCalibrationFigure.SourceDataCsv(sparse).Split('\n').Single(line => line.StartsWith("homology_needed,Pam30MsPerResidue,2.5,", StringComparison.Ordinal)).Split(',')[10] == "90"
+            && sparseBefore == JsonSerializer.Serialize(sparse));
+        Check("PF2-S3 the accepted-weight display floor is inclusive", sparseSvg.Descendants().Any(e => (string?)e.Attribute("data-label") == "accepted wrong"
+            && (string?)e.Attribute("data-minimum") == "3" && (string?)e.Attribute("data-accepted-weight") == "10"));
         string input = Path.Combine(folder, "fixture-" + Guid.NewGuid().ToString("N") + ".json");
         File.WriteAllText(input, before); string hash = FileFingerprint.Sha256(input);
         string output = Path.Combine(folder, "native-" + Guid.NewGuid().ToString("N"));
         Check("S3 native command writes both print widths, complete source data and matching provenance", RunCalibrationFigure(new[] { "--calibration-figure", input, output }) == 0
             && new[] { "calibration_85mm.svg", "calibration_85mm.png", "calibration_85mm.pdf", "calibration_175mm.svg", "calibration_175mm.png", "calibration_175mm.pdf", "caption.txt", "source_data.csv", "provenance.json" }
                 .All(name => File.Exists(Path.Combine(output, name))) && FileFingerprint.Sha256(input) == hash);
+        Check("PF2-S3 every width has a complete caption no longer than 1200 characters", new[] { "85mm", "175mm" }.All(width =>
+            File.Exists(Path.Combine(output, "calibration_" + width + ".caption.txt"))
+            && File.ReadAllText(Path.Combine(output, "calibration_" + width + ".caption.txt")) is { Length: >= 200 and <= 1200 } caption
+            && caption.Contains("Recovery is", StringComparison.Ordinal) && caption.Contains(width[..^2] + " mm", StringComparison.Ordinal)));
         var invalid = CalibrationFigureFixture(); invalid.Curve.RemoveAll(p => p.Population == "homology_needed");
         Check("S3 refuses a missing population instead of drawing a partial calibration", Throws<ArgumentException>(() => ShortWindowCalibrationFigure.Validate(invalid)));
         var infeasible = CalibrationFigureFixture(); infeasible.Minimum = .8;
