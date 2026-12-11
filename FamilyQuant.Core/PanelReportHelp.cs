@@ -81,6 +81,37 @@ public static class PanelReportHelp
         between panel keys or mixes panel and outside members stays a separate
         flagged row rather than being assigned or added to Others.
 
+        Such a mix usually means Apply grouping gave a list row the number of an
+        earlier family whose other members the new proposal does not place.
+        Resolving panel conflicts by the evidence reads the current proposal for
+        each member: applied members stay; a member the proposal places in
+        another row joins the one family that holds that row; members its rules
+        leave outside the list move to a new locked family named after their
+        proteins, one for each source family and destination (in scope outside
+        the list, outside the scope, or a database contaminant). A member the
+        proposal cannot place (a tie, contradictory rows or a missing neighbour
+        result) and a protein moved by hand after Apply grouping are not moved;
+        they are listed with their reasons for review. One exception follows the
+        domain evidence: a member refused only because it also carries a domain
+        another row lists stays in its family's row when its own links name that
+        row and the Pfam domains of every member support that row alone; the
+        refusal is recorded as overruled. A figure colour stored
+        for a resolved family moves with it to its list row, unless that row
+        already has one. The resolution is one Undo step, and a project with no
+        conflict is left as it is.
+
+        A sister audit lists families outside every list row that share a row's
+        Pfam domain or a row member's UniProt family. It explains the same-protein-
+        type decision and why the current proposal left them out. Stored shares
+        are available only where membership agrees with the quantified project.
+        FamilyQuant.Tests.exe --curation-sister-audit input.fqproj fresh-outdir
+        reads the project without changing it; --shares quantified.fqproj can
+        supply those stored shares. --resolve-sister-families uses the same input
+        arguments and writes a resolved copy: compatible sisters join the row's
+        family, or a row without a holder takes its largest compatible sister.
+        Joined sisters do not add new evidence for a cascade. Ambiguous and
+        hand-moved cases stay for review, and the resolution is one Undo step.
+
         Sensitivity comparisons, when stored, show how results change with the
         selected shared-peptide policy and de novo cutoff. A missing combination
         is unavailable, not an invented result. Count in every family overlaps:

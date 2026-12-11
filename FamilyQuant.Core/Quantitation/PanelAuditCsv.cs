@@ -146,6 +146,7 @@ namespace FamilyQuant
             if (Has(PanelAssignmentEvidenceKind.AddedByHand)) parts.Add("Added by hand");
             if (Has(PanelAssignmentEvidenceKind.MovedByYou)) parts.Add(PanelMembershipEdit.MovedByYou);
             if (Has(PanelAssignmentEvidenceKind.RegroupedByWords)) parts.Add(PanelMembershipEdit.RegroupedByWords);
+            if (Has(PanelAssignmentEvidenceKind.ResolvedByEvidence)) parts.Add(PanelMembershipEdit.ResolvedByEvidence);
             string evidence = string.Join(" | ", parts);
             if (!assignment.IsApplied && evidence.Length > 0) evidence = "Considered, not applied: " + evidence;
             return new PanelFamilyAuditEvidence { ProteinIndex = assignment.ProteinIndex, Identifier = assignment.Identifier,

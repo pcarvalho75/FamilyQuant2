@@ -57,9 +57,11 @@ namespace FamilyQuant
             // and every other caller of it, are unchanged.
             Homology.HomologyOptions effective = (options ?? new Homology.HomologyOptions()).Clone();
             effective.TopHitsPerPeptide = int.MaxValue;
+            effective.CreditRoute = Homology.HomologyQueryRole.DeNovo;
             if (effective.Science != null) effective.Science.QueryRole = Homology.HomologyQueryRole.DeNovo;
             Homology.HomologyOptions identifiedOptions = effective.Clone();
             identifiedOptions.BestScoreOnly = identifiedBestScoreOnly;
+            identifiedOptions.CreditRoute = Homology.HomologyQueryRole.Identified;
             if (identifiedOptions.Science != null) identifiedOptions.Science.QueryRole = Homology.HomologyQueryRole.Identified;
             var hits = new CurationHomologyHits
             {
@@ -97,7 +99,9 @@ namespace FamilyQuant
                     progressStage: progressPrefix + "-" + side,
                     progressLabel: (side == NativeQuantFractions.SideIdentified ? "Identified" : "De novo") + " peptides searched", progressBatchSize: 128))
                 {
-                    int[] proteins = r.Hits.Select(h => h.ProteinId).Distinct(StringComparer.Ordinal).Select(id =>
+                    // D150: below the minimum homology length only exact containment credits a protein, on both sides.
+                    List<Homology.HomologyHit> credited = r.Hits.Where(h => CreditsAtLength(r.NormalizedPeptide, h, sideOptions.MinimumHomologyLength)).ToList();
+                    int[] proteins = credited.Select(h => h.ProteinId).Distinct(StringComparer.Ordinal).Select(id =>
                     {
                         if (!proteinIndex.TryGetValue(id, out int i))
                         {
@@ -109,7 +113,7 @@ namespace FamilyQuant
                     // The same key MapToFamilies gives the assignment.
                     string key = r.IsRejected ? r.Peptide : r.NormalizedPeptide;
                     compact.Add((key, proteins));
-                    var offsets = r.Hits.GroupBy(h => h.ProteinId, StringComparer.Ordinal)
+                    var offsets = credited.GroupBy(h => h.ProteinId, StringComparer.Ordinal)
                         .ToDictionary(g => g.Key, g => g.First().Offset, StringComparer.Ordinal);
                     hits.RecordLocalizationOffsets(side, key, proteins, proteins.Select(i => offsets[proteinIds[i]]).ToArray());
                 }
@@ -160,11 +164,24 @@ namespace FamilyQuant
                 if (item == null || string.IsNullOrEmpty(item.SequenceIdentifier)) continue;
                 if (!byIdentifier.ContainsKey(item.SequenceIdentifier)) byIdentifier.Add(item.SequenceIdentifier, item);
             }
+            effective.SharedDomainAttribution?.Validate();
+            var domainContext = effective.SharedDomainAttribution == null ? null
+                : effective.SharedDomainContext ?? new SharedDomainAttributionContext(curation);
+            var domainAudit = new SharedDomainAuditBuilder(domainContext?.ContextFingerprint ?? "");
 
             void MapSide(List<(string Key, int[] Proteins)> sideHits, Dictionary<string, IReadOnlyList<int>> map)
             {
+                bool identified = ReferenceEquals(sideHits, hits.Identified);
                 foreach ((string key, int[] proteins) in sideHits)
                 {
+                    if (domainContext != null && effective.SharedDomainAttribution!.AppliesTo(identified
+                        ? Homology.HomologyQueryRole.Identified : Homology.HomologyQueryRole.DeNovo))
+                    {
+                        string side = identified ? NativeQuantFractions.SideIdentified : NativeQuantFractions.SideDeNovo;
+                        map[key] = domainContext.Resolve(side, key, proteins.Select(p => hits.ProteinIds[p]).ToArray(),
+                            hits.LocalizationOffsets(side, key), byIdentifier, domainAudit).Families;
+                        continue;
+                    }
                     var families = new SortedSet<int>();
                     foreach (int p in proteins)
                         if (byIdentifier.TryGetValue(hits.ProteinIds[p], out FastaItemExtended? item)) families.Add(item.UserID);
@@ -174,6 +191,7 @@ namespace FamilyQuant
 
             MapSide(hits.Identified, attribution.IdentifiedBySequence);
             MapSide(hits.DeNovo, attribution.DeNovoBySequence);
+            if (domainContext != null) attribution.SharedDomainAudit = domainAudit.Build();
 
             // The annotation, else the most frequent protein name (FamilyNaming), not the first member's.
             foreach (KeyValuePair<int, string> name in FamilyNaming.Names(targets))

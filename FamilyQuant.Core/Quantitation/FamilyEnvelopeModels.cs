@@ -271,6 +271,22 @@ namespace FamilyQuant
         /// <summary>Absent in legacy projects: retain their original OFF semantics on reopen.</summary>
         [System.Text.Json.Serialization.JsonIgnore(Condition = System.Text.Json.Serialization.JsonIgnoreCondition.WhenWritingNull)]
         public Homology.HomologyScienceOptions? Science { get; set; }
+        /// <summary>D150: the minimum length of a credit by homology (<see cref="Homology.HomologyOptions.MinimumHomologyLength"/>).
+        /// Absent in projects computed before D150: no minimum on reopen.</summary>
+        [System.Text.Json.Serialization.JsonIgnore(Condition = System.Text.Json.Serialization.JsonIgnoreCondition.WhenWritingNull)]
+        public int? MinimumHomologyLength { get; set; }
+        [System.Text.Json.Serialization.JsonIgnore(Condition = System.Text.Json.Serialization.JsonIgnoreCondition.WhenWritingNull)]
+        public Homology.SharedDomainAttributionOptions? SharedDomainAttribution { get; set; }
+        /// <summary>Explicit Off; absent with no rule retains legacy unconfigured semantics.</summary>
+        [System.Text.Json.Serialization.JsonIgnore(Condition = System.Text.Json.Serialization.JsonIgnoreCondition.WhenWritingNull)]
+        public Homology.SharedDomainAttributionScope? SharedDomainAttributionScope { get; set; }
+        [System.Text.Json.Serialization.JsonIgnore(Condition = System.Text.Json.Serialization.JsonIgnoreCondition.WhenWritingNull)]
+        public SharedDomainRuleAudit? SharedDomainCoverage { get; set; }
+        [System.Text.Json.Serialization.JsonIgnore(Condition = System.Text.Json.Serialization.JsonIgnoreCondition.WhenWritingNull)]
+        public string? SharedDomainContextSha256 { get; set; }
+        /// <summary>D154 Rule B; absent means OFF for legacy projects.</summary>
+        [System.Text.Json.Serialization.JsonIgnore(Condition = System.Text.Json.Serialization.JsonIgnoreCondition.WhenWritingNull)]
+        public Homology.HomologyShortWindowEvidenceOptions? ShortWindowEvidence { get; set; }
     }
 
     /// <summary>The homology hits of a quant's peptides against a curation's proteins, independent of the
@@ -300,6 +316,7 @@ namespace FamilyQuant
     /// </summary>
     public sealed class PeptideFamilyAttribution
     {
+        public SharedDomainRuleAudit? SharedDomainAudit { get; internal set; }
         [System.Text.Json.Serialization.JsonIgnore(Condition = System.Text.Json.Serialization.JsonIgnoreCondition.WhenWritingNull)]
         public string? MembershipSha256 { get; internal set; }
         public Dictionary<string, IReadOnlyList<int>> IdentifiedBySequence { get; } =

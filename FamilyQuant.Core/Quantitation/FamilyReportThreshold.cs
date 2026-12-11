@@ -130,6 +130,11 @@ namespace FamilyQuant
             return result;
         }
 
+        /// <summary>Native per-run aggregation for explicit figure groups. Statistics use the same
+        /// implementation as the report's Others and contaminant rows.</summary>
+        public static FamilyReportAggregate Combine(FamilyRunSharesResult source, IEnumerable<FamilyRunShareSummary> families) =>
+            Aggregate(source, families.ToList());
+
         private static FamilyReportAggregate Aggregate(FamilyRunSharesResult source, List<FamilyRunShareSummary> families)
         {
             var result = new FamilyReportAggregate { Families = families };

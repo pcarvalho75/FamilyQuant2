@@ -17,7 +17,8 @@ internal static partial class Program
     private sealed record QuantifyScreenConfiguration(string Project, string Raw, string Sepro, string DeNovo, string Cache, string Output,
         bool SaveProject = false, int? IsotopeCeiling = null, int? MinimumPoints = null, double? PeaksMinimumAlc = null,
         string? DeNovoMode = null, double? DeepNovoMinimumScore = null, int? MinimumLength = null,
-        int? StretchLength = null, double? StretchFloor = null, bool? PatternLabWins = null);
+        int? StretchLength = null, double? StretchFloor = null, bool? PatternLabWins = null, string? ShortWindowEvidenceScope = null,
+        string? SharedDomainAttributionScope = null);
 
     [TestCommandTable]
     private static IEnumerable<TestCommand> QuantifyScreenRunCommands() =>
@@ -43,6 +44,10 @@ internal static partial class Program
             EnsureApplication();
             var config = JsonSerializer.Deserialize<QuantifyScreenConfiguration>(File.ReadAllText(configuration),
                 new JsonSerializerOptions { PropertyNameCaseInsensitive = true }) ?? throw new InvalidDataException("Missing compute configuration.");
+            var evidenceScope = config.ShortWindowEvidenceScope == null ? (Homology.HomologyShortWindowEvidenceScope?)null
+                : Homology.HomologyShortWindowEvidenceScopes.Parse(config.ShortWindowEvidenceScope);
+            var domainScope = config.SharedDomainAttributionScope == null ? (Homology.SharedDomainAttributionScope?)null
+                : Homology.SharedDomainAttributionScopes.Parse(config.SharedDomainAttributionScope);
             string destination = Path.GetFullPath(config.Output);
             if (Directory.Exists(destination) || File.Exists(destination)) throw new IOException("Use a fresh output directory.");
             Directory.CreateDirectory(destination); output = destination;
@@ -54,6 +59,17 @@ internal static partial class Program
                     token.ThrowIfCancellationRequested();
                     request.Options.CacheDirectory = Path.GetFullPath(config.Cache);
                     request.Options.SpectrumComparisonCsvPath = Path.Combine(destination, "spectrum.csv");
+                    if (domainScope is { } aScope)
+                    {
+                        request.Options.FamilyMappingOptions ??= Homology.HomologyDefaults.ForNewCompute();
+                        Homology.SharedDomainAttributionScopes.Apply(request.Options.FamilyMappingOptions, aScope);
+                    }
+                    if (evidenceScope is { } scope)
+                    {
+                        request.Options.FamilyMappingOptions ??= Homology.HomologyDefaults.ForNewCompute();
+                        var rule = request.Options.FamilyMappingOptions.ShortWindowEvidence ?? Homology.HomologyShortWindowEvidenceDefaults.Create()!;
+                        request.Options.FamilyMappingOptions.ShortWindowEvidence = rule.WithScope(scope);
+                    }
                     syntheticOptions?.Invoke(request.Options);
                     return FullXicComputer.ComputeFullXic(request.RawDirectory, request.SeproPackage, request.DeNovoDirectory,
                         request.Options, progress: message => { token.ThrowIfCancellationRequested(); messages.Report(message); }, operation: request.Operation);
@@ -73,6 +89,8 @@ internal static partial class Program
                 DeNovoMode = model.Filters.ModeTag, model.Filters.PeaksMinimumAlc, model.Filters.DeepNovoMinimumScore,
                 model.Filters.MinimumLength, model.Filters.StretchLength, model.Filters.StretchFloor,
                 IsotopeCeiling = model.IsotopeCount, MinimumPoints = model.MinPointsForQuant, PatternLabWins = model.PatternLabWinsScanConflicts,
+                ShortWindowEvidenceScope = (evidenceScope ?? Homology.HomologyShortWindowEvidenceDefaults.DefaultScope).ToString(),
+                SharedDomainAttributionScope = domainScope?.ToString() ?? Homology.SharedDomainAttributionDefaults.DefaultScope.ToString(),
             };
             Console.WriteLine("SETTINGS " + JsonSerializer.Serialize(settings));
             var grid = new Grid(); var screen = new QuantifyControl(model); grid.Children.Add(screen);
@@ -140,7 +158,8 @@ internal static partial class Program
                 DetectedAreaByNeutralMass = new double[NeutralMassRanges.Count], NeutralMassBinWidth = NeutralMassRanges.Width }, fingerprint });
         var config = new QuantifyScreenConfiguration(project, raw, package, source, cache, Path.Combine(root, "output"),
             SaveProject: true, IsotopeCeiling: 6, MinimumPoints: 5, PeaksMinimumAlc: 90, DeNovoMode: "peaks-all",
-            DeepNovoMinimumScore: 80, MinimumLength: 7, StretchLength: 5, StretchFloor: 90, PatternLabWins: true);
+            DeepNovoMinimumScore: 80, MinimumLength: 7, StretchLength: 5, StretchFloor: 90, PatternLabWins: true, ShortWindowEvidenceScope: "AllRoutes",
+            SharedDomainAttributionScope: "AllRoutes");
         string json = Path.Combine(root, "compute.json"); File.WriteAllText(json, JsonSerializer.Serialize(config));
         int uiThread = Environment.CurrentManagedThreadId; bool worker = false, requestedSettings = false;
         void SyntheticOptions(FullXicOptions options)
@@ -149,7 +168,9 @@ internal static partial class Program
             requestedSettings = options.IsotopeCount == 6 && options.MinPointsForQuant == 5 && options.PatternLabWinsScanConflicts
                 && options.DeNovoCriteria.MinLength == 7 && options.DeNovoCriteria.StretchLength == 5 && options.DeNovoCriteria.StretchFloor == 90
                 && options.DeNovoSelections is { Count: 1 } && options.DeNovoSelections[0].Source == DeNovoSource.DeNovoAll
-                && options.DeNovoSelections[0].MinimumConfidence == 90;
+                && options.DeNovoSelections[0].MinimumConfidence == 90
+                && options.FamilyMappingOptions?.ShortWindowEvidence?.Scope == Homology.HomologyShortWindowEvidenceScope.AllRoutes
+                && options.FamilyMappingOptions?.SharedDomainAttribution?.Scope == Homology.HomologyShortWindowEvidenceScope.AllRoutes;
             typeof(FullXicOptions).GetProperty("ReadTicArea", BindingFlags.NonPublic | BindingFlags.Instance)!.SetValue(options, (Func<string, double>)(_ => 1000));
         }
         var console = Console.Out; var printed = new StringWriter(CultureInfo.InvariantCulture); int exit;
@@ -174,13 +195,81 @@ internal static partial class Program
         {
             var result = ProjectStore.ReadFqproj(Path.Combine(config.Output, "computed.fqproj"));
             Check("QX4-tool optional settings and SaveProject reach the actual stored result", result.quant.Count == 1
-                && result.manifest.IsotopeCount == 6 && result.manifest.MinPointsForQuant == 5 && result.manifest.DeNovoInputs.All(row => row.MinimumConfidence == 90));
+                && result.manifest.IsotopeCount == 6 && result.manifest.MinPointsForQuant == 5 && result.manifest.DeNovoInputs.All(row => row.MinimumConfidence == 90)
+                && result.manifest.FamilyMapping?.ShortWindowEvidence?.Scope == Homology.HomologyShortWindowEvidenceScope.AllRoutes
+                && result.manifest.FamilyMapping?.SharedDomainAttribution?.Scope == Homology.HomologyShortWindowEvidenceScope.AllRoutes);
         }
         else Check("QX4-tool optional settings and SaveProject reach the actual stored result", false);
+        config = config with { Output = Path.Combine(root, "off"), SharedDomainAttributionScope = "Off" };
+        File.WriteAllText(json, JsonSerializer.Serialize(config));
+        var offPrinted = new StringWriter(CultureInfo.InvariantCulture); bool offRequested = false;
+        int offExit;
+        try
+        {
+            Console.SetOut(offPrinted);
+            offExit = QuantifyScreenRun(json, options =>
+            {
+                SyntheticOptions(options);
+                offRequested = options.FamilyMappingOptions?.SharedDomainAttribution == null;
+            });
+        }
+        finally { Console.SetOut(console); }
+        Check("LXA-off native compute accepts Off and leaves Rule A unconfigured", offExit == 0 && offRequested);
+        Check("LXA-off SETTINGS prints the explicit Off selection", offPrinted.ToString().Contains("\"SharedDomainAttributionScope\":\"Off\"", StringComparison.Ordinal));
+        string offProject = Path.Combine(config.Output, "computed.fqproj");
+        if (offExit == 0)
+        {
+            var off = ProjectStore.ReadFqproj(offProject);
+            string mapping = JsonSerializer.Serialize(off.manifest.FamilyMapping);
+            using var record = JsonDocument.Parse(mapping);
+            Check("LXA-off saved project records Off and reopens with no Rule A", off.manifest.FamilyMapping?.SharedDomainAttribution == null
+                && Homology.HomologyDefaults.ForStoredMapping(off.manifest.FamilyMapping).SharedDomainAttribution == null
+                && record.RootElement.TryGetProperty("SharedDomainAttributionScope", out var scope) && scope.GetString() == "Off");
+        }
+        else Check("LXA-off saved project records Off and reopens with no Rule A", false);
+        config = config with { Output = Path.Combine(root, "unconfigured"), SharedDomainAttributionScope = null };
+        File.WriteAllText(json, JsonSerializer.Serialize(config));
+        bool defaultOff = false; int plainExit;
+        var plainPrinted = new StringWriter(CultureInfo.InvariantCulture);
+        try
+        {
+            Console.SetOut(plainPrinted);
+            plainExit = QuantifyScreenRun(json, options =>
+            {
+                SyntheticOptions(options);
+                defaultOff = options.FamilyMappingOptions?.SharedDomainAttribution == null
+                    && options.FamilyMappingOptions?.SharedDomainAttributionScope == Homology.SharedDomainAttributionScope.Off;
+                options.FamilyMappingOptions!.SharedDomainAttribution = null;
+                options.FamilyMappingOptions.SharedDomainAttributionScope = null;
+            });
+        }
+        finally { Console.SetOut(console); }
+        Check("RA-DEF D170 absent config scope requests Off and prints Off through native Quantify", plainExit == 0 && defaultOff
+            && plainPrinted.ToString().Contains("\"SharedDomainAttributionScope\":\"Off\"", StringComparison.Ordinal));
+        bool sameMapping = false, sameRows = false;
+        if (offExit == 0 && plainExit == 0)
+        {
+            var off = ProjectStore.ReadFqproj(offProject);
+            var plain = ProjectStore.ReadFqproj(Path.Combine(config.Output, "computed.fqproj"));
+            string offMapping = JsonSerializer.Serialize(off.manifest.FamilyMapping)
+                .Replace(",\"SharedDomainAttributionScope\":\"Off\"", "", StringComparison.Ordinal);
+            sameMapping = offMapping == JsonSerializer.Serialize(plain.manifest.FamilyMapping);
+            sameRows = JsonSerializer.Serialize(off.quant) == JsonSerializer.Serialize(plain.quant);
+        }
+        Check("LXA-off native saved mapping and credits equal an unconfigured computation apart from the receipt",
+            sameMapping && sameRows && TestFileHash.Upper(project) == hash, "mapping=" + sameMapping + ", rows=" + sameRows);
         config = config with { Output = Path.Combine(root, "invalid"), SaveProject = false, PeaksMinimumAlc = 101 };
         File.WriteAllText(json, JsonSerializer.Serialize(config));
         int refused = QuantifyScreenRun(json, SyntheticOptions);
         Check("QX4-tool validation failure returns one and never saves or replaces a project", refused == 1
             && !File.Exists(Path.Combine(config.Output, "computed.fqproj")) && TestFileHash.Upper(project) == hash);
+        config = config with { Output = Path.Combine(root, "invalid-scope"), PeaksMinimumAlc = 90, ShortWindowEvidenceScope = "unknown" };
+        File.WriteAllText(json, JsonSerializer.Serialize(config));
+        Check("LX1 compute configuration refuses an unknown evidence scope", QuantifyScreenRun(json, SyntheticOptions) == 1
+            && !Directory.Exists(config.Output) && TestFileHash.Upper(project) == hash);
+        config = config with { Output = Path.Combine(root, "invalid-domain-scope"), ShortWindowEvidenceScope = "AllRoutes", SharedDomainAttributionScope = "unknown" };
+        File.WriteAllText(json, JsonSerializer.Serialize(config));
+        Check("LX1 compute configuration refuses an unknown domain scope", QuantifyScreenRun(json, SyntheticOptions) == 1
+            && !Directory.Exists(config.Output) && TestFileHash.Upper(project) == hash);
     }
 }

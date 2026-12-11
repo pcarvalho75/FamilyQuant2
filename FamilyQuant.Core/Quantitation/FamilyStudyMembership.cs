@@ -39,6 +39,7 @@ public static class FamilyStudyMembership
     {
         if (manifest.FamilyRunShares != null) yield return ("Per-run family shares", manifest.FamilyRunShares);
         if (manifest.FamilyProteinCounts != null) yield return ("Protein explanation counts", manifest.FamilyProteinCounts);
+        if (manifest.PeptideSharing != null) yield return ("Peptide sharing", manifest.PeptideSharing);
         if (manifest.FamilySubclassParts != null) yield return ("Subclass parts", manifest.FamilySubclassParts);
         if (manifest.FamilyDomainParts != null) yield return ("Domain and product parts", manifest.FamilyDomainParts);
         if (manifest.FamilyPeptideLocalization != null) yield return ("Peptide localization", manifest.FamilyPeptideLocalization);
@@ -51,6 +52,9 @@ public static class FamilyStudyMembership
         var studies = Studies(manifest).ToArray();
         if (studies.Length == 0 && manifest.FamilySensitivity == null) return null;
         if (curation == null) return "Open the family database to verify the saved family results before using them.";
+        if (manifest.FamilyMapping?.SharedDomainAttribution != null
+            && manifest.FamilyMapping.SharedDomainContextSha256 != SharedDomainAttributionContext.Fingerprint(curation))
+            return "The saved shared-domain family assignments use different or unrecorded domain positions or family membership. Quantify again before using these results.";
         string current = Fingerprint(curation);
         foreach (var item in studies)
         {

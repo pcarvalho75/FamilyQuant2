@@ -156,18 +156,44 @@ namespace FamilyQuant.Evidence
 
         public static bool IsInScope(ProteinEvidence? evidence, IReadOnlyList<string> terms) => new ScopeMatcher(terms).Matches(evidence);
 
-        public static string Fingerprint(IReadOnlyList<FastaItemExtended> proteins)
+        /// <param name="positions">False for the stamps over what grouping reads (POS2): stored positions left out.</param>
+        public static string Fingerprint(IReadOnlyList<FastaItemExtended> proteins, bool positions = true)
         {
             using var hash = new LengthPrefixedSha256();
             foreach (FastaItemExtended item in proteins)
             {
                 Append(item.SequenceIdentifier); Append(item.Sequence); Append(item.UserID.ToString(CultureInfo.InvariantCulture));
                 Append(item.USearchID.ToString(CultureInfo.InvariantCulture)); Append(item.UserAnnotation);
-                Append(JsonSerializer.Serialize(item.Evidence));
+                Append(positions ? JsonSerializer.Serialize(item.Evidence) : GroupingJson(item.Evidence));
             }
             return hash.Finish();
             void Append(string? value) => hash.Append(value ?? string.Empty);
         }
+
+        /// <summary>POS2 (D168): a protein's evidence as grouping reads it, every field but the stored positions. Positions
+        /// feed Rule A, localization, coverage and the alignment view, never a grouping or assignment decision, so the
+        /// stamps over what grouping reads (assignment facts, subclass labels, the family world's task) leave them out.
+        /// With no positions stored the text equals the full evidence JSON, so those stamps are unchanged.</summary>
+        public static string GroupingJson(ProteinEvidence? evidence) => JsonSerializer.Serialize(evidence, GroupingOptions);
+
+        /// <summary>Whether a stamp written before POS2, which also hashed stored positions, can differ from its current form.</summary>
+        public static bool AnyPositions(IEnumerable<FastaItemExtended> proteins) => proteins.Any(p => p?.Evidence?.Positions != null);
+
+        private static readonly JsonSerializerOptions GroupingOptions = new()
+        {
+            TypeInfoResolver = new System.Text.Json.Serialization.Metadata.DefaultJsonTypeInfoResolver
+            {
+                Modifiers =
+                {
+                    info =>
+                    {
+                        if (info.Type != typeof(ProteinEvidence)) return;
+                        var positions = info.Properties.FirstOrDefault(p => p.Name == nameof(ProteinEvidence.Positions));
+                        if (positions != null) info.Properties.Remove(positions);
+                    },
+                },
+            },
+        };
 
         private static List<EvidenceDomainMarker> LearnMarkers(IReadOnlyList<FastaItemExtended> proteins, List<int> targets,
             Dictionary<int, string> families, Dictionary<int, bool> inScope, double fraction, ISet<int>? masked)

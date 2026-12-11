@@ -368,6 +368,11 @@ internal static partial class ReportNumberTrace
     private static IEnumerable<(string Location, string Id)> FieldReferences(HtmlReportPayload p)
     {
         var ids = new List<string?> { p.Title, p.Authors, p.Interpretation };
+        if (p.PeptideSharing is { } sharing)
+        {
+            ids.AddRange(sharing.Notes);
+            foreach (var row in sharing.Rows) ids.AddRange(row);
+        }
         foreach (var figure in p.SensitivityFigures.Figures)
             foreach (var panel in figure.Panels)
             {

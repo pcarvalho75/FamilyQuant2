@@ -15,6 +15,7 @@ public sealed record HtmlReportPayload
     public HtmlComposition Composition { get; init; } = new();
     public HtmlCoverageCatalog? CoverageCatalog { get; init; } // U1
     public HtmlFamilyFigures FamilyFigures { get; init; } = new(); // U3c native Families plots.
+    public HtmlPeptideSharingTable? PeptideSharing { get; init; }
     public HtmlSensitivityFigures SensitivityFigures { get; init; } = new(); // U3d native Sensitivity plots.
     public IReadOnlyList<HtmlRunCredit> CreditedRuns { get; init; } = Array.Empty<HtmlRunCredit>();
     public IReadOnlyList<HtmlGapRow> DatabaseGap { get; init; } = Array.Empty<HtmlGapRow>();
@@ -25,6 +26,8 @@ public sealed record HtmlReportPayload
     public IReadOnlyList<HtmlReportFigure> Sensitivity { get; init; } = Array.Empty<HtmlReportFigure>();
     public IReadOnlyList<HtmlSignalChart> SignalCharts { get; init; } = Array.Empty<HtmlSignalChart>(); // U3a native recovery/gap readings.
     public HtmlMassQualityCharts? MassQualityCharts { get; init; } // U3b shared native chart projections.
+    public IReadOnlyList<HtmlReferenceTable> ReferenceComparisons { get; init; } = Array.Empty<HtmlReferenceTable>();
+    public IReadOnlyList<HtmlReferenceDrawing> ReferenceDrawings { get; init; } = Array.Empty<HtmlReferenceDrawing>();
     public string? Interpretation { get; init; }
     public IReadOnlyDictionary<string, HtmlReportField> Fields { get; init; }
         = new SortedDictionary<string, HtmlReportField>(StringComparer.Ordinal);
@@ -165,6 +168,7 @@ public sealed record HtmlCoverageSpan(int Start, int End, string Label, string K
 /// replacement for canonical membership or an instruction to calculate a missing study.</summary>
 public sealed record HtmlReportContext
 {
+    public IReadOnlyList<ReferenceComparisonDrawing> ReferenceDrawings { get; init; } = Array.Empty<ReferenceComparisonDrawing>();
     public AnalyticsData? ChartAnalytics { get; init; } // U3b chart inputs from the same prepared native report.
     public bool UsesPanel { get; init; }
     public bool IsIdentity { get; init; } = true;

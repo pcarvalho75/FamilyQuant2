@@ -91,6 +91,9 @@ namespace FamilyQuant.Tests
         private static SuiteTable DefaultSuite(string[] args, string workDir)
         {
             var suite = new SuiteTable();
+            suite.AddWithApplication(() => FamilyColourPublicationTests());
+            suite.AddWithApplication(() => PublicationSourceDataTests());
+            suite.AddWithApplication(() => ReferenceComparisonTests());
             suite.AddWithApplication(() => NoninteractivePromptTests());
             suite.AddWithApplication(() => ReviewChecklistStateTests(Path.Combine(workDir, "review-checklist-states")));
             suite.AddWithApplication(() => ReviewDestinationTests(Path.Combine(workDir, "review-destinations")));
@@ -137,6 +140,8 @@ namespace FamilyQuant.Tests
             suite.Add(() => WordClusterTests());
             suite.AddWithApplication(() => DeNovoSourceProposalTests());
             suite.AddWithApplication(() => FamilyStudyMembershipTests());
+            suite.Add(() => PeptideSharingTests());
+            suite.Add(() => CompositionPublicationTests(workDir));
             suite.Add(() => QuantifyViewModelTests(workDir));
             suite.Add(() => BusyOperationTests(workDir));
             suite.Add(() => ShellDialogTests(workDir));
@@ -344,6 +349,9 @@ namespace FamilyQuant.Tests
             suite.AddWithApplication(() => ProteinDomainsTests(workDir));
             suite.Add(() => EvidenceStorageTests(workDir));
             suite.Add(() => DomainPositionTests(Path.Combine(workDir, "domain-positions")));
+            suite.Add(() => DomainPositionFetchTests());
+            suite.Add(() => PositionsGroupingTests());
+            suite.Add(() => WorldRulesTests());
             suite.Add(() => PanelSpreadsheetTests(Path.Combine(workDir, "panel-spreadsheet")));
             suite.Add(() => PanelImportGracefulTests(Path.Combine(workDir, "panel-import-graceful")));
             suite.Add(() => PanelImportSeveralTests(Path.Combine(workDir, "panel-import-several")));
@@ -373,6 +381,7 @@ namespace FamilyQuant.Tests
             suite.AddWithApplication(() => ToolTipStyleTests());
             suite.AddWithApplication(() => ToolTipCheckTests());
             suite.Add(() => FamilySensitivityTests(Path.Combine(workDir, "family-sensitivity")));
+            suite.AddWithApplication(() => FamilySensitivityCommandTests(Path.Combine(workDir, "family-sensitivity-command")));
             suite.Section("Panel, threshold, template and report Help");
             suite.Add(() => PanelAuditTests());
             suite.Add(() => PanelAuditCurrentTests(Path.Combine(workDir, "panel-current-audit-" + Guid.NewGuid().ToString("N"))));
@@ -444,6 +453,9 @@ namespace FamilyQuant.Tests
             suite.Add(() => PanelListBeforeScopeTests());
             suite.AddWithApplication(() => ExportAfterCurationTests(Path.Combine(workDir, "export-after-curation")));
             suite.AddWithApplication(() => ExportAfterWorldFetchTests(Path.Combine(workDir, "export-after-world-fetch")));
+            suite.Add(() => ResolvePanelConflictTests(Path.Combine(workDir, "resolve-panel-conflicts")));
+            suite.Add(() => CurationSisterAuditTests(Path.Combine(workDir, "curation-sister-audit")));
+            suite.Add(() => DisplayLabelTests(Path.Combine(workDir, "display-labels")));
             suite.Add(() => ResultsCascadeTests());
             suite.AddWithApplication(() => ChecklistUnconfirmTests(Path.Combine(workDir, "checklist-unconfirm")));
             suite.Add(() => PanelLinkRoundtripTests(Path.Combine(workDir, "panel-link-roundtrip")));
@@ -500,10 +512,18 @@ namespace FamilyQuant.Tests
             suite.Add(() => FamilyNamingTests());
             suite.Section("Family composition - shared peptides counted once; the Full XIC column, its options and export");
             suite.Add(() => FamilyCompositionTests());
+            suite.Add(() => TerminalMarkerTests());
             suite.Add(() => CurationHomologyCacheTests());
             suite.Add(() => FullXicStorageTests());
             suite.Add(() => QuantitationStageTests());
             suite.AddWithApplication(() => FullXicColumnUiTests(workDir));
+            suite.Section("Withholding ladder - taxa withheld from attribution only, known answers");
+            suite.Add(() => WithholdingLadderTests(Path.Combine(workDir, "withholding-ladder")));
+            suite.Section("One minimum length for every homology route (D150), known answers");
+            suite.Add(() => HomologyMinimumLengthTests(Path.Combine(workDir, "homology-minimum-length")));
+            suite.Add(() => HomologySharedDomainTests(Path.Combine(workDir, "homology-shared-domain")));
+            suite.Add(() => ShortWindowEvidenceTests());
+            suite.Add(() => CalibrationFigureTests(Path.Combine(workDir, "calibration-figure")));
             suite.Section("De Novo screen - import, filter, reconcile and the review queue");
             suite.AddWithApplication(() => DeNovoScreenTests(workDir));
             suite.Add(() => DeNovoScreenRealTests(args.Length > 2 ? args[2] : null, args.Length > 3 ? args[3] : null, workDir), DeNovoScreenCensus);
@@ -656,6 +676,9 @@ namespace FamilyQuant.Tests
             suite.AddWithApplication(() => FamilyPanelReportTests());
             suite.AddWithApplication(() => PanelEvidenceUiTests());
             suite.Add(() => PanelEvidenceValidationTests());
+            suite.Add(() => CurationLeaveOneOutTests(Path.Combine(workDir, "curation-loo")));
+            suite.Add(() => StudySummaryTests());
+            suite.Add(() => LadderSummaryTests());
             suite.Add(() => PanelFamilyMapContractTests());
             suite.Add(() => PanelFamilyDependencyContractTests());
             suite.Section("Complete report command and document fixture packs");

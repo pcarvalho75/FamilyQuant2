@@ -99,6 +99,32 @@ namespace FamilyQuant.Homology
         [JsonIgnore(Condition = JsonIgnoreCondition.WhenWritingNull)]
         public HomologyScienceOptions? Science { get; set; }
 
+        /// <summary>
+        /// D150: the minimum length, in residues, of a credit by homology. A peptide shorter than this keeps
+        /// only the proteins that contain it exactly (window identity 1, folded as the options ask); its
+        /// homologous windows credit nothing. Every window is the peptide's own length, so this is both a
+        /// peptide length and an aligned length. Quantify reads it from the project's de novo minimum
+        /// length, which de novo rows already pass, so one length governs every homology route of a
+        /// project. Null: no minimum, the rule before D150 and the reading of a project that did not record one.
+        /// The search itself ignores it; family attribution applies it to the search's hits.
+        /// </summary>
+        [JsonIgnore(Condition = JsonIgnoreCondition.WhenWritingNull)]
+        public int? MinimumHomologyLength { get; set; }
+
+        [JsonIgnore(Condition = JsonIgnoreCondition.WhenWritingNull)]
+        public SharedDomainAttributionOptions? SharedDomainAttribution { get; set; }
+        /// <summary>An explicit Off receipt; enabled scopes remain on SharedDomainAttribution.</summary>
+        [JsonIgnore(Condition = JsonIgnoreCondition.WhenWritingNull)]
+        public SharedDomainAttributionScope? SharedDomainAttributionScope { get; set; }
+        internal SharedDomainAttributionContext? SharedDomainContext { get; set; }
+        /// <summary>D154: optional evidence at hit acceptance, before target-decoy competition
+        /// and best-score/top-hit cuts. Null preserves legacy behavior.</summary>
+        [JsonIgnore(Condition = JsonIgnoreCondition.WhenWritingNull)]
+        public HomologyShortWindowEvidenceOptions? ShortWindowEvidence { get; set; }
+        /// <summary>The measured credit's source route. Identified rescue can use de novo experimental
+        /// gates while still being an identified credit for Rule B's recorded scope.</summary>
+        public HomologyQueryRole CreditRoute { get; set; } = HomologyQueryRole.DeNovo;
+
         /// <summary>A copy, so a search cannot be perturbed by a caller mutating the options while it
         /// runs.</summary>
         public HomologyOptions Clone()
@@ -115,6 +141,12 @@ namespace FamilyQuant.Homology
                 SeedLength = SeedLength,
                 BruteForceProteinLimit = BruteForceProteinLimit,
                 Science = Science?.AnyEnabled == true ? Science.Clone() : null,
+                MinimumHomologyLength = MinimumHomologyLength,
+                SharedDomainAttribution = SharedDomainAttribution is { } domainRule ? domainRule with { } : null,
+                SharedDomainAttributionScope = SharedDomainAttributionScope,
+                SharedDomainContext = SharedDomainContext,
+                ShortWindowEvidence = ShortWindowEvidence?.Clone(),
+                CreditRoute = CreditRoute,
             };
         }
 
@@ -154,7 +186,17 @@ namespace FamilyQuant.Homology
             {
                 throw new ArgumentException("DecoyLabel cannot be null or empty.", nameof(DecoyLabel));
             }
+            if (MinimumHomologyLength is int minimum && minimum < 1)
+            {
+                throw new ArgumentOutOfRangeException(nameof(MinimumHomologyLength),
+                    "MinimumHomologyLength must be at least 1, was " + minimum.ToString(CultureInfo.InvariantCulture) + ".");
+            }
+            ShortWindowEvidence?.Validate();
+            if (!Enum.IsDefined(CreditRoute)) throw new ArgumentOutOfRangeException(nameof(CreditRoute));
             Science?.Validate();
+            SharedDomainAttribution?.Validate();
+            if (SharedDomainAttributionScope is { } selection && !Enum.IsDefined(selection))
+                throw new ArgumentOutOfRangeException(nameof(SharedDomainAttributionScope));
         }
     }
 }

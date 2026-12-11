@@ -66,7 +66,9 @@ namespace FamilyQuant.Evidence
         public string AppliedStateFingerprint { get; set; } = string.Empty;
         public string RequestFingerprint { get; set; } = string.Empty;
         public string SourceSha256 { get; set; } = string.Empty;
-        public EvidenceClassificationOptions Options { get; set; } = new EvidenceClassificationOptions();
+        private EvidenceClassificationOptions groupingOptions = new();
+        private bool groupingOptionsSet;
+        public EvidenceClassificationOptions Options { get => groupingOptions; set { groupingOptions = value; groupingOptionsSet = true; } }
         public List<int> SelectedProteinIndices { get; set; } = new List<int>();
         public List<EvidenceFamilyChoice> Families { get; set; } = new List<EvidenceFamilyChoice>();
         public List<EvidenceProteinOverride> ProteinOverrides { get; set; } = new List<EvidenceProteinOverride>();
@@ -372,7 +374,7 @@ namespace FamilyQuant.Evidence
             return new EvidenceApplyResult { Changed = true, Recipe = returned, Undo = undo };
         }
 
-        private static int MaximumId(FamilyClusterFile file) => file.MyExtendedFastaItems.Select(p => Math.Max(p.UserID, p.USearchID))
+        internal static int MaximumId(FamilyClusterFile file) => file.MyExtendedFastaItems.Select(p => Math.Max(p.UserID, p.USearchID))
             .Concat(file.LockedUserIds).Append(0).Max();
 
         private static string StateFingerprint(FamilyClusterFile file, IReadOnlyList<EvidenceAssignment>? assignments = null,

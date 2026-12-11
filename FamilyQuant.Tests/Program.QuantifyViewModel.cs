@@ -11,6 +11,20 @@ namespace FamilyQuant.Tests;
 
 internal static partial class Program
 {
+    [TestCommandTable]
+    private static IEnumerable<TestCommand> QuantifySettingsCommandTable() =>
+    [
+        new("--test-quantify-settings", 10, TestCommandPhase.Raw,
+            args => args.Length > 0 && args[0] == "--test-quantify-settings", (_, _) =>
+            {
+                EnsureApplication();
+                string folder = Path.Combine(Path.GetTempPath(), "FamilyQuant.Quantify.Tests", Guid.NewGuid().ToString("N"));
+                Directory.CreateDirectory(folder); QuantifyViewModelTests(folder);
+                Console.WriteLine($"===== {passed} passed, {failed} failed, {skipped} skipped =====");
+                return failed == 0 ? 0 : 1;
+            }),
+    ];
+
     private static int QuantifyScreens(string output)
     {
         EnsureApplication();
@@ -108,5 +122,52 @@ internal static partial class Program
         });
         Check("stored length and stretch filters restore with the source settings", restored.TryBuild(out var criteria, out _, out _)
             && criteria.MinLength == 9 && criteria.StretchLength == 6 && criteria.StretchFloor == 95);
+        QuantifyReopenTests(workDir);
+    }
+
+    private static void QuantifyReopenTests(string workDir)
+    {
+        Section("QS1 reopening restores recorded Quantify settings without input reads");
+        string raw = Path.Combine(workDir, "recorded-raw"), sources = Path.Combine(workDir, "recorded-sources");
+        string sepro = Path.Combine(workDir, "recorded-identifications.sepr2");
+        var manifest = new QuantManifest { IsotopeCount = 4, MinPointsForQuant = 5, Ppm = 17, Ms1Tolerance = 2,
+            PatternLabWinsScanConflicts = false, ScientificInputFingerprints = new()
+            { [Path.Combine(raw, "run1.raw")] = "raw1", [Path.Combine(raw, "run2.raw")] = "raw2", [sepro] = "identified" },
+            DeNovoInputs = new() { new() { SourceId = DeNovoSource.DeNovoAll.Id, MinimumConfidence = 91.25,
+                FilePath = Path.Combine(sources, "peaks", "run1.denovo.csv") },
+                new() { SourceId = DeNovoSource.DeepNovo.Id, MinimumConfidence = 74.5,
+                    FilePath = Path.Combine(sources, "deepnovo", "run2.deepnovo.csv") } },
+            DeNovoSourceScoreDistributions = new() { new() { SourceId = DeNovoSource.DeNovoAll.Id,
+                MinimumConfidence = 91.25, MinLength = 11, StretchLength = 7, StretchFloor = 97 } } };
+        string project = Path.Combine(workDir, "quantify-reopen.fqproj");
+        ProjectStore.WriteFqproj(project, new FamilyClusterFile(), Array.Empty<QuantRow>(), manifest);
+        byte[] before = System.Security.Cryptography.SHA256.HashData(File.ReadAllBytes(project));
+        var read = ProjectStore.ReadFqproj(project);
+        string state = System.Text.Json.JsonSerializer.Serialize(read.manifest);
+        int calls = 0;
+        var model = new ComputeXicViewModel("fixture", read.manifest, read.fcf, compute: (_, _, _) =>
+        { calls++; throw new InvalidOperationException("Opening must not compute."); });
+        Check("non-default extraction settings survive a saved-project reopen", model.IsotopeCount == 4
+            && model.MinPointsForQuant == 5 && model.Basis.Contains("17 ppm") && model.Basis.Contains("tolerance 2")
+            && !model.PatternLabWinsScanConflicts);
+        Check("recorded RAW, identification and recursive de novo paths restore", model.RawDirectory == raw
+            && model.SeproPackage == sepro && model.DeNovoDirectory == sources);
+        Check("recorded source modes and criteria survive reopen", model.Filters.ModeTag == "union-all-deepnovo"
+            && model.Filters.PeaksMinimumAlc == "91.25" && model.Filters.DeepNovoMinimumScore == "74.5"
+            && model.Filters.MinimumLength == "11" && model.Filters.StretchLength == "7" && model.Filters.StretchFloor == "97");
+        Check("opening does not compute, inspect source folders or alter the saved project", calls == 0 && !model.Computed
+            && model.Filters.SourceProposalText.Length == 0 && state == System.Text.Json.JsonSerializer.Serialize(read.manifest)
+            && before.SequenceEqual(System.Security.Cryptography.SHA256.HashData(File.ReadAllBytes(project)))) ;
+        var defaults = new ComputeXicViewModel("fixture", new QuantManifest());
+        Check("projects without extraction or path records retain production defaults", defaults.IsotopeCount == 6
+            && defaults.MinPointsForQuant == 3 && defaults.RawDirectory == "" && defaults.SeproPackage == "" && defaults.DeNovoDirectory == "");
+        var scoresOnly = new ComputeXicViewModel("fixture", new QuantManifest { DeNovoSourceScoreDistributions = new()
+            { new() { SourceId = DeNovoSource.DeepNovo.Id, MinimumConfidence = 76.5, MinLength = 10, StretchLength = 6, StretchFloor = 94 } } });
+        Check("source distributions restore criteria when input-file records are absent", scoresOnly.Filters.ModeTag == "deepnovo"
+            && scoresOnly.Filters.DeepNovoMinimumScore == "76.5" && scoresOnly.Filters.MinimumLength == "10");
+        var legacy = new ComputeXicViewModel("fixture", new QuantManifest { IsotopeCount = 2, Ppm = 12, Ms1Tolerance = 0,
+            DeNovoScoreDistribution = new() { MinLength = 8, MinAverageLocalConfidence = 92, StretchLength = 4, StretchFloor = 93 } });
+        Check("legacy confidence and an explicitly recorded zero tolerance are retained", legacy.Filters.PeaksMinimumAlc == "92"
+            && legacy.Filters.MinimumLength == "8" && legacy.Basis.Contains("tolerance 0"));
     }
 }

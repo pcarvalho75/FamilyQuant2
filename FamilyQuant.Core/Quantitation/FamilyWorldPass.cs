@@ -399,12 +399,13 @@ namespace FamilyQuant
 
         /// <summary>The pass over a project's quant and curation: the production first pass, then the second.</summary>
         public static FamilyWorldPassResult Run(IEnumerable<QuantRow> rows, FamilyClusterFile curation, FamilyWorld world,
-            FamilyWorldOptions? options = null, OperationContext? operation = null)
+            FamilyWorldOptions? options = null, OperationContext? operation = null, QuantManifest? manifest = null)
         {
             if (rows == null) throw new ArgumentNullException(nameof(rows));
             if (curation == null) throw new ArgumentNullException(nameof(curation));
             List<QuantRow> rowList = rows.Where(r => r != null).ToList();
-            PeptideFamilyAttribution attribution = FamilyEnvelopeQuant.BuildAttributionFromCuration(rowList, curation);
+            PeptideFamilyAttribution attribution = FamilyEnvelopeQuant.BuildAttributionFromCuration(rowList, curation,
+                HomologyDefaults.ForStoredMapping(manifest?.FamilyMapping));
             return Run(FamilyEnvelopeQuant.AttributePeptides(FamilyEnvelopeQuant.PreparePeptides(rowList), attribution),
                 world, options, operation);
         }

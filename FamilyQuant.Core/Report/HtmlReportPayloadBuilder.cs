@@ -88,6 +88,7 @@ public static partial class HtmlReportPayloadBuilder
                     ContributionRows = ContributionRows(families) },
                 Highlights = Highlights(), CreditedRuns = CreditedRuns(families), DatabaseGap = DatabaseGap(),
                 MassQualityCharts = MassQualityCharts(), // U3b native projection, no browser analysis.
+                ReferenceComparisons = ReferenceComparisons(), ReferenceDrawings = ReferenceDrawings(),
                 // D47: this is a plot-first page. No methods/quality prose or interpretation block.
                 Fields = fields,
             };
@@ -100,7 +101,7 @@ public static partial class HtmlReportPayloadBuilder
             {
                 Composition = payload.Composition with { Families = withEntries, RingBases = RingBases(withEntries) },
                 DotMeasures = measures.Concat(DotMeasures(withEntries, databaseOnly: true)).ToArray(),
-                CoverageCatalog = CoverageParts(withEntries),
+                CoverageCatalog = CoverageParts(withEntries), PeptideSharing = PeptideSharing(),
             };
         }
 

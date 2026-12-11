@@ -78,7 +78,7 @@ namespace FamilyQuant
                         snapshot.Release, null, new FamilyWorldOptions { Science = attribution.EffectiveOptions.Science?.Clone() }, FamilyWorldErrors.DefaultMinimumKnownCredits, operation,
                         FamilyWorldOptions.LengthChoices).Summary;
                 }
-                else table = FromStoredWorld(result.Rows, curation, result.SpectrumComparisonRows, operation).Summary;
+                else table = FromStoredWorld(result.Rows, curation, result.SpectrumComparisonRows, operation, manifest: result.Manifest).Summary;
                 result.Manifest.FamilyWorldResult = table;
                 double landed = table.ResidualEnvelope > 0
                     ? table.Outcomes.Where(o => o.Outcome == nameof(FamilyWorldOutcome.Credited)).Sum(o => o.Envelope) / table.ResidualEnvelope : 0;
@@ -97,27 +97,29 @@ namespace FamilyQuant
         /// <summary>What Compute runs when the curation carries a stored family world (B4): the snapshot is verified
         /// offline, then the whole analysis runs on it.</summary>
         public static FamilyWorldAnalysisResult FromStoredWorld(IEnumerable<QuantRow> rows, FamilyClusterFile curation,
-            IEnumerable<SpectrumComparisonRow> spectra, OperationContext? operation = null)
+            IEnumerable<SpectrumComparisonRow> spectra, OperationContext? operation = null, QuantManifest? manifest = null)
         {
             if (curation == null) throw new ArgumentNullException(nameof(curation));
             operation?.Report("world-phase", "UniProt families phases", 0, 5);
             operation?.Report("world-phase", "UniProt families 1 of 5: Reading stored world", 1, 5);
             FamilyWorldSnapshot snapshot = FamilyWorldFetcher.Stored(curation);
             return Run(rows, curation, spectra, FamilyWorld.FromSnapshot(snapshot), snapshot.Release, operation: operation,
-                lengths: FamilyWorldOptions.LengthChoices);
+                lengths: FamilyWorldOptions.LengthChoices, manifest: manifest);
         }
 
         public static FamilyWorldAnalysisResult Run(IEnumerable<QuantRow> rows, FamilyClusterFile curation,
             IEnumerable<SpectrumComparisonRow> spectra, FamilyWorld world, string worldRelease,
             Func<FamilyWorldProtein, bool>? ownSpecies = null, FamilyWorldOptions? options = null,
             int minimumKnownCredits = FamilyWorldErrors.DefaultMinimumKnownCredits, OperationContext? operation = null,
-            IReadOnlyList<int>? lengths = null)
+            IReadOnlyList<int>? lengths = null, QuantManifest? manifest = null, Homology.HomologyOptions? homology = null)
         {
             if (rows == null) throw new ArgumentNullException(nameof(rows));
             if (curation == null) throw new ArgumentNullException(nameof(curation));
             List<QuantRow> rowList = rows.Where(r => r != null).ToList();
             operation?.Report("world-phase", "UniProt families 2 of 5: Attributing the current peptides", 2, 5);
+            // A named rule set (the family-world rule study) replaces the stored mapping for the first pass only.
             PeptideFamilyAttribution attribution = FamilyEnvelopeQuant.BuildAttributionFromCuration(rowList, curation,
+                homology ?? Homology.HomologyDefaults.ForStoredMapping(manifest?.FamilyMapping),
                 operation: operation, progressPrefix: "world-attribution");
             FamilyPeptideAttribution firstPass = FamilyEnvelopeQuant.AttributePeptides(FamilyEnvelopeQuant.PreparePeptides(rowList), attribution);
             return RunPrepared(firstPass, curation, spectra, world, worldRelease, ownSpecies, options,

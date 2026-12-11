@@ -188,6 +188,10 @@ namespace FamilyQuant
         [System.Text.Json.Serialization.JsonIgnore(Condition = System.Text.Json.Serialization.JsonIgnoreCondition.WhenWritingNull)]
         public FamilyRunSharesResult? FamilyRunShares { get; set; }
 
+        /// <summary>PU1 measured peptide sharing and protein/family-unique comparison. Optional until computed.</summary>
+        [System.Text.Json.Serialization.JsonIgnore(Condition = System.Text.Json.Serialization.JsonIgnoreCondition.WhenWritingNull)]
+        public PeptideSharingResult? PeptideSharing { get; set; }
+
         /// <summary>Deterministic greedy database-protein cover and unique-peptide support. Absent until computed.</summary>
         [System.Text.Json.Serialization.JsonIgnore(Condition = System.Text.Json.Serialization.JsonIgnoreCondition.WhenWritingNull)]
         public FamilyProteinCountsResult? FamilyProteinCounts { get; set; }
@@ -213,6 +217,11 @@ namespace FamilyQuant
         /// Absent until computed; exact and aligned placements are explicitly distinguished.</summary>
         [System.Text.Json.Serialization.JsonIgnore(Condition = System.Text.Json.Serialization.JsonIgnoreCondition.WhenWritingNull)]
         public FamilyPeptideLocalizationResult? FamilyPeptideLocalization { get; set; }
+
+        /// <summary>The UniProt taxonomy lineages and release a withholding ladder was planned from, kept so a
+        /// later ladder reads them instead of asking again. Absent until stored, and then omitted from the JSON.</summary>
+        [System.Text.Json.Serialization.JsonIgnore(Condition = System.Text.Json.Serialization.JsonIgnoreCondition.WhenWritingNull)]
+        public TaxonLineageCache? TaxonLineages { get; set; }
 
         /// <summary>The complete compute-time spectrum evidence table, including accepted source calls
         /// that did not yield a stored XIC and RAW-selected precursor metadata. Version-2 projects keep

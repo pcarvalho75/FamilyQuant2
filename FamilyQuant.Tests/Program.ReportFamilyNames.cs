@@ -81,6 +81,7 @@ internal static partial class Program
                 .Select(border => border.Child).OfType<FamilyContributionChart>().SingleOrDefault();
             Check("NM1 actual Results chart uses selected family name " + choice, chart != null
                 && chart.Bars.Any(bar => bar.FamilyUserId == 11 && bar.Label.Contains(name, StringComparison.Ordinal)));
+            CurationReportFamilyNameTests(fixture.File, path, model.FamilyLabels, name);
         }
         Check("NM1 name choice preserves every numeric report field", snapshots[0].SequenceEqual(snapshots[1]));
         Check("NM1 name choice preserves stored quantitation", storedStudies == JsonSerializer.Serialize(fixture.Manifest) && sourceRows == JsonSerializer.Serialize(fixture.Rows));
@@ -113,5 +114,62 @@ internal static partial class Program
             }
         }
         finally { Themes.ThemeManager.Apply(previousTheme); }
+    }
+
+    private static void CurationReportFamilyNameTests(FamilyClusterFile file, string projectPath,
+        IReadOnlyDictionary<int, string> resultsLabels, string expectedName)
+    {
+        var choice = file.ReportFamilyNames;
+        byte[] projectBytes = File.ReadAllBytes(projectPath);
+        string curation = file.ToJsonText();
+        var screen = new ClusterGenerationControl(file);
+        int changes = 0;
+        screen.DocumentChanged += (_, _) => changes++;
+        var window = OffscreenProofWindow(new Window { Content = screen, Width = 1366, Height = 820 });
+        try
+        {
+            window.Show(); PumpDispatcher(); window.UpdateLayout();
+            var grid = UiField<DataGrid>(screen, "DataGridFamilies")!;
+            var column = UiField<DataGridTextColumn>(screen, "ColumnFamilyName")!;
+            var model = screen.ViewModel;
+            bool nativeNames = true;
+            foreach (var row in model.Families)
+            {
+                grid.ScrollIntoView(row, column); PumpDispatcher(); window.UpdateLayout();
+                nativeNames &= column.GetCellContent(row) is TextBlock text
+                    && text.Text == resultsLabels[row.FamilyId];
+            }
+            Check("ENG-CUR native family table uses the Results/report name source " + choice,
+                nativeNames && model.Families.Single(row => row.FamilyId == 11).Name == expectedName);
+            Check("ENG-CUR blank other-language name uses the report fallback " + choice,
+                model.Families.Single(row => row.FamilyId == 33).Name == "Other group");
+            var selected = model.Families.Single(row => row.FamilyId == 11);
+            grid.SelectedItem = selected; PumpDispatcher();
+            Check("ENG-CUR selected family heading uses the displayed name " + choice,
+                model.ProteinHeading == "Proteins in this family: " + expectedName
+                && model.SelectedFamilyProteins.All(protein => protein.UserID == 11));
+            grid.CurrentCell = new DataGridCellInfo(selected, column);
+            grid.BeginEdit(); PumpDispatcher();
+            var editor = column.GetCellContent(selected) as TextBox;
+            grid.CommitEdit(DataGridEditingUnit.Cell, true);
+            grid.CommitEdit(DataGridEditingUnit.Row, true); PumpDispatcher();
+            Check("ENG-CUR committing an unchanged display label makes no curation edit " + choice,
+                editor != null && changes == 0 && model.UndoStack.Count == 0);
+            Check("ENG-CUR viewing and selecting preserve every serialized curation field " + choice,
+                curation == file.ToJsonText());
+
+            var alternate = choice == ReportFamilyNameChoice.Name
+                ? ReportFamilyNameChoice.OtherLanguageName : ReportFamilyNameChoice.Name;
+            model.ApplyReportFamilyNames(alternate); PumpDispatcher();
+            var alternateLabels = ReportFamilyNames.SourceLabels(file);
+            Check("ENG-CUR changing the existing report choice refreshes the table " + choice,
+                model.Families.All(row => row.Name == alternateLabels[row.FamilyId])
+                && model.SelectedFamily?.FamilyId == 11);
+            model.ApplyReportFamilyNames(choice); PumpDispatcher();
+            Check("ENG-CUR restoring the choice preserves curation, input project bytes and Undo " + choice,
+                curation == file.ToJsonText() && projectBytes.SequenceEqual(File.ReadAllBytes(projectPath))
+                && model.UndoStack.Count == 0 && changes == 2);
+        }
+        finally { window.Close(); }
     }
 }

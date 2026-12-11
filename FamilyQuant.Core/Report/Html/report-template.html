@@ -3221,7 +3221,27 @@
           </div>
           <div id="contribution-pie-view" hidden></div>
         </section>
+        <section class="section" id="peptide-sharing-section" hidden>
+          <style>
+            #peptide-sharing-table { overflow: auto; max-height: 34rem; margin-top: 1rem; border: 1px solid var(--edge); border-radius: .5rem; }
+            #peptide-sharing-table table { width: 100%; border-collapse: collapse; font-size: .85rem; }
+            #peptide-sharing-table th, #peptide-sharing-table td { padding: .65rem .85rem; text-align: left; border-bottom: 1px solid var(--edge); white-space: nowrap; }
+            #peptide-sharing-table th { position: sticky; top: 0; background: var(--surface); z-index: 1; font-weight: 600; }
+            #peptide-sharing-table td:nth-child(n+6) { text-align: right; font-variant-numeric: tabular-nums; }
+            #peptide-sharing-controls { display: flex; gap: 1rem; flex-wrap: wrap; margin: 1rem 0; }
+          </style>
+          <h2>Protein-unique against family-unique signal</h2>
+          <p class="chart-legend">PSM only is the headline; PSM and de novo is supplementary. Each base is measured peptide-envelope ion current. Values and sample SD are percent and percentage points unless marked ratio. Contaminant-only families and singleton assignment-conflict credit are separate. Assignment conflicts are excluded from ordinary families and Others; multiple-family candidates remain shared. A de novo peptide counts as protein-unique only if all its best-score homology hits fall in one protein.</p>
+          <div id="peptide-sharing-controls"><label>Base <select id="peptide-sharing-base" title="Choose the stored PSM-only headline or supplementary PSM and de novo base. This filters the table and changes no project value."><option>PSM only</option><option>PSM and de novo</option><option>Both bases</option></select></label><label>Rows <select id="peptide-sharing-view" title="Show run means and uncertainty, or include each run's numerator, base and value. This changes only the visible rows."><option>Summary</option><option>All per-run detail</option></select></label></div>
+          <details open><summary id="peptide-sharing-values-toggle" title="Expand or collapse the stored run means, per-run values and sharing counts. This changes only this report view.">Run means, per-run values and sharing counts</summary><div id="peptide-sharing-table" role="region" tabindex="0" aria-label="Peptide sharing native values"></div></details>
+          <details><summary id="peptide-sharing-provenance-toggle" title="Read the study definition and whether attribution or best-score homology hits were reused or recomputed.">Study definition and stored homology provenance</summary><div id="peptide-sharing-notes"></div></details>
+        </section>
         <div id="family-figures" class="figure-grid"></div>
+        <section id="reference-comparisons" hidden aria-label="Published composition comparisons">
+          <h2>Compare with a published composition</h2>
+          <div id="reference-native-figures"></div>
+          <div id="reference-native-tables"></div>
+        </section>
         </div>
         <div class="report-panel" id="panel-coverage" role="tabpanel" aria-labelledby="tab-coverage" tabindex="0" hidden>
           <label for="coverage-family">Family</label>
@@ -3607,6 +3627,29 @@
           }
           function bind(id, f) {
             $(id).replaceChildren(field(f));
+          }
+          if (data.peptideSharing) {
+            const host = $("peptide-sharing-table"), table = node("table"), head = node("thead"), header = node("tr"), body = node("tbody");
+            const columnHelp = {
+              "basis": "The identified-only headline or identified plus de novo measured-envelope base.",
+              "scope": "The population or family being reported. Assignment conflicts are kept separate from ordinary families and Others.",
+              "rule": "The uniqueness, sharing or explicit residual category used for this reading.",
+              "statistic": "A mean of available runs, an individual run, or a pooled distinct-sequence reading.",
+              "run": "The acquisition represented by this row; blank for a mean across runs.",
+              "numerator": "The measured ion current or count satisfying the stated rule and population.",
+              "base": "The denominator for this row's signal or count. It is not RAW total ion current.",
+              "value": "The percentage or dimensionless ratio. Closure rows share balanced display rounding; exact fractions remain in the native workbook and CSV.",
+              "unit": "Percent of the named base, or a dimensionless protein-unique / family-unique ratio.",
+              "sample sd": "Sample SD across available run values, using n-1; percentage points for percentages, ratio units for ratios. Unavailable below two runs.",
+              "available runs": "Number of available readings with a positive base. An across-run distinct-sequence total is one pooled reading."
+            };
+            data.peptideSharing.columns.forEach(title => { const cell = node("th", "", title); cell.scope = "col"; cell.title = columnHelp[title] || "Stored native peptide-sharing reading."; header.append(cell); });
+            head.append(header);
+            const rows = data.peptideSharing.rows.map(row => { const tr = node("tr"); row.forEach(id => tr.append(field(id, "td", false))); body.append(tr); return { element: tr, basis: fields[row[0]].text, statistic: fields[row[3]].text }; });
+            const filter = () => rows.forEach(row => { row.element.hidden = ($("peptide-sharing-base").value !== "Both bases" && row.basis !== $("peptide-sharing-base").value) || ($("peptide-sharing-view").value === "Summary" && row.statistic === "Per run"); });
+            $("peptide-sharing-base").onchange = filter; $("peptide-sharing-view").onchange = filter; filter();
+            data.peptideSharing.notes.forEach(id => $("peptide-sharing-notes").append(field(id, "p", false)));
+            table.append(head, body); host.append(table); $("peptide-sharing-section").hidden = false;
           }
           $("project-title").textContent = "Explore your results";
           function displayField(id, tag = "span") {
@@ -6553,6 +6596,87 @@
           if('ResizeObserver'in window){const observer=new ResizeObserver(()=>{const width=u3dHost.clientWidth;if(width!==u3dWidth){u3dWidth=width;requestAnimationFrame(renderU3dSensitivity);}});observer.observe(u3dHost);}
           renderU3dSensitivity();
           /* U3d end */
+          function renderReferenceComparisons() {
+            const tables = data.referenceComparisons || [], drawings = data.referenceDrawings || [];
+            $("reference-comparisons").hidden = !tables.length;
+            const colours = new Map();
+            for (const drawing of drawings) {
+              const card = node("figure", "reference-publication");
+              card.style.cssText = "margin:20px 0;padding:12px;background:#fff;color:#222;border-radius:6px";
+              const parsed = new DOMParser().parseFromString(drawing.svg, "image/svg+xml");
+              const chart = document.importNode(parsed.documentElement, true);
+              chart.style.cssText = "display:block;width:100%;height:auto;max-width:100%";
+              const marks = Array.from(chart.querySelectorAll("[data-family]"));
+              for (const centre of chart.querySelectorAll('[data-label^="centre-"]')) centre.dataset.default = centre.textContent;
+              for (const mark of marks) {
+                if (mark.dataset.family && mark.getAttribute("fill") && !["none", "#FFFFFF", "#fff"].includes(mark.getAttribute("fill")))
+                  colours.set(mark.dataset.family, mark.getAttribute("fill"));
+              }
+              function highlight(key) {
+                for (const mark of marks) mark.style.opacity = !key || !mark.dataset.family || mark.dataset.family === key ? "1" : ".16";
+                for (const centre of chart.querySelectorAll('[data-label="centre-runs"], [data-label="centre-overlap"], [data-label="centre-rho"]')) {
+                  const match = marks.find(m => m.dataset.family === key && m.dataset.profile === (centre.dataset.plotProfile || centre.dataset.profile) && exists(m.dataset.field));
+                  centre.textContent = match ? centre.dataset.label === "centre-rho" ? text(match.dataset.nameField)
+                    : text(match.dataset.displayField) + "%" : centre.dataset.default;
+                }
+              }
+              for (const metric of chart.querySelectorAll('[data-label="centre-overlap"], [data-label="centre-rho"]')) {
+                metric.setAttribute("tabindex", "0"); metric.setAttribute("role", "button");
+                metric.setAttribute("aria-label", "Open the exact overlap, rho and n with their report sources");
+                const show = () => popup("Pairwise comparison metrics", [field(metric.dataset.overlapField, "p"), field(metric.dataset.rhoField, "p"), field(metric.dataset.nField, "p")]);
+                metric.addEventListener("click", show);
+                metric.addEventListener("keydown", e => { if (e.key === "Enter" || e.key === " ") { e.preventDefault(); show(); } });
+              }
+              for (const mark of marks.filter(m => m.dataset.family && exists(m.dataset.field))) {
+                const id = mark.dataset.field;
+                mark.setAttribute("tabindex", "0"); mark.setAttribute("role", "button");
+                mark.setAttribute("aria-label", text(mark.dataset.nameField) + ": " + text(id) + " percent; open exact source value");
+                mark.dataset.fqField = id;
+                mark.addEventListener("pointerenter", () => highlight(mark.dataset.family));
+                mark.addEventListener("pointerleave", () => highlight(null));
+                mark.addEventListener("focus", () => highlight(mark.dataset.family));
+                mark.addEventListener("blur", () => highlight(null));
+                mark.addEventListener("click", () => popup(text(mark.dataset.nameField), mark.dataset.lowField
+                  ? [field(mark.dataset.displayField, "p"), field(mark.dataset.threeProfileField, "p"), field(mark.dataset.lowField, "p"),
+                    field(mark.dataset.rawLowField, "p"), field(mark.dataset.highField, "p"), field(mark.dataset.sdField, "p"), field(mark.dataset.runsField, "p")]
+                  : [field(mark.dataset.displayField, "p"), field(mark.dataset.threeProfileField, "p")]));
+                mark.addEventListener("keydown", e => { if (e.key === "Enter" || e.key === " ") { e.preventDefault(); mark.dispatchEvent(new Event("click")); } });
+              }
+              card.append(chart); $("reference-native-figures").append(card);
+            }
+            for (const source of tables) {
+              const card = node("section", "reference-comparison-table");
+              card.append(node("h3", "", source.name));
+              const paired = node("details"); paired.append(node("summary", "", "Paired family bars"));
+              paired.title = "Compare the same rescaled family percentages from this table. This changes only the report view.";
+              for (const row of source.rows.filter(r => text(r[0]) === "Compared")) {
+                const item = node("div"); item.style.cssText = "margin:12px 0";
+                item.append(field(row[1]));
+                for (const column of [2, 3]) {
+                  const line = node("div"); line.style.cssText = "display:flex;align-items:center;gap:8px;min-height:16px";
+                  line.append(node("span", "", column === 2 ? "FamilyQuant" : "Reference"));
+                  const track = node("div"); track.style.cssText = "width:60%;height:8px";
+                  const bar = node("div"); const colour = colours.get(text(row[6])) || "#777777";
+                  bar.style.cssText = "box-sizing:border-box;height:8px;width:" + (val(row[column]) || 0) + "%;border:1px solid " + colour + ";background:" + (column === 2 ? colour : "transparent");
+                  track.append(bar); line.append(track, field(row[column])); item.append(line);
+                }
+                paired.append(item);
+              }
+              if (source.rows.some(r => text(r[0]) === "Compared")) card.append(paired);
+              const scroll = node("div"); scroll.style.overflowX = "auto";
+              const table = node("table"); const head = node("thead"), header = node("tr");
+              for (const column of source.columns) header.append(node("th", "", column));
+              head.append(header); table.append(head); const body = node("tbody");
+              for (const row of source.rows) { const tr = node("tr"); for (const id of row) { const cell = node("td"); cell.append(field(id, "span", false)); tr.append(cell); } body.append(tr); }
+              table.append(body); scroll.append(table); card.append(scroll); $("reference-native-tables").append(card);
+            }
+          }
+          renderReferenceComparisons();
+          if (data.peptideSharing && !data.composition.families.length) {
+            $("report-normalization").hidden = true;
+            $("composition-title").closest("section").hidden = true;
+            $("family-contribution-section").hidden = true;
+          }
           $("app").hidden = false;
           const topbar = document.querySelector(".topbar");
           const updateStickySpace = () => {

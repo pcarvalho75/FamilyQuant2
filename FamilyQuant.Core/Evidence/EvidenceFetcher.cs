@@ -285,8 +285,7 @@ namespace FamilyQuant.Evidence
                 release = currentRelease;
                 if (cache != null && saved == null) await cache.StoreAsync(url, body, null, cancellationToken).ConfigureAwait(false);
                 var featureSource = Positions.ProteinPositionFetcher.Source("UniProt", currentRelease,
-                    Endpoint + string.Join(",", batch), body);
-                featureSource.RetrievedAtUtc = cache?.RetrievedAtUtc ?? options?.UtcNow() ?? featureSource.RetrievedAtUtc;
+                    Endpoint + string.Join(",", batch), body, cache?.RetrievedAtUtc ?? options?.UtcNow());
                 foreach (var evidence in parsed.Values.Distinct())
                     if (evidence.Positions != null) evidence.Positions.FeatureSource = featureSource;
             }
@@ -314,7 +313,7 @@ namespace FamilyQuant.Evidence
             }, async (evidence, token) => await Positions.ProteinPositionFetcher.FetchDomainsAsync(evidence.Positions!, client, token,
                 options, message => Report(batches.Count, message)).ConfigureAwait(false)).ConfigureAwait(false);
             result.PositionFound = requestedEvidence.Count(e => e.Positions?.DomainSource != null);
-            if (requestedEvidence.Select(e => e.Positions?.DomainSource?.Release).Where(r => r != null).Distinct(StringComparer.Ordinal).Count() > 1)
+            if (requestedEvidence.Select(e => e.Positions?.DomainSource?.Release).Where(r => !string.IsNullOrWhiteSpace(r)).Distinct(StringComparer.Ordinal).Count() > 1)
                 throw new InvalidDataException("The InterPro release changed between proteins. No evidence was applied.");
             result.PositionElapsedSeconds = positionWatch.Elapsed.TotalSeconds;
             result.Found = found.Count;

@@ -68,7 +68,23 @@ public static partial class SubclassAssignment
             || file.EvidenceRecipe.ProteinSubclassLabelsFingerprint != file.ProteinSubclassLabelsFingerprint
             || JsonSerializer.Serialize(file.ProteinSubclassLabels) != JsonSerializer.Serialize(file.EvidenceRecipe.ProteinSubclassLabels)) return false;
         string source = SourceFingerprint(file, file.EvidenceRecipe.Options, panelFingerprint);
-        return LabelFingerprint(source, file.ProteinSubclassLabels) == file.ProteinSubclassLabelsFingerprint;
+        return LabelFingerprint(source, file.ProteinSubclassLabels) == file.ProteinSubclassLabelsFingerprint
+            || EvidenceClassifier.AnyPositions(file.MyExtendedFastaItems) && LabelFingerprint(PositionsSourceFingerprint(file, file.EvidenceRecipe.Options,
+                panelFingerprint), file.ProteinSubclassLabels) == file.ProteinSubclassLabelsFingerprint;
+    }
+
+    /// <summary>POS2 (D168): gives labels that were current the stamp over the current source without stored positions, on
+    /// the file and its recipe; the labels are unchanged. The caller checks <see cref="IsCurrent"/> first, before any facts
+    /// re-stamp the label source includes. True when the stamp changed.</summary>
+    public static bool RestampWithoutPositions(FamilyClusterFile file)
+    {
+        ArgumentNullException.ThrowIfNull(file);
+        if (file.FamilyPanel == null || file.EvidenceRecipe == null || file.ProteinSubclassLabels == null) return false;
+        string fingerprint = LabelFingerprint(SourceFingerprint(file, file.EvidenceRecipe.Options, PanelDerivedDataCurrentness.Fingerprint(file.FamilyPanel)),
+            file.ProteinSubclassLabels);
+        if (fingerprint == file.ProteinSubclassLabelsFingerprint && fingerprint == file.EvidenceRecipe.ProteinSubclassLabelsFingerprint) return false;
+        file.ProteinSubclassLabelsFingerprint = file.EvidenceRecipe.ProteinSubclassLabelsFingerprint = fingerprint;
+        return true;
     }
 
     private static void VerifyCandidate(FamilyClusterFile file, SubclassAssignmentCandidate candidate)

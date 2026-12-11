@@ -1,3 +1,4 @@
+using FamilyQuant.Report;
 using System;
 using System.Collections.Generic;
 using System.Linq;
@@ -59,7 +60,7 @@ public sealed partial class CurationViewModel
     private void RefreshFamilyIndex()
     {
         allFamilyMembers = Document.MyExtendedFastaItems.GroupBy(p => p.UserID).ToDictionary(g => g.Key, g => g.ToArray());
-        familyNames = FamilyNaming.Names(Document.MyExtendedFastaItems.Where(p => !SequenceLabels.IsDecoy(p.SequenceIdentifier)));
+        familyNames = ReportFamilyNames.SourceLabels(Document);
     }
     private void RefreshFamilies()
     {

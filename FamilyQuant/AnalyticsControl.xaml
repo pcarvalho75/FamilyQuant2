@@ -8,6 +8,8 @@
   <Grid.RowDefinitions><RowDefinition Height="Auto"/><RowDefinition Height="Auto"/><RowDefinition Height="*"/></Grid.RowDefinitions>
   <DockPanel>
    <StackPanel DockPanel.Dock="Right" Orientation="Horizontal">
+    <Button x:Name="ButtonReferenceComparison" Content="Compare with a published composition..." Click="ReferenceComparisonClicked" IsEnabled="{Binding CanCompareReferences}"
+     ToolTip="Enter or edit published percentage tables, citations and mapping variants in the results project. Current per-run family shares and an open project enable this action; Save references applies one Undo step and File > Save keeps it."/>
     <Button x:Name="ButtonExport" Content="Export" Style="{DynamicResource PrimaryButton}" Click="ExportClicked"
      ToolTip="Opens the shared Export window for reports, CSV tables and other project files. The project stays open; Undo does not remove exported files."/>
    </StackPanel>

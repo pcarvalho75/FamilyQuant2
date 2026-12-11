@@ -20,6 +20,8 @@ public sealed class ComputeXicViewModel : ScreenViewModel
 {
     private readonly string appVersion;
     private readonly FamilyClusterFile? curation;
+    private readonly double extractionPpm;
+    private readonly int extractionMs1Tolerance;
     private readonly Func<ComputeXicRequest, IProgress<string>, CancellationToken, Task<FullXicComputeResult>> compute;
     private string raw = "", sepro = "", deNovo = "", status = "Choose the RAW folder and the identification package.", summary = "No computation yet.", details = HelpWorkflowFacts.Quantify;
     private int? isotopes = DeNovoXicExtractor.DefaultEnvelopeIsotopeCount, points = DeNovoXicExtractor.DefaultMinPointsForQuant;
@@ -44,7 +46,7 @@ public sealed class ComputeXicViewModel : ScreenViewModel
     public int IsotopeCount => IsotopeCeiling is >= 1 ? IsotopeCeiling.Value : DeNovoXicExtractor.DefaultEnvelopeIsotopeCount;
     public int MinPointsForQuant => MinimumPoints is >= 1 ? MinimumPoints.Value : DeNovoXicExtractor.DefaultMinPointsForQuant;
     public string Basis => $"Up to {IsotopeCount} isotopes; at least {MinPointsForQuant} points per peak. " +
-        $"Window {DeNovoXicExtractor.ProductionPpm} ppm; MS1 tolerance {DeNovoXicExtractor.ProductionMs1Tolerance}.";
+        $"Window {extractionPpm} ppm; MS1 tolerance {extractionMs1Tolerance}.";
     public string BasisDetails => "An absent isotope adds nothing. The point count includes the two padding points. " +
         "A refused peak is reported as identified but not quantified. At the legacy one-point rule a single detection contributes its height rather than an integrated area.";
     public bool IsBusy { get => busy; private set { Set(ref busy, value); Changed(nameof(CanEdit)); ComputeCommand.Refresh(); CancelCommand.Refresh(); } }
@@ -68,9 +70,49 @@ public sealed class ComputeXicViewModel : ScreenViewModel
         curation = familyCuration;
         patternLabWinsScanConflicts = manifest?.PatternLabWinsScanConflicts ?? true;
         Filters = filters ?? new(manifest);
+        // T6: ceiling 3 with the one-point rule is the pre-envelope record. The next Quantify opens at six and three.
+        // Every other recorded pair, including six and five, is restored. The stored manifest is left as read.
+        bool olderEnvelope = manifest is { IsotopeCount: DeNovoXicExtractor.DefaultIsotopeCount,
+            MinPointsForQuant: DeNovoXicExtractor.LegacyMinPointsForQuant };
+        isotopes = !olderEnvelope && manifest?.IsotopeCount is > 0
+            ? manifest.IsotopeCount : DeNovoXicExtractor.DefaultEnvelopeIsotopeCount;
+        points = !olderEnvelope && manifest?.MinPointsForQuant is > 0
+            ? manifest.MinPointsForQuant : DeNovoXicExtractor.DefaultMinPointsForQuant;
+        extractionPpm = manifest?.Ppm is > 0 ? manifest.Ppm : DeNovoXicExtractor.ProductionPpm;
+        extractionMs1Tolerance = manifest is { IsotopeCount: > 0, Ppm: > 0 }
+            ? manifest.Ms1Tolerance : DeNovoXicExtractor.ProductionMs1Tolerance;
+        var inputs = manifest?.ScientificInputFingerprints.Keys.ToArray() ?? Array.Empty<string>();
+        raw = SingleRecordedPath(inputs.Where(path => string.Equals(Path.GetExtension(path), ".raw", StringComparison.OrdinalIgnoreCase))
+            .Select(path => Path.GetDirectoryName(path) ?? ""));
+        sepro = SingleRecordedPath(inputs.Where(path => string.Equals(Path.GetExtension(path), ".sepr2", StringComparison.OrdinalIgnoreCase)));
+        // Restore the field directly: source discovery belongs to a user's path edit, not project opening.
+        deNovo = RecordedSourceRoot(manifest?.DeNovoInputs.Select(input => input.FilePath) ?? Array.Empty<string>());
         this.compute = compute ?? RunEngine;
         ComputeCommand = new(async () => await ComputeAsync(), () => !IsBusy);
         CancelCommand = new(() => { Operations.Cancel(); Status = "Cancelling after the current phase..."; }, () => IsBusy);
+    }
+
+    private static string SingleRecordedPath(IEnumerable<string> paths)
+    {
+        string[] distinct = paths.Where(path => !string.IsNullOrWhiteSpace(path)).Distinct(StringComparer.OrdinalIgnoreCase).ToArray();
+        return distinct.Length == 1 ? distinct[0] : "";
+    }
+
+    private static string RecordedSourceRoot(IEnumerable<string> files)
+    {
+        string[] parents = files.Where(Path.IsPathFullyQualified).Select(path => Path.GetDirectoryName(Path.GetFullPath(path)) ?? "")
+            .Where(path => path.Length > 0).Distinct(StringComparer.OrdinalIgnoreCase).ToArray();
+        if (parents.Length == 0) return "";
+        string? root = parents[0];
+        while (!string.IsNullOrEmpty(root))
+        {
+            string prefix = Path.EndsInDirectorySeparator(root) ? root : root + Path.DirectorySeparatorChar;
+            if (parents.All(parent => string.Equals(parent, root, StringComparison.OrdinalIgnoreCase)
+                || parent.StartsWith(prefix, StringComparison.OrdinalIgnoreCase)))
+                return string.Equals(root, Path.GetPathRoot(root), StringComparison.OrdinalIgnoreCase) ? "" : root;
+            root = Path.GetDirectoryName(root);
+        }
+        return "";
     }
 
     public void ShowStatus(string message) => Status = message;
@@ -87,7 +129,7 @@ public sealed class ComputeXicViewModel : ScreenViewModel
         if (!Filters.TryBuild(out var criteria, out var selections, out string error)) { Status = error; return; }
         var request = new ComputeXicRequest(rawPath, seproPath, deNovoPath.Length == 0 ? null : deNovoPath,
             new FullXicOptions { IsotopeCount = IsotopeCount, MinPointsForQuant = MinPointsForQuant,
-                Ppm = DeNovoXicExtractor.ProductionPpm, Ms1Tolerance = DeNovoXicExtractor.ProductionMs1Tolerance,
+                Ppm = extractionPpm, Ms1Tolerance = extractionMs1Tolerance,
                 AppVersion = appVersion, FamilyCuration = curation, DeNovoCriteria = criteria, DeNovoSelections = selections,
                 PatternLabWinsScanConflicts = PatternLabWinsScanConflicts });
         OperationStartedAtUtc = DateTimeOffset.UtcNow; OperationLogPath = AppOperationHost.CreateLogPath("compute");
