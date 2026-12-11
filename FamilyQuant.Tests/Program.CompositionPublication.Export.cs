@@ -95,11 +95,12 @@ internal static partial class Program
             Check("COMP1 source CSV exactly redraws width" + figure.WidthMm, PublicationFigureSourceData.ReplotSvg(csv) == figure.BuildSvg());
             Check("COMP1 every per-run dot is semantically sourced width" + figure.WidthMm,
                 drawn.Where(row => row["element_types"] == "circle").All(row => row["source_study"] == "composition" && row["source_field"].Contains(".Runs[", StringComparison.Ordinal))
-                && drawn.Count(row => row["element_types"] == "circle") == data.Rows.Sum(row => row.Runs.Count(run => run.Fraction.HasValue)));
+                && drawn.Count(row => row["element_types"] == "circle") == data.Rows.Where(row => row.Kind != "Contaminants").Sum(row => row.Runs.Count(run => run.Fraction.HasValue)));
             Check("COMP1 sample SD and CV are registered in percentage units width" + figure.WidthMm,
                 drawn.Any(row => row["error_kind"] == "sample SD" && double.TryParse(row["error"], NumberStyles.Float, CultureInfo.InvariantCulture, out double error) && Math.Abs(error - 10) < 1e-10)
                 && drawn.Any(row => row["x_or_category"] == "CV" && double.TryParse(row["value"], NumberStyles.Float, CultureInfo.InvariantCulture, out double cv) && Math.Abs(cv - 25) < 1e-10));
         }
+        CompositionPf2Tests(data, wide, narrow);
         string output = Path.Combine(folder, "full-export");
         CompositionFigureExport(new[] { "--composition-figure", projectPath, output, "--pu1", pu1, "--cf1-moves", moves, "--decoys", decoys, "--top", "2" });
         Check("COMP1 exact producer leaves project and optional inputs byte-identical", FileFingerprint.Sha256(projectPath) == before
@@ -142,8 +143,10 @@ internal static partial class Program
         foreach (var part in fixture.Manifest.FamilySubclassParts.Families[0].Parts) part.Signal /= 2;
         fixture.Manifest.FamilySubclassParts!.Families[0].Parts.RemoveAt(2);
         var unresolvedC = CompositionFigureData.Build(fixture.Project, fixture.Manifest, 2);
-        Check("COMP1 unclean subclass partition is omitted with caption reason", unresolvedC.Subclasses == null
-            && CompositionPublication.Caption(unresolvedC).Contains("Panel C omitted:", StringComparison.Ordinal));
+        Check("COMP1 unclean subclass partition is omitted; the figure never draws panel C and the method notes keep the reason", unresolvedC.Subclasses == null
+            && !CompositionPublication.Caption(unresolvedC).Contains("Panel C", StringComparison.Ordinal)
+            && !CompositionPublication.Build(unresolvedC, PublicationSize.DoubleColumn).BuildSvg().Contains("subclass", StringComparison.OrdinalIgnoreCase)
+            && CompositionPublication.MethodNotes(unresolvedC).Contains("Panel C omitted:", StringComparison.Ordinal));
         bool invalidTop = false;
         try { CompositionFigureExport(new[] { "--composition-figure", projectPath, Path.Combine(folder, "bad-top"), "--top", "0" }); } catch (ArgumentException) { invalidTop = true; }
         Check("COMP1 command refuses invalid top N before producing output", invalidTop);

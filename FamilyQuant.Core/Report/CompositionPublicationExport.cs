@@ -76,6 +76,7 @@ public static class CompositionPublicationExport
             captions.Add(name + "\n" + figure.Caption + "\n" + figure.LabelKeyText());
         }
         File.WriteAllText(Path.Combine(output, "caption.txt"), string.Join("\n\n", captions), new UTF8Encoding(false));
+        File.WriteAllText(Path.Combine(output, "composition_method_notes.txt"), CompositionPublication.MethodNotes(data) + "\n", new UTF8Encoding(false));
         return figures;
     }
 }

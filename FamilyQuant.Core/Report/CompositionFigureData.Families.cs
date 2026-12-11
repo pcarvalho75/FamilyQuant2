@@ -48,13 +48,14 @@ public sealed partial class CompositionFigureData
                     row.IdentifiedSignal.HasValue && total.AssignedSignal > 0 ? row.IdentifiedSignal / total.AssignedSignal : null);
             }).ToArray();
         }
+        // measured: the stored mean of per-run shares of the measured base (PU1's PSM and de novo base), for panel B.
         CompositionFigureRow Row(string key, string label, string kind, IReadOnlyList<int> ids, string colour,
-            IReadOnlyList<CompositionRunValue> runs, double? mean, double? sd, double? cv)
+            IReadOnlyList<CompositionRunValue> runs, double? mean, double? sd, double? cv, double? measured)
         {
             if (new[] { mean, sd, cv }.Any(v => v.HasValue && (!double.IsFinite(v.Value) || v.Value < 0))) throw new InvalidDataException("A stored family statistic is invalid.");
             var identified = Statistics(runs.Select(r => r.IdentifiedFraction));
             var deNovo = Statistics(runs.Select(r => r.Fraction.HasValue && r.IdentifiedFraction.HasValue ? r.Fraction - r.IdentifiedFraction : null));
-            return new(key, ProteinNameFormatting.ForNewOutput(label), kind, ids, colour, runs, mean, sd, cv, identified.Mean, deNovo.Mean);
+            return new(key, ProteinNameFormatting.ForNewOutput(label), kind, ids, colour, runs, mean, sd, cv, identified.Mean, deNovo.Mean, measured);
         }
         var contaminantIds = grouping.Contaminants.Families.Select(f => f.FamilyUserId).ToHashSet();
         var conflictIds = grouping.ConflictFamilies.Select(f => f.Family.FamilyUserId).ToHashSet();
@@ -62,7 +63,7 @@ public sealed partial class CompositionFigureData
             contaminantIds.Contains(f.FamilyUserId) ? "Contaminants" : conflictIds.Contains(f.FamilyUserId) ? "Assignment conflicts" : "Family",
             new[] { f.FamilyUserId }, contaminantIds.Contains(f.FamilyUserId) ? FamilyColours.Neutral("contaminants")
                 : conflictIds.Contains(f.FamilyUserId) ? FamilyColours.Neutral("others") : colours.Get(Key(f.FamilyUserId)),
-            Runs(f.Runs), f.MeanShare, f.StandardDeviation, f.CoefficientOfVariation)).ToArray();
+            Runs(f.Runs), f.MeanShare, f.StandardDeviation, f.CoefficientOfVariation, f.MeanShareOfMeasuredSignal)).ToArray();
         var shown = grouping.ListedFamilies.Where(f => f.MeanShare > .01).OrderByDescending(f => f.MeanShare).ThenBy(f => f.FamilyUserId).Take(topN).ToArray();
         var shownIds = shown.Select(f => f.FamilyUserId).ToHashSet();
         var selected = shown.Select(f => all.Single(r => r.FamilyIds[0] == f.FamilyUserId)).ToList();
@@ -71,7 +72,8 @@ public sealed partial class CompositionFigureData
             var list = members.ToArray(); var combined = FamilyReportThreshold.Combine(source, list);
             if (!always && combined.Runs.All(r => r.Signal == 0)) return;
             selected.Add(Row(key, label, kind, list.Select(f => f.FamilyUserId).ToArray(), colour, Runs(combined.Runs),
-                combined.AssignedStatistics.Mean, combined.AssignedStatistics.StandardDeviation, combined.AssignedStatistics.CoefficientOfVariation));
+                combined.AssignedStatistics.Mean, combined.AssignedStatistics.StandardDeviation, combined.AssignedStatistics.CoefficientOfVariation,
+                combined.MeasuredStatistics.Mean));
         }
         Aggregate("others", "Others", "Others", grouping.OtherFamilies.Concat(grouping.ListedFamilies.Where(f => !shownIds.Contains(f.FamilyUserId))), FamilyColours.Neutral("others"), true);
         Aggregate("contaminants", "Contaminants", "Contaminants", grouping.Contaminants.Families, FamilyColours.Neutral("contaminants"), true);

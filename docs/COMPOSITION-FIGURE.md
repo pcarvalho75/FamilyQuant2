@@ -15,19 +15,23 @@ The output directory must be new or empty. Top N defaults to 10 and accepts 1 to
 
 Panel A uses the report's native database or effective panel-family basis and its
 selected project display labels. ENL labels therefore use the existing other-language
-name setting; no external label table is joined by the figure. The shared publication
-writer uses abbreviations at 85 mm or when a full name does not fit, retaining the full
-label in the key and caption. Project colours are reused from the complete native
-headline ranking.
+name setting; no external label table is joined by the figure. Every row uses one label
+style (PF2-FIG3): the full English label with its abbreviation at 175 mm when all of them
+fit within 45% of the width, otherwise abbreviations; abbreviations at 85 mm. The shared
+writer keeps the full label in the key. Panel A is titled "Venom composition by protein
+family". Project colours are reused from the complete native headline ranking.
 
 Families with mean share strictly above 1% are ranked; up to N are shown. Remaining
 eligible families form Others. Others statistics come from the native per-run aggregate,
-never from adding SDs. Contaminants keep their own neutral row on the native assigned
-denominator, without rebasing. Positive assignment-conflict credit has its own row and
+never from adding SDs. Contaminants stay on the native assigned denominator, without
+rebasing, in the data and tables; the figure leaves them out of panel A and shows them in
+panel B, and the caption states their share. Positive assignment-conflict credit has its own row and
 never enters a family or Others. Positive credit in an excluded family-list row refuses
 the claimed 100% composition until resolved.
 
-Bars retain the stored mean, sample SD and CV (SD/mean, printed as a percentage).
+Bars retain the stored mean, sample SD and CV (SD/mean, printed as a percentage). The
+mean and SD are printed after each whisker and run dot ("39.5 ± 0.6"); the axis has a
+tick every 10.
 Identified and de novo side shares are averaged per run on the same assigned base.
 Missing side signal leaves an unsplit total bar and an explicit notice. Dots retain
 every available run value; their vertical offsets distinguish runs without changing x.
@@ -36,7 +40,12 @@ Sample SD needs at least two available runs. Zero bases and undefined CV remain 
 Panel B and TABLE 1 use the exact `PSM and de novo` PU1 series. The reader streams
 `peptide_sharing.csv`, retaining `value_fraction`, `sample_sd_fraction`, numerators,
 bases and the native six-decimal display cells. Run sets, measured bases, closure and
-credited totals must agree with the stored composition. When a current PU1 study is
+credited totals must agree with the stored composition. The family part of panel B is
+split by family in panel A's order and colours, each part the family's stored mean share
+of the same measured base (`MeanShareOfMeasuredSignal`, Others from its native per-run
+aggregate), when the parts close on PU1's family-unique bucket within 1e-9; otherwise it
+is drawn whole and the caption says so. Names are drawn inside a part only where they fit
+and reach 4.5:1 contrast. When a current PU1 study is
 available, every ordinary family's per-run credited current must also agree, so equal
 global totals cannot hide outputs from different rule variants. Assignment conflicts appear in
 `closure.csv` even when zero. A current stored PU1 study, from the input project or
@@ -53,7 +62,9 @@ never used as protein current. As PU1 defines it, a de novo peptide counts as pr
 ownership is ambiguous or unavailable, plus the subset with several recorded candidates
 including a moved protein. Those representatives contribute no CF1 overlay current;
 their current is never divided. Without current stored PU1 ownership or its base the
-overlay and its exclusion count stay NA. Unmatched move identifiers are disclosed.
+overlay and its exclusion count stay NA. Unmatched move identifiers are disclosed. When
+the moved proteins own no signal exactly (the subset is zero), the strip and its two text
+lines are not drawn and the caption says so.
 
 The decoy reader consumes the text written by `bm1_checks.py`'s `decoys()` function:
 global decoy-only/mixed PSM counts, ReversedSpectra agreement and zero decoy-only PSMs
@@ -62,18 +73,20 @@ per-run ion current, mean or SD: those table cells stay NA. Its global decoy-onl
 has unit PSMs, not percent ion current. Mixed target/decoy calls retain separate status;
 the unattributed statement concerns decoy-only credited representatives.
 
-Optional Panel C requires one explicit stored snaclec / true lectin / not resolved
-partition with finite nonnegative parts, complete closure and the native pooled parent
-signal. It shows pooled within-family shares, not a mean across runs. Unsupported,
-incomplete or ambiguous partitions are omitted with a caption reason; no subclass is
-inferred from a family name.
+The data packet still reads one explicit stored snaclec / true lectin / not resolved
+partition (finite nonnegative parts, complete closure, the native pooled parent signal)
+into `composition_data.json`; no subclass is inferred from a family name. The figure has
+no panel C (PF2-FIG3); an unavailable partition's reason is kept in the method notes.
 
 Every consumed input file is recorded by SHA-256 in `input_sources.csv`. An absent
 optional input gives NA and its reason. The native producer formats are read from
 `PeptideSharingReport.Csv`, `PanelConflictResolver.MovesCsv` and `bm1_checks.py`.
 
 Outputs include `closure.csv`, `cv.csv` (every stored family), `ownership_counts.csv`,
-`input_sources.csv`, `composition_data.json`, `composition_tables.xlsx` and `caption.txt`.
+`input_sources.csv`, `composition_data.json`, `composition_tables.xlsx`, `caption.txt` and
+`composition_method_notes.txt`. The caption is the short legend (under about 1,200
+characters, naming the base as percentages of the signal credited to families, mean over
+runs); the method notes keep the full method text and every stored notice.
 Both `composition_85mm` and `composition_175mm` have SVG, PNG, PDF, geometry report,
 shared FIGD source-data CSV, study snapshot, caption and full-label key. Every numerical
 mark is registered through FIGD; CSV-only replay reconstructs the same native scene.
