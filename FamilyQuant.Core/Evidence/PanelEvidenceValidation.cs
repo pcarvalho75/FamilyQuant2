@@ -54,13 +54,14 @@ public sealed class PanelDraftDifference
 public static class PanelEvidenceValidation
 {
     public static PanelLeaveOneOutResult LeaveOneOut(FamilyClusterFile file, EvidenceClassificationOptions options,
-        NeighbourSearch search, Action<int, int>? progress = null, bool perProtein = false)
+        NeighbourSearch search, Action<int, int>? progress = null, bool perProtein = false,
+        IReadOnlyDictionary<string, string>? ownAccessions = null)
     {
         var panel = file.FamilyPanel ?? throw new InvalidOperationException("A panel is required.");
         var references = PanelEvidenceClassifier.References(file, options);
         if (search.TieMethod != NearestReviewed.ReferenceTieMethod || search.MinQueryAlignedPercent != options.MinQueryAlignedPercent)
             throw new InvalidOperationException("Run a current tie-aware search at the selected coverage gate.");
-        EvidenceApply.ValidateSearch(file, search, references, options, null, allowPanelReferences: true);
+        EvidenceApply.ValidateSearch(file, search, references, options, null, allowPanelReferences: true, ownAccessions: ownAccessions);
         var full = new PanelEvidenceClassifier.ClassificationContext(panel, PanelEvidenceClassifier.BuildLinks(panel, references, options));
         var reviewed = file.MyExtendedFastaItems.Select((p, i) => (Protein: p, Index: i))
             .Where(r => !NearestReviewed.IsDecoy(r.Protein) && !SequenceLabels.IsContaminant(r.Protein.SequenceIdentifier)
@@ -83,6 +84,7 @@ public static class PanelEvidenceValidation
             var training = references.Where(r => !IsOwn(r)).ToArray();
             var fold = new PanelEvidenceClassifier.ClassificationContext(panel, PanelEvidenceClassifier.BuildLinks(panel, training, options));
             neighbours.TryGetValue(query.Protein.SequenceIdentifier, out var neighbour);
+            neighbour = FoldNeighbour(query.Protein, neighbour, training, search);
             var prediction = PanelEvidenceClassifier.Classify(query.Protein, query.Index, options, fold, neighbour, training,
                 searched: true, maskSourceLabel: true);
             var expected = full.Resolve(query.Protein.Evidence);
@@ -106,6 +108,23 @@ public static class PanelEvidenceValidation
 
     private static string Entry(FastaItemExtended protein) => NearestReviewed.EntryAccession(
         string.IsNullOrEmpty(protein.Evidence?.Accession) ? protein.SequenceIdentifier : protein.Evidence.Accession);
+
+    private static NearestNeighbour? FoldNeighbour(FastaItemExtended query, NearestNeighbour? best,
+        IReadOnlyList<NeighbourReference> training, NeighbourSearch search)
+    {
+        // The full search is over a superset. Its best hit is still the best for the fold only if
+        // the primary AND every tied reference survive exclusion. A removed alias/isoform otherwise
+        // creates a false refusal, even when the next eligible neighbour passes every gate.
+        if (best == null) return null;
+        var eligible = training.Select(r => (r.Accession, r.Identifier, r.Family)).ToHashSet();
+        if (eligible.Contains((best.Accession, best.Reference, best.Family))
+            && (best.TiedReferences == null || best.TiedReferences.All(t => eligible.Contains((t.Accession, t.Reference, t.Family)))))
+            return best;
+        var ownership = new Dictionary<string, string>(StringComparer.Ordinal) { [query.SequenceIdentifier] = Entry(query) };
+        var selected = NearestReviewed.Search(new[] { query }, training, search.MinIdentityPercent,
+            search.MinQueryAlignedPercent, ownAccessions: ownership);
+        return selected.ByQuery().GetValueOrDefault(query.SequenceIdentifier);
+    }
 
     public static IReadOnlyList<PanelDraftDifference> CompareDraft(FamilyClusterFile file, EvidenceProposal proposal,
         FamilyClusterFile draft, IReadOnlyDictionary<string, string?>? explicitMap = null)

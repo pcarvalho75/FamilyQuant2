@@ -73,7 +73,9 @@ public static partial class CurationLeaveOneOut
         + "this measures agreement with curation, not independent biological truth. Every reviewed non-contaminant target protein "
         + "is tested; unresolved expectations remain unscorable. Its source family is masked and its entire entry, including "
         + "isoforms, is excluded from reviewed training support. Stored grouping scope, identity and query-residue coverage "
-        + "options are retained. Abstained means no accepted prediction; the reason distinguishes no neighbour from "
+        + "options are retained; missing recorded options are refused. Every best hit and all ties are checked against "
+        + "the fold's remaining references; if exclusion removed any, the nearest eligible references are searched again. "
+        + "Abstained means no accepted prediction; the reason distinguishes no neighbour from "
         + "a refused or ambiguous neighbour. Shared domain marks a wrong answer when the two expected classes have a Pfam "
         + "accession in common in stored reviewed evidence; it does not reclassify the wrong answer. "
         + "Signal is measured isotope-envelope ion current, with native representative selection and cross-side suppression, "
@@ -91,13 +93,22 @@ public static partial class CurationLeaveOneOut
         if (file.FamilyPanel == null) throw new InvalidOperationException("The project has no family panel. Import and apply a family list first.");
         var options = file.EvidenceRecipe?.Options
             ?? throw new InvalidOperationException("The project has no recorded evidence-grouping options. Apply grouping and save the project first.");
+        if (file.EvidenceRecipe!.OptionsWereAbsentInStoredRecipe)
+            throw new InvalidOperationException("The evidence-grouping Options object was not recorded. Apply grouping and save the project first.");
+        if (options.MissingRecordedMembers.Count > 0)
+            throw new InvalidOperationException("The following evidence-grouping options were not recorded: "
+                + string.Join(", ", options.MissingRecordedMembers) + ". Apply grouping and save the project first.");
         EvidenceClassifier.Validate(options);
         var references = PanelEvidenceClassifier.References(file, options);
         // Recompute only alignments, using stored sequences/evidence. This cannot silently reuse a stale,
         // differently scoped search or omit alignments needed by the grouping's identity thresholds.
-        var search = NearestReviewed.Search(NearestReviewed.Targets(file), references,
-            Math.Min(options.AnnotatedIdentityPercent, options.UnannotatedIdentityPercent), options.MinQueryAlignedPercent);
-        var validation = PanelEvidenceValidation.LeaveOneOut(file, options, search, progress, perProtein: true);
+        var targets = NearestReviewed.Targets(file);
+        var ownership = targets.ToDictionary(p => p.SequenceIdentifier, p => NearestReviewed.EntryAccession(
+            string.IsNullOrEmpty(p.Evidence?.Accession) ? p.SequenceIdentifier : p.Evidence.Accession), StringComparer.Ordinal);
+        var search = NearestReviewed.Search(targets, references,
+            Math.Min(options.AnnotatedIdentityPercent, options.UnannotatedIdentityPercent), options.MinQueryAlignedPercent,
+            ownAccessions: ownership);
+        var validation = PanelEvidenceValidation.LeaveOneOut(file, options, search, progress, perProtein: true, ownAccessions: ownership);
         var classDomains = validation.Rows.Where(r => r.ExpectedKnown && r.ExpectedPanelKey != null)
             .GroupBy(r => r.ExpectedPanelKey!, StringComparer.Ordinal).ToDictionary(g => g.Key,
                 g => g.SelectMany(r => EvidenceDomains.Ordered(file.MyExtendedFastaItems[r.ProteinIndex].Evidence))

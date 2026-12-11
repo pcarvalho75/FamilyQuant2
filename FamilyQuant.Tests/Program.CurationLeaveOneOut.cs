@@ -9,6 +9,7 @@ using System.IO.Compression;
 using System.Linq;
 using System.Text;
 using System.Text.Json;
+using System.Text.Json.Nodes;
 using System.Text.Json.Serialization;
 
 namespace FamilyQuant.Tests;
@@ -148,7 +149,77 @@ internal static partial class Program
         }
         finally { CultureInfo.CurrentCulture = previous; }
         CurationLeaveOneOutEdgeTests(file, quant, manifest);
+        CurationLeaveOneOutFoldTests();
+        CurationLeaveOneOutPartialOptionsTests(source, root);
         Console.WriteLine("LO1 fixture outputs: " + root);
+    }
+
+    private static void CurationLeaveOneOutFoldTests()
+    {
+        FamilyClusterFile Fixture(bool removedTie, bool eligibleConflict = false)
+        {
+            var file = LooFixture();
+            var query = file.MyExtendedFastaItems[0];
+            query.SequenceIdentifier = "stripped-query"; // Its entry is known only from Evidence.Accession.
+            file.MyExtendedFastaItems = new() { query };
+            ProteinEvidence Evidence(string accession, string family, string domain) => new()
+            {
+                Accession = accession, Family = family, Reviewed = true, Keywords = new() { "fixture" },
+                Pfam = new() { new() { Accession = domain } },
+            };
+            var entries = new List<PanelEntry>
+            {
+                new() { Accession = "P00102", Sequence = removedTie ? query.Sequence : string.Concat(Enumerable.Repeat(LooMotifA, 7)) + LooRightTail,
+                    Evidence = Evidence("P00102", "source-A", "PF-A") },
+            };
+            if (!removedTie) entries.Add(new() { Accession = "P00101", Sequence = query.Sequence,
+                Evidence = Evidence("P00101", "source-A", "PF-A") });
+            else entries.Add(new() { Accession = "P00103", Sequence = query.Sequence,
+                Evidence = Evidence(eligibleConflict ? "P00103" : "P00101", "source-B", "PF-B") });
+            file.EvidenceSource = new() { ReferencePanel = new() { Entries = entries } };
+            return file;
+        }
+        var lower = CurationLeaveOneOut.Run(Fixture(false), Array.Empty<QuantRow>(), new());
+        Check("LO1 stripped P1 query excludes external P1 and evaluates passing lower P2", lower.Rows.Single() is
+            { Outcome: PanelLeaveOneOutOutcome.Right, NeighbourAccession: "P00102", IdentityPercent: > 83 and < 100 });
+        var tied = Fixture(true);
+        var full = NearestReviewed.Search(NearestReviewed.Targets(tied), PanelEvidenceClassifier.References(tied, tied.EvidenceRecipe!.Options), 83, 75);
+        Check("LO1 removed-tie fixture has eligible P2 tied with an alias of held-out P1", full.Neighbours.Single().Accession == "P00102"
+            && full.Neighbours.Single().TiedReferences!.Any(t => t.Accession == "P00103"));
+        var removed = CurationLeaveOneOut.Run(tied, Array.Empty<QuantRow>(), new());
+        Check("LO1 removes a held-out alias from the best-hit tie before prediction", removed.Rows.Single() is
+            { Outcome: PanelLeaveOneOutOutcome.Right, NeighbourAccession: "P00102", IdentityPercent: 100 });
+        var conflict = CurationLeaveOneOut.Run(Fixture(true, eligibleConflict: true), Array.Empty<QuantRow>(), new());
+        Check("LO1 retains equally close conflicting eligible references after fold exclusion", conflict.Rows.Single().Outcome == PanelLeaveOneOutOutcome.Abstained
+            && conflict.Rows.Single().Reason.Contains("Equally close", StringComparison.Ordinal));
+    }
+
+    private static void CurationLeaveOneOutPartialOptionsTests(string source, string root)
+    {
+        foreach (string missing in new[] { "AnnotatedIdentityPercent", "UnannotatedIdentityPercent", "MinQueryAlignedPercent", "MarkerVoteFraction", "ScopeTerms", "Options" })
+        {
+            string path = Path.Combine(root, "missing-" + missing + ".fqproj"), output = Path.Combine(root, "missing-" + missing + "-out");
+            File.Copy(source, path);
+            using (var zip = ZipFile.Open(path, ZipArchiveMode.Update))
+            {
+                var entry = zip.GetEntry(ProjectStore.CurationFormat2EntryName)!;
+                JsonNode json;
+                using (var reader = new StreamReader(entry.Open())) json = JsonNode.Parse(reader.ReadToEnd())!;
+                var recipe = json[0]!["Curation"]!["EvidenceRecipe"]!.AsObject();
+                if (missing == "Options") recipe.Remove(missing);
+                else recipe["Options"]!.AsObject().Remove(missing);
+                entry.Delete();
+                using var writer = new StreamWriter(zip.CreateEntry(ProjectStore.CurationFormat2EntryName).Open(), new UTF8Encoding(false));
+                writer.Write(json.ToJsonString());
+            }
+            string before = TestFileHash.Upper(path);
+            bool refused = false;
+            try { RunCurationLeaveOneOut(new[] { "--curation-leave-one-out", path, output }); }
+            catch (Exception ex) when (ex is InvalidOperationException or ArgumentException) { refused = ex.Message.Contains(missing, StringComparison.Ordinal)
+                && ex.Message.Contains("not recorded", StringComparison.Ordinal); }
+            Check("LO1 refuses stored recipe with missing " + missing + " explicitly", refused
+                && !File.Exists(Path.Combine(output, "summary.json")) && TestFileHash.Upper(path) == before);
+        }
     }
 
     private static void CurationLeaveOneOutEdgeTests(FamilyClusterFile file, List<QuantRow> quant, QuantManifest manifest)

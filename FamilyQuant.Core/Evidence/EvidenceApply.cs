@@ -66,7 +66,9 @@ namespace FamilyQuant.Evidence
         public string AppliedStateFingerprint { get; set; } = string.Empty;
         public string RequestFingerprint { get; set; } = string.Empty;
         public string SourceSha256 { get; set; } = string.Empty;
-        public EvidenceClassificationOptions Options { get; set; } = new EvidenceClassificationOptions();
+        private EvidenceClassificationOptions groupingOptions = new();
+        private bool groupingOptionsSet;
+        public EvidenceClassificationOptions Options { get => groupingOptions; set { groupingOptions = value; groupingOptionsSet = true; } }
         public List<int> SelectedProteinIndices { get; set; } = new List<int>();
         public List<EvidenceFamilyChoice> Families { get; set; } = new List<EvidenceFamilyChoice>();
         public List<EvidenceProteinOverride> ProteinOverrides { get; set; } = new List<EvidenceProteinOverride>();

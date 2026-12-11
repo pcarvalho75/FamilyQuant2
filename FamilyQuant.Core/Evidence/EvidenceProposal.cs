@@ -1,5 +1,6 @@
 using System;
 using System.Collections.Generic;
+using System.Text.Json.Serialization;
 
 namespace FamilyQuant.Evidence
 {
@@ -13,13 +14,33 @@ namespace FamilyQuant.Evidence
         AddedByHand,
     }
 
-    public sealed class EvidenceClassificationOptions
+    public sealed class EvidenceClassificationOptions : IJsonOnDeserialized
     {
-        public IReadOnlyList<string> ScopeTerms { get; init; } = Array.Empty<string>();
-        public double AnnotatedIdentityPercent { get; init; } = 60;
-        public double UnannotatedIdentityPercent { get; init; } = 70;
-        public int MinQueryAlignedPercent { get; init; } = 70;
-        public double MarkerVoteFraction { get; init; } = 0.8;
+        private IReadOnlyList<string> scopeTerms = Array.Empty<string>();
+        private double annotatedIdentityPercent = 60, unannotatedIdentityPercent = 70, markerVoteFraction = 0.8;
+        private int minQueryAlignedPercent = 70, recordedMembers;
+
+        public IReadOnlyList<string> ScopeTerms { get => scopeTerms; init { scopeTerms = value; recordedMembers |= 1; } }
+        public double AnnotatedIdentityPercent { get => annotatedIdentityPercent; init { annotatedIdentityPercent = value; recordedMembers |= 2; } }
+        public double UnannotatedIdentityPercent { get => unannotatedIdentityPercent; init { unannotatedIdentityPercent = value; recordedMembers |= 4; } }
+        public int MinQueryAlignedPercent { get => minQueryAlignedPercent; init { minQueryAlignedPercent = value; recordedMembers |= 8; } }
+        public double MarkerVoteFraction { get => markerVoteFraction; init { markerVoteFraction = value; recordedMembers |= 16; } }
+
+        // Loading remains compatible for general callers. LO1 separately refuses values filled by
+        // deserialization defaults. No wire field is added and explicit default values count as recorded.
+        internal IReadOnlyList<string> MissingRecordedMembers { get; private set; } = Array.Empty<string>();
+
+        void IJsonOnDeserialized.OnDeserialized()
+        {
+            if (recordedMembers == 31) return;
+            var missing = new List<string>();
+            if ((recordedMembers & 1) == 0) missing.Add(nameof(ScopeTerms));
+            if ((recordedMembers & 2) == 0) missing.Add(nameof(AnnotatedIdentityPercent));
+            if ((recordedMembers & 4) == 0) missing.Add(nameof(UnannotatedIdentityPercent));
+            if ((recordedMembers & 8) == 0) missing.Add(nameof(MinQueryAlignedPercent));
+            if ((recordedMembers & 16) == 0) missing.Add(nameof(MarkerVoteFraction));
+            MissingRecordedMembers = missing.AsReadOnly();
+        }
     }
 
     public sealed class EvidenceFlag
