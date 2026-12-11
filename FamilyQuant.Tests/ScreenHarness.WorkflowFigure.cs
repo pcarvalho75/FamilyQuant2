@@ -279,13 +279,23 @@ internal static partial class ScreenHarness
             topN.SelectedItem = topN.Items.OfType<ComboBoxItem>().First(item => item.Tag as string == "10");
             Pump();
             FamilyContributionChart Chart() => Walk((Visual)results.FindName("PanelFamilyChart")).OfType<FamilyContributionChart>().First();
-            // No name in D may be cut (PF3). The chart's rows carry each family's full name beside the one the screen shortens
-            // at 34 characters, and D shows the full one; the closing rows' one-line descriptions, which the name gutter cuts,
-            // are left out (the caption names those rows). Only the drawn rows' text changes, never a value or the order, and
-            // the window is widened, as the chart's name gutter grows with it, until no name is cut.
+            // No name in D may be cut (PF3), and a reader sees no internal family ID (PF3b). The chart's rows carry each
+            // family's full label beside the one the screen shortens at 34 characters; D shows its display name, that label
+            // without the "F<id> · " the screen prefixes, and a name two shown families share keeps its ID so the rows stay
+            // distinct. The closing rows' one-line descriptions, which the name gutter cuts, are left out (the caption names
+            // those rows). Only the drawn rows' text changes, never a value or the order, and the window is widened, as the
+            // chart's name gutter grows with it, until no name is cut.
+            static string DisplayName(FamilyContributionBar bar)
+            {
+                string prefix = bar.FamilyUserId is int id ? "F" + id.ToString(CultureInfo.CurrentCulture) + " · " : string.Empty;
+                return prefix.Length > 0 && bar.FullLabel.StartsWith(prefix, StringComparison.Ordinal) ? bar.FullLabel[prefix.Length..] : bar.FullLabel;
+            }
+            var sharedNames = Chart().Bars.Where(bar => bar.Kind == FamilyContributionBarKind.Family && bar.FullLabel.Length > 0)
+                .GroupBy(DisplayName).Where(names => names.Count() > 1).Select(names => names.Key).ToHashSet(StringComparer.Ordinal);
             foreach (FamilyContributionBar bar in Chart().Bars)
             {
-                if (bar.Kind == FamilyContributionBarKind.Family && bar.FullLabel.Length > 0) bar.Label = bar.FullLabel;
+                if (bar.Kind == FamilyContributionBarKind.Family && bar.FullLabel.Length > 0)
+                    bar.Label = sharedNames.Contains(DisplayName(bar)) ? bar.FullLabel : DisplayName(bar);
                 else if (bar.Kind != FamilyContributionBarKind.Family) bar.Description = string.Empty;
             }
             Chart().InvalidateVisual();
@@ -319,20 +329,28 @@ internal static partial class ScreenHarness
         // files and D's readings are registered as source data, and the screen sizes and printed text sizes go to the JSON.
         var panels = new[]
         {
-            new WorkflowPanel("A", "families", "Families from sequence clustering",
-                "the family table: clustered families grouped with the user's family list", new[] { "family name", "member proteins" }),
+            new WorkflowPanel("A", "families", "Families from sequence clustering", "the family table", new[] { "family name", "member proteins" }),
             new WorkflowPanel("B", "family-evidence", "Domain evidence places proteins in list families",
-                "the selected family's proteins with their Pfam domains, beside the evidence steps",
-                new[] { "Pfam domains", "fetch evidence", "group by evidence" }),
-            new WorkflowPanel("C", "quantify", "Quantify with the recorded settings",
-                "the Quantify settings recorded in the project, its settings card in " + CountWord(rendered["quantify"].Crops.Length) + " crops",
-                new[] { "de novo source and its confidence " + (shownCutoffs == 1 ? "cutoff" : "cutoffs"), "length and local-confidence filters",
+                "a family's proteins and Pfam domains beside the evidence steps", new[] { "domains", "fetch evidence", "group by evidence" }),
+            new WorkflowPanel("C", "quantify", "Quantify with the recorded settings", "the recorded Quantify settings",
+                new[] { "de novo source and its " + (shownCutoffs == 1 ? "cutoff" : "cutoffs"), "length and local-confidence filters",
                     "isotope ceiling and minimum points per peak" }),
             // D's order is the chart's: largest total (identified + de novo) first, while the number inside a bar is the
             // segment's own share. The title states the order and callout 1 the number, as the app's chart cannot be changed.
             new WorkflowPanel("D", "results", "Family shares of the measured signal, largest total first",
-                "the Results family chart with full names and no row descriptions: the ten largest families, then the rows that close the measured signal",
-                new[] { "identified signal in blue, de novo in green; each segment number is its own share", "the rows that close the measured signal" }),
+                "the Results chart: the ten largest families, then the rows that close the measured signal",
+                new[] { "identified in blue, de novo in green, each segment number its own share", "closing rows" }),
+        };
+        // The caption is a legend under about 1,200 characters with its label key (PF3b); what it leaves out is kept here
+        // for the Methods and written to workflow-figure.json.
+        string[] methodsNotes =
+        {
+            "Project: " + Path.GetFileName(projectPath) + ", " + proteins.ToString("N0", CultureInfo.InvariantCulture) + " target proteins, "
+                + families.ToString("N0", CultureInfo.InvariantCulture) + " families, " + runs.ToString(CultureInfo.InvariantCulture) + " runs; the screens are rendered off screen in the light theme and cropped, nothing is drawn by hand.",
+            "A: the family table, clustered families grouped with the user's family list, nine rows around the family with the largest stored family-unique share.",
+            "B: that family's proteins with accession and Pfam domain columns side by side, beside the Group by evidence steps.",
+            "C: the Quantify settings card in " + CountWord(rendered["quantify"].Crops.Length) + " crops stacked in reading order; input paths and any confidence cutoff the recorded de novo source does not use are left out.",
+            "D: the Results family chart at ten families with display names (no internal family IDs) and the closing rows (other families, contaminants, shared between families, unattributed) without their one-line descriptions; heading and legend left out.",
         };
 
         // 2 x 2 at 175 mm. Each panel has its own scale (points per screen unit): a row's two crops fill the width at equal
@@ -369,15 +387,14 @@ internal static partial class ScreenHarness
         // D's own base comes in the first clause (PF3): its percents are of the whole measured signal, not of the signal
         // credited to families, and pooled and mean-of-run aggregations need not order a family's values the same way.
         caption.Append("Figure 1. The FamilyQuant workflow in the program's own screens, with D's ")
-            .Append(chartPercent ? "percentages of the whole measured signal" : "values as raw measured signal").Append(" (PSM and de novo), rendered from one saved project (")
-            .Append(proteins.ToString("N0", CultureInfo.InvariantCulture)).Append(" target proteins, ").Append(families.ToString("N0", CultureInfo.InvariantCulture))
-            .Append(" families, ").Append(runs.ToString(CultureInfo.InvariantCulture)).Append(" runs); nothing is drawn by hand. ");
+            .Append(chartPercent ? "percentages of the whole measured signal" : "values as raw measured signal").Append(" (PSM and de novo), from one saved project (")
+            .Append(runs.ToString(CultureInfo.InvariantCulture)).Append(" runs); nothing is drawn by hand. ");
         foreach (WorkflowPanel panel in panels)
             caption.Append(panel.Letter).Append(", ").Append(panel.Caption).Append(" (")
                 .Append(string.Join("; ", panel.Callouts.Select((text, c) => (c + 1).ToString(CultureInfo.InvariantCulture) + ", " + text))).Append("). ");
         if (fcf.ReportFamilyNames == ReportFamilyNameChoice.OtherLanguageName)
-            caption.Append("A and D use the display names chosen for reports. ");
-        caption.Append("Settings, input files and D's readings are in the source data.");
+            caption.Append("A and D show the report display names. ");
+        caption.Append("Settings and readings are in the source data.");
         figure.Caption = caption.ToString();
         Console.WriteLine("  caption " + figure.Caption.Length.ToString(CultureInfo.InvariantCulture) + " characters");
 
@@ -449,7 +466,8 @@ internal static partial class ScreenHarness
             ScreenTextScalePointsPerUnit = scale, ClientHeight = FigureClientHeight, PixelScale = FigureScale, Theme = "light",
             WindowsOnDesktop = 0, RecordedSettings = settings.ToDictionary(s => s.Name, s => s.Value),
             RecordedSettingsNotUsed = unusedSettings.ToDictionary(s => s.Name, s => s.Value), ChartTextCut = chartCut,
-            ChartRows = "full family names (the chart's FullLabel); closing rows without their descriptions",
+            ChartRows = "display names: the chart row's full label without its internal family ID, kept only for a name two shown families share; closing rows without their descriptions",
+            MethodsNotes = methodsNotes,
             ChartHeading = chartHeading, CaptionCharacters = figure.Caption.Length,
             Panels = panels.Select((p, i) => new { p.Letter, p.Title, p.Callouts, Png = "panels/" + p.File + ".png", Window = "panels/" + p.File + "-window.png",
                 rendered[p.File].ClientWidth, rendered[p.File].PixelWidth, rendered[p.File].PixelHeight,
@@ -597,7 +615,7 @@ internal static partial class ScreenHarness
         foreach (FamilyContributionBar bar in drawn)
         {
             // The fold itself shortens a family name to 34 characters; its full name stays in FullLabel.
-            if (bar.FullLabel.Length > 0 && bar.FullLabel != bar.Label) cut.Add(bar.FullLabel + " (shown as \"" + bar.Label + "\")");
+            if (bar.FullLabel.Length > 0 && !bar.FullLabel.EndsWith(bar.Label, StringComparison.Ordinal)) cut.Add(bar.FullLabel + " (shown as \"" + bar.Label + "\")");
             double name = Width(bar.Label, 11, bar.Kind != FamilyContributionBarKind.Family);
             if (name > gutter - 6) { cut.Add(bar.Label); name = gutter - 6; }
             double room = barLeft - 10 - (4 + name + 8);
