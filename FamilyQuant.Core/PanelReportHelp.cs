@@ -100,6 +100,18 @@ public static class PanelReportHelp
         already has one. The resolution is one Undo step, and a project with no
         conflict is left as it is.
 
+        A sister audit lists families outside every list row that share a row's
+        Pfam domain or a row member's UniProt family. It explains the same-protein-
+        type decision and why the current proposal left them out. Stored shares
+        are available only where membership agrees with the quantified project.
+        FamilyQuant.Tests.exe --curation-sister-audit input.fqproj fresh-outdir
+        reads the project without changing it; --shares quantified.fqproj can
+        supply those stored shares. --resolve-sister-families uses the same input
+        arguments and writes a resolved copy: compatible sisters join the row's
+        family, or a row without a holder takes its largest compatible sister.
+        Joined sisters do not add new evidence for a cascade. Ambiguous and
+        hand-moved cases stay for review, and the resolution is one Undo step.
+
         Sensitivity comparisons, when stored, show how results change with the
         selected shared-peptide policy and de novo cutoff. A missing combination
         is unavailable, not an invented result. Count in every family overlaps:
