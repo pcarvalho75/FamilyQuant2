@@ -144,6 +144,8 @@ Invoke each flag with `& $testExe <flag>` after building. Dispatch and arity are
 | `--subclass-leave-one-out <project.fqproj> <new-output-directory>` | Current-assignment reviewed-subfamily measurement, per-target CSV and summary JSON; input project unchanged |
 | `--withholding-ladder <project.fqproj> <taxon-id> <new-output-directory> [--no-fetch]` | KO1 withholding ladder on a copy of a saved project: UniProt lineages stored in the copy (or the OX=/OS= fallback), leak matrix, recovery, composition and coherence CSVs, workbook, recovery and genus leak figures, summary JSON; input project unchanged |
 | `--test-withholding-ladder` | KO1 synthetic known answers: recovered, leak, unattributed and shared families, row sums, identity at a step that withholds nothing, fallback, stored lineages, byte repeats |
+| `--nterm-measure <project.fqproj> <new-output-directory>` | NT1 read-only measurement: identified representatives and ion current carrying PatternLab "n[...]"/"c[...]" terminal markers, family transitions, family share changes (pp), exact-containment protein counts and spectrum-row equivalence under marker-free normalization |
+| `--test-terminal-markers` | NT1 sequence normalizer drops terminal-modification markers; real N/C residues, other annotations, flanks and the family attribution key |
 | `--test-denovo-engine` | Core retained selection/review-table contracts and existing reader/reconciliation/source-aware fixtures |
 | `--test-project-formats` | Schema contract and existing versioned project round-trip/refusal fixtures |
 | `--test-inputs` | Real-data argument-selection contract, without choosing Desktop fallbacks |

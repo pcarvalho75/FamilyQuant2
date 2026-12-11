@@ -34,6 +34,7 @@ public sealed class AnalyticsViewModel : ScreenViewModel
         (Homology.PeptidesSearched == 1 ? "peptide" : "peptides") + " reached targets. " +
         $"Source: {Path.GetFileName(Homology.FcfPath)}. This snapshot is independent of full XIC.";
     public bool HasData => Data != null;
+    public bool CanCompareReferences => curation != null && manifest?.FamilyRunShares != null && !RequiresQuantify;
     public bool RequiresQuantify { get; }
     public string Details { get; } = "";
     private const string MissingQuantitation = "No full XIC is stored. Results reads FamilyQuant's own full isotope-envelope quantitation. " +

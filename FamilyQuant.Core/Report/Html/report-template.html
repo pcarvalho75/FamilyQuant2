@@ -3222,6 +3222,11 @@
           <div id="contribution-pie-view" hidden></div>
         </section>
         <div id="family-figures" class="figure-grid"></div>
+        <section id="reference-comparisons" hidden aria-label="Published composition comparisons">
+          <h2>Compare with a published composition</h2>
+          <div id="reference-native-figures"></div>
+          <div id="reference-native-tables"></div>
+        </section>
         </div>
         <div class="report-panel" id="panel-coverage" role="tabpanel" aria-labelledby="tab-coverage" tabindex="0" hidden>
           <label for="coverage-family">Family</label>
@@ -6553,6 +6558,79 @@
           if('ResizeObserver'in window){const observer=new ResizeObserver(()=>{const width=u3dHost.clientWidth;if(width!==u3dWidth){u3dWidth=width;requestAnimationFrame(renderU3dSensitivity);}});observer.observe(u3dHost);}
           renderU3dSensitivity();
           /* U3d end */
+          function renderReferenceComparisons() {
+            const tables = data.referenceComparisons || [], drawings = data.referenceDrawings || [];
+            $("reference-comparisons").hidden = !tables.length;
+            const colours = new Map();
+            for (const drawing of drawings) {
+              const card = node("figure", "reference-publication");
+              card.style.cssText = "margin:20px 0;padding:12px;background:#fff;color:#222;border-radius:6px";
+              const parsed = new DOMParser().parseFromString(drawing.svg, "image/svg+xml");
+              const chart = document.importNode(parsed.documentElement, true);
+              chart.style.cssText = "display:block;width:100%;height:auto;max-width:100%";
+              const marks = Array.from(chart.querySelectorAll("[data-family]"));
+              for (const centre of chart.querySelectorAll('[data-label="centre-value"], [data-label="centre-label"]')) centre.dataset.default = centre.textContent;
+              for (const mark of marks) {
+                if (mark.dataset.family && mark.getAttribute("fill") && !["none", "#FFFFFF", "#fff"].includes(mark.getAttribute("fill")))
+                  colours.set(mark.dataset.family, mark.getAttribute("fill"));
+              }
+              function highlight(key) {
+                for (const mark of marks) mark.style.opacity = !key || !mark.dataset.family || mark.dataset.family === key ? "1" : ".16";
+                for (const centre of chart.querySelectorAll('[data-label="centre-value"], [data-label="centre-label"]')) {
+                  const match = marks.find(m => m.dataset.family === key && m.dataset.profile === centre.dataset.profile && exists(m.dataset.field));
+                  centre.textContent = match ? centre.dataset.label === "centre-value" ? text(fields[match.dataset.field].short || match.dataset.field) + "%" : text(match.dataset.nameField)
+                    : centre.dataset.default;
+                }
+              }
+              for (const metric of chart.querySelectorAll('[data-label="pairwise-metrics"]')) {
+                metric.setAttribute("tabindex", "0"); metric.setAttribute("role", "button");
+                metric.setAttribute("aria-label", "Open the exact overlap, rho and n with their report sources");
+                const show = () => popup("Pairwise comparison metrics", [field(metric.dataset.overlapField, "p"), field(metric.dataset.rhoField, "p"), field(metric.dataset.nField, "p")]);
+                metric.addEventListener("click", show);
+                metric.addEventListener("keydown", e => { if (e.key === "Enter" || e.key === " ") { e.preventDefault(); show(); } });
+              }
+              for (const mark of marks.filter(m => m.dataset.family && exists(m.dataset.field))) {
+                const id = mark.dataset.field;
+                mark.setAttribute("tabindex", "0"); mark.setAttribute("role", "button");
+                mark.setAttribute("aria-label", text(mark.dataset.nameField) + ": " + text(id) + " percent; open exact source value");
+                mark.dataset.fqField = id;
+                mark.addEventListener("pointerenter", () => highlight(mark.dataset.family));
+                mark.addEventListener("pointerleave", () => highlight(null));
+                mark.addEventListener("focus", () => highlight(mark.dataset.family));
+                mark.addEventListener("blur", () => highlight(null));
+                mark.addEventListener("click", () => popup(text(mark.dataset.nameField), [field(id, "p")]));
+                mark.addEventListener("keydown", e => { if (e.key === "Enter" || e.key === " ") { e.preventDefault(); mark.dispatchEvent(new Event("click")); } });
+              }
+              card.append(chart); $("reference-native-figures").append(card);
+            }
+            for (const source of tables) {
+              const card = node("section", "reference-comparison-table");
+              card.append(node("h3", "", source.name));
+              const paired = node("details"); paired.append(node("summary", "", "Paired family bars"));
+              paired.title = "Compare the same rescaled family percentages from this table. This changes only the report view.";
+              for (const row of source.rows.filter(r => text(r[0]) === "Compared")) {
+                const item = node("div"); item.style.cssText = "margin:12px 0";
+                item.append(field(row[1]));
+                for (const column of [2, 3]) {
+                  const line = node("div"); line.style.cssText = "display:flex;align-items:center;gap:8px;min-height:16px";
+                  line.append(node("span", "", column === 2 ? "FamilyQuant" : "Reference"));
+                  const track = node("div"); track.style.cssText = "width:60%;height:8px";
+                  const bar = node("div"); const colour = colours.get(text(row[6])) || "#777777";
+                  bar.style.cssText = "box-sizing:border-box;height:8px;width:" + (val(row[column]) || 0) + "%;border:1px solid " + colour + ";background:" + (column === 2 ? colour : "transparent");
+                  track.append(bar); line.append(track, field(row[column])); item.append(line);
+                }
+                paired.append(item);
+              }
+              if (source.rows.some(r => text(r[0]) === "Compared")) card.append(paired);
+              const scroll = node("div"); scroll.style.overflowX = "auto";
+              const table = node("table"); const head = node("thead"), header = node("tr");
+              for (const column of source.columns) header.append(node("th", "", column));
+              head.append(header); table.append(head); const body = node("tbody");
+              for (const row of source.rows) { const tr = node("tr"); for (const id of row) { const cell = node("td"); cell.append(field(id, "span", false)); tr.append(cell); } body.append(tr); }
+              table.append(body); scroll.append(table); card.append(scroll); $("reference-native-tables").append(card);
+            }
+          }
+          renderReferenceComparisons();
           $("app").hidden = false;
           const topbar = document.querySelector(".topbar");
           const updateStickySpace = () => {

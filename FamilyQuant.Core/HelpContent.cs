@@ -464,6 +464,9 @@ namespace FamilyQuant
             sb.AppendLine(DeNovoWorkflowHelp.Build());
             sb.AppendLine();
             sb.AppendLine(PanelReportHelp.Build());
+            sb.AppendLine();
+            sb.AppendLine("COMPARE WITH A PUBLISHED COMPOSITION");
+            sb.AppendLine(ReferenceComparisonHelp.Text);
             return sb.ToString();
         }
 

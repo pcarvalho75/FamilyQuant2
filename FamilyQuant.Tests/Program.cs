@@ -92,6 +92,7 @@ namespace FamilyQuant.Tests
         {
             var suite = new SuiteTable();
             suite.AddWithApplication(() => FamilyColourPublicationTests());
+            suite.AddWithApplication(() => ReferenceComparisonTests());
             suite.AddWithApplication(() => NoninteractivePromptTests());
             suite.AddWithApplication(() => ReviewChecklistStateTests(Path.Combine(workDir, "review-checklist-states")));
             suite.AddWithApplication(() => ReviewDestinationTests(Path.Combine(workDir, "review-destinations")));
@@ -501,6 +502,7 @@ namespace FamilyQuant.Tests
             suite.Add(() => FamilyNamingTests());
             suite.Section("Family composition - shared peptides counted once; the Full XIC column, its options and export");
             suite.Add(() => FamilyCompositionTests());
+            suite.Add(() => TerminalMarkerTests());
             suite.Add(() => CurationHomologyCacheTests());
             suite.Add(() => FullXicStorageTests());
             suite.Add(() => QuantitationStageTests());

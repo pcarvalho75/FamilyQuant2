@@ -166,6 +166,8 @@ namespace FamilyQuant.DeNovo
         /// Attempts the conservative PTM-clean normalization used for sequence-level comparisons.
         /// Only the twenty standard one-letter amino-acid codes are accepted outside a balanced,
         /// non-nested PTM annotation. A dash is permitted only as an unknown SEPro flanking residue.
+        /// PatternLab's terminal-modification markers ("n[...]" first, "c[...]" last) are dropped with
+        /// their annotation, so a terminal modification is never read as an asparagine or a cysteine.
         /// </summary>
         public static bool TryNormalizeSequenceIgnoringPtm(string? s, bool foldIsoleucineLeucine,
                                                             out string normalized)
@@ -184,6 +186,8 @@ namespace FamilyQuant.DeNovo
                     return false;
                 text = text.Substring(2, text.Length - 4);
             }
+
+            text = WithoutTerminalModificationMarkers(text);
 
             var sequence = new StringBuilder(text.Length);
             for (int i = 0; i < text.Length; i++)
@@ -219,6 +223,28 @@ namespace FamilyQuant.DeNovo
             if (sequence.Length == 0) return false;
             normalized = sequence.ToString();
             return true;
+        }
+
+        /// <summary>
+        /// PatternLab writes an N-terminal modification as "n[mass]" before the first residue and a C-terminal one as
+        /// "c[mass]" after the last. They annotate a terminus, not a residue: read as letters they became an asparagine
+        /// or a cysteine. Only a lowercase marker directly followed (n) or preceded (c) by an annotation at the very start
+        /// or end is dropped, with its annotation; a residue N or C, modified or not, is unchanged.
+        /// </summary>
+        private static string WithoutTerminalModificationMarkers(string text)
+        {
+            if (text.Length > 2 && text[0] == 'n' && IsOpeningDelimiter(text[1]))
+            {
+                int end = text.IndexOf(ClosingDelimiter(text[1]), 2);
+                if (end > 0) text = text.Substring(end + 1);
+            }
+            if (text.Length > 2 && IsClosingDelimiter(text[text.Length - 1]))
+            {
+                char close = text[text.Length - 1];
+                int start = text.LastIndexOf(close == ')' ? '(' : close == ']' ? '[' : '{');
+                if (start >= 1 && text[start - 1] == 'c') text = text.Substring(0, start - 1);
+            }
+            return text;
         }
 
         private const string StandardResidues = "ACDEFGHIKLMNPQRSTVWY";

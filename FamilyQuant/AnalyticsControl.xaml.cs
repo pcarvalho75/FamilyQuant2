@@ -9,6 +9,10 @@ namespace FamilyQuant;
 
 public partial class AnalyticsControl : UserControl
 {
+    private void ReferenceComparisonClicked(object sender, RoutedEventArgs e)
+    {
+        if (Window.GetWindow(this) is MainWindow window) window.OpenReferenceComparisonEditor();
+    }
     private bool ready;
     public AnalyticsViewModel ViewModel { get; }
     public AnalyticsData? Data => ViewModel.Data;
