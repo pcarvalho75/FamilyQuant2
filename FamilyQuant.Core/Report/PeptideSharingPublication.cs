@@ -16,8 +16,8 @@ public sealed record PeptideSharingPublicationRow(IReadOnlyList<int> FamilyIds, 
     public string Abbreviation { get; init; } = "";
 }
 
-/// <summary>Presentation only: canonical report membership, stored PU1 readings, project colours
-/// and the shared publication writer. The study and its numeric tables are never changed.</summary>
+/// <summary>Presentation only: canonical report membership and credited-signal order, stored PU1 readings,
+/// project colours and the shared publication writer. The study and its numeric tables are never changed.</summary>
 public static class PeptideSharingPublication
 {
     public const string OverallProteinColour = FamilyColours.PublicationOverallProtein;
@@ -37,8 +37,8 @@ public static class PeptideSharingPublication
             return ReportCompositionBasis.Select(project, manifest).Grouping!;
 
         // A legacy copy may not store the older headline bundle. PU1 already records its complete
-        // native headline ranking. Only canonical membership is needed here; no search or
-        // quantitation is performed and no synthetic per-run uncertainty is invented.
+        // native headline ranking. Canonical membership and display order come from that ranking;
+        // no search or quantitation is performed and no synthetic per-run uncertainty is invented.
         var ranks = study.ColourRanking.ToDictionary(r => r.Key, StringComparer.Ordinal);
         var source = new FamilyRunSharesResult { MembershipSha256 = study.MembershipSha256,
             Families = study.ColourKeys.Select(pair => new FamilyRunShareSummary
@@ -73,7 +73,7 @@ public static class PeptideSharingPublication
             .ToDictionary(s => s.FamilyUserId!.Value, s => 100 * (s.Mean ?? 0));
         var protein = study.Series.Where(s => s.Basis == Basis && s.FamilyUserId.HasValue && s.Metric == "Protein-unique")
             .ToDictionary(s => s.FamilyUserId!.Value, s => 100 * (s.Mean ?? 0));
-        var ranked = grouping.ListedFamilies.OrderByDescending(f => family.GetValueOrDefault(f.FamilyUserId))
+        var ranked = grouping.ListedFamilies.OrderByDescending(f => f.MeanShare)
             .ThenBy(f => f.FamilyUserId).Select(f => f.FamilyUserId).ToArray();
         var eligible = ranked.Where(id => family.GetValueOrDefault(id) > 1).ToArray();
         int limit = size == PublicationSize.SingleColumn ? 8 : eligible.Length;

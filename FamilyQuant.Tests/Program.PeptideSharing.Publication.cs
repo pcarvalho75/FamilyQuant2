@@ -222,6 +222,27 @@ internal static partial class Program
         var cutoff = PeptideSharingPublication.SelectRows(study, project, PublicationSize.DoubleColumn);
         Check("PU1 figure cutoff is strictly above one percent without changing the report threshold", cutoff.Count(r => !r.IsOthers) == 11
             && cutoff[^1].FamilyIds.SequenceEqual(new[] { 12 }) && project.ReportThreshold == .001);
+        var orderedProject = new FamilyClusterFile { ReportThreshold = .001, MyExtendedFastaItems = new[]
+        {
+            new FastaItemExtended { UserID = 1, SequenceIdentifier = "SVMP", Description = "SVMP" },
+            new FastaItemExtended { UserID = 2, SequenceIdentifier = "CTL", Description = "CTL" },
+            new FastaItemExtended { UserID = 3, SequenceIdentifier = "SVSP", Description = "SVSP" },
+        }.ToList() };
+        var orderedStudy = new PeptideSharingResult();
+        double[] credited = { .38, .22, .21 }, familyUnique = { .39, .18, .20 };
+        for (int i = 0; i < credited.Length; i++)
+        {
+            int id = i + 1; string key = FamilyColours.UserKey(id);
+            orderedStudy.ColourKeys[id] = key;
+            orderedStudy.ColourRanking.Add(new(key, credited[i]));
+            orderedStudy.Series.Add(new() { Basis = "PSM only", FamilyUserId = id, Metric = "Family-unique", Mean = familyUnique[i] });
+            orderedStudy.Series.Add(new() { Basis = "PSM only", FamilyUserId = id, Metric = "Protein-unique", Mean = familyUnique[i] / 2 });
+        }
+        var ordered = PeptideSharingPublication.SelectRows(orderedStudy, orderedProject, PublicationSize.DoubleColumn);
+        Check("PF3 FIG2 follows FIG3's credited-signal order without changing family values",
+            ordered.Take(3).Select(row => row.Label).SequenceEqual(new[] { "SVMP", "CTL", "SVSP" })
+            && ordered.Take(3).Select(row => row.FamilyPercent).SequenceEqual(new[] { 39d, 18d, 20d })
+            && ordered[^1].IsOthers);
         foreach (var series in study.Series.Where(s => s.FamilyUserId > 3)) series.Mean = series.Metric == "Protein-unique" ? .0025 : .005;
         Check("PU1 85 mm shows fewer than eight when fewer families exceed one percent",
             PeptideSharingPublication.SelectRows(study, project, PublicationSize.SingleColumn).Count(r => !r.IsOthers) == 3);

@@ -26,7 +26,7 @@ public sealed class FamilyColours
     public const string PublicationGrid = "#E4E8EB";
     public const string PublicationRowBand = "#F3F6F8";
     public const string PublicationOverallProtein = "#17365D";
-    public const string PublicationSharedResidual = "#D55E00";
+    public const string PublicationSharedResidual = "#6B7A8F";
     public const string PublicationUnattributedResidual = "#B8B8B8";
     public const string PublicationContaminantResidual = "#4D4D4D";
     // RC1a-2: the first seven form the manuscript's complete compared-family set. Their
