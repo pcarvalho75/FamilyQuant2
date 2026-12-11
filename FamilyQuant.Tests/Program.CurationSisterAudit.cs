@@ -180,6 +180,7 @@ internal static partial class Program
         int placed = file.MyExtendedFastaItems[0].UserID;
         var manifest = new QuantManifest { FamilyRunShares = new()
         {
+            MembershipSha256 = FamilyStudyMembership.Fingerprint(file),
             Runs = new() { new() { Run = "run_a", MeasuredSignal = 100 }, new() { Run = "run_b", MeasuredSignal = 100 } },
             Families = new[] { (3, 0.02, 0.04), (4, 0.01, 0.01), (5, 0.5, 0.5), (placed, 0.3, 0.3) }.Select(f => new FamilyRunShareSummary
             {
@@ -212,10 +213,16 @@ internal static partial class Program
         Check("CA1 the audit changes nothing", System.Text.Json.JsonSerializer.Serialize(file) == before);
         var moved = new FamilyClusterFile { MyExtendedFastaItems = file.MyExtendedFastaItems.Select((p, i) => new FastaItemExtended
             { SequenceIdentifier = p.SequenceIdentifier, Sequence = p.Sequence, UserID = i == 3 ? 3 : p.UserID }).ToList() };
-        var differing = CurationSisterAudit.Run(file, manifest, moved, "fixture");
+        var movedManifest = System.Text.Json.JsonSerializer.Deserialize<QuantManifest>(System.Text.Json.JsonSerializer.Serialize(manifest))!;
+        movedManifest.FamilyRunShares!.MembershipSha256 = FamilyStudyMembership.Fingerprint(moved);
+        var differing = CurationSisterAudit.Run(file, movedManifest, moved, "fixture");
         Check("CA1 a family whose membership differs from the quantified project gets no share and is named",
             differing.Rows.Single(r => r.FamilyUserId == 4 && r.Row == "ring").MeanShare == null && differing.MembershipDiffers.SequenceEqual(new[] { 3, 4 })
             && differing.Totals.Single(t => t.Row == "ring").SameTypeWithoutShare == 2);
+
+        var stale = CurationSisterAudit.Run(file, movedManifest, file, "fixture");
+        Check("CA1 stored shares of another family membership give no share at all", stale.Rows.All(r => r.MeanShare == null
+            && r.ShareStatus == "the stored run shares belong to another family membership") && stale.Totals.All(t => t.MeanShare == null));
 
         string path = Path.Combine(output, Guid.NewGuid().ToString("N") + ".fqproj"), outdir = path + ".out";
         ProjectStore.WriteFqproj(path, file, Array.Empty<QuantRow>(), manifest);

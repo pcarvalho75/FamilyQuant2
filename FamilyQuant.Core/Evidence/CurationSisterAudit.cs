@@ -88,6 +88,11 @@ public static partial class CurationSisterAudit
 
         // Shares: the stored run shares, only for a family whose target membership equals the quantified project's.
         var shares = sharesManifest?.FamilyRunShares;
+        // The stored shares must be current for the quantified project's own membership (FamilyStudyMembership), as every
+        // other reader of a stored study requires; a project's old quantitation of another grouping gives no share.
+        string? unusable = shares == null ? "no stored quantitation"
+            : shares.MembershipSha256 != FamilyStudyMembership.Fingerprint(sharesCuration ?? curation)
+                ? "the stored run shares belong to another family membership" : null;
         string[] runs = shares?.Runs.Select(r => r.Run).ToArray() ?? Array.Empty<string>();
         var byFamily = shares?.Families.ToDictionary(f => f.FamilyUserId) ?? new();
         Dictionary<int, HashSet<string>> Membership(FamilyClusterFile file) => file.MyExtendedFastaItems.Where(Target)
@@ -97,7 +102,7 @@ public static partial class CurationSisterAudit
         var differs = new SortedSet<int>();
         (string Status, double? Mean, double? Sd, double?[] Runs) Share(int id)
         {
-            if (shares == null) return ("no stored quantitation", null, null, runs.Select(_ => (double?)null).ToArray());
+            if (unusable != null) return (unusable, null, null, runs.Select(_ => (double?)null).ToArray());
             if (!here.TryGetValue(id, out var members) || !there.TryGetValue(id, out var quantified) || !members.SetEquals(quantified))
             {
                 differs.Add(id);
@@ -142,8 +147,7 @@ public static partial class CurationSisterAudit
             var sisters = ordered.Where(r => r.Row == row.Key).ToArray();
             var sameType = sisters.Where(r => r.SameType).ToArray();
             var withShare = sameType.Where(r => r.RunShares.All(share => share != null)).ToArray();
-            double?[] perRun = runs.Select((_, i) => withShare.Length == 0 && shares == null ? null
-                : (double?)withShare.Sum(r => r.RunShares[i] ?? 0)).ToArray();
+            double?[] perRun = runs.Select((_, i) => unusable != null ? null : (double?)withShare.Sum(r => r.RunShares[i] ?? 0)).ToArray();
             var (mean, sd) = Statistics(perRun);
             return new SisterAuditRowTotal(row.Key, row.Name, sameType.Select(r => r.FamilyUserId).ToArray(), sisters.Length - sameType.Length,
                 sameType.Length - withShare.Length, perRun, mean, sd);
