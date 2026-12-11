@@ -25,9 +25,9 @@ namespace FamilyQuant.Tests;
 internal static partial class ScreenHarness
 {
     private const int FigureClientHeight = 820;
-    // Client widths per step. Narrower windows give tighter crops, so the screens' text prints at 5 pt or more: the protein
-    // table then shows only the description and domain columns beside the grouping steps, and the Results chart is short.
-    private const int FamiliesClientWidth = 1366, QuantifyClientWidth = 760, ResultsClientWidth = 640;
+    // Curate families is shown at the harness's usual width. Quantify and Results keep a minimum content width and clip a
+    // narrower window, so each is shown at the smallest width, from the start below in steps, that shows its panel whole.
+    private const int FamiliesClientWidth = 1366, NarrowestClientWidth = 600, WidestClientWidth = 1366;
     /// <summary>The family pane's width as its splitter is dragged: wide enough for the ID through the protein count in A,
     /// and narrow in B so the protein table shows the description and domain columns.</summary>
     private const double FamilyPaneWidth = 420, NarrowFamilyPaneWidth = 220;
@@ -61,9 +61,10 @@ internal static partial class ScreenHarness
 
         var rendered = new Dictionary<string, PanelCapture>(StringComparer.Ordinal);
         // The window is laid out at the step's width, the crops and callout anchors are read from named controls in that
-        // layout, and the same layout is rendered. Several crops of one screen sit side by side, top aligned, with a gap;
-        // the whole client view is kept beside each panel.
-        void Capture(string name, Window window, int width, Func<Visual, Rect[]> crops, Func<Visual, Callout[]> anchors, double? drawnTextUnits = null)
+        // layout, and the same layout is rendered. Several crops of one screen sit side by side, top aligned, or stacked in
+        // reading order, left aligned, with a gap; the whole client view is kept beside each panel.
+        void Capture(string name, Window window, int width, Func<Visual, Rect[]> crops, Func<Visual, Callout[]> anchors, double? drawnTextUnits = null,
+            bool stacked = false)
         {
             LayoutClient(window, width, FigureClientHeight);
             var content = (Visual)window.Content;
@@ -73,22 +74,23 @@ internal static partial class ScreenHarness
                 return new Rect(Math.Floor(region.X), Math.Floor(region.Y), Math.Ceiling(region.Width), Math.Ceiling(region.Height));
             }).ToArray();
             double smallest = Math.Min(regions.Min(region => SmallestText(content, region)), drawnTextUnits ?? double.PositiveInfinity);
-            double[] left = regions.Select((_, i) => regions.Take(i).Sum(r => r.Width + CropGap)).ToArray();
+            double[] left = regions.Select((_, i) => stacked ? 0 : regions.Take(i).Sum(r => r.Width + CropGap)).ToArray();
+            double[] top = regions.Select((_, i) => stacked ? regions.Take(i).Sum(r => r.Height + CropGap) : 0).ToArray();
             Callout[] points = anchors(content).Select(callout =>
             {
                 int i = Math.Max(0, Array.FindIndex(regions, r => Rect.Inflate(r, 8, 8).Contains(callout.At)));
-                return callout with { At = new Point(left[i] + callout.At.X - regions[i].X, callout.At.Y - regions[i].Y) };
+                return callout with { At = new Point(left[i] + callout.At.X - regions[i].X, top[i] + callout.At.Y - regions[i].Y) };
             }).ToArray();
             BitmapSource full = RenderBitmap(window, width, FigureClientHeight, FigureScale);
             File.WriteAllBytes(Path.Combine(output, "panels", name + "-window.png"), Png(full));
-            double panelWidth = left[^1] + regions[^1].Width, panelHeight = regions.Max(r => r.Height);
+            double panelWidth = regions.Select((r, i) => left[i] + r.Width).Max(), panelHeight = regions.Select((r, i) => top[i] + r.Height).Max();
             var visual = new DrawingVisual();
             using (DrawingContext dc = visual.RenderOpen())
             {
                 dc.DrawRectangle(window.Background, null, new Rect(0, 0, panelWidth, panelHeight));
                 for (int i = 0; i < regions.Length; i++)
                     dc.DrawImage(new CroppedBitmap(full, new Int32Rect((int)(regions[i].X * FigureScale), (int)(regions[i].Y * FigureScale),
-                        (int)(regions[i].Width * FigureScale), (int)(regions[i].Height * FigureScale))), new Rect(left[i], 0, regions[i].Width, regions[i].Height));
+                        (int)(regions[i].Width * FigureScale), (int)(regions[i].Height * FigureScale))), new Rect(left[i], top[i], regions[i].Width, regions[i].Height));
             }
             var panel = new RenderTargetBitmap((int)Math.Round(panelWidth * FigureScale), (int)Math.Round(panelHeight * FigureScale),
                 96 * FigureScale, 96 * FigureScale, PixelFormats.Pbgra32);
@@ -136,7 +138,7 @@ internal static partial class ScreenHarness
             ColumnDefinition familyPane = ((Grid)splitter.Parent).ColumnDefinitions[0];
             familyPane.Width = new GridLength(FamilyPaneWidth);
             LayoutClient(main, FamiliesClientWidth, FigureClientHeight);
-            // A: about eight rows of the family list, from the ID column to the protein count, around the selected family. The
+            // A: about nine rows of the family list, from the ID column to the protein count, around the selected family. The
             // table's Full XIC share column is not shown: it is empty for a project quantified by the measured envelope.
             int selectedIndex = row == null ? 0 : Math.Max(0, familyGrid.Items.IndexOf(row));
             FirstRow(familyGrid, Math.Max(0, selectedIndex - 2));
@@ -144,16 +146,16 @@ internal static partial class ScreenHarness
             var columnName = (DataGridColumn)curation.FindName("ColumnFamilyName");
             var columnProteins = (DataGridColumn)curation.FindName("ColumnFamilyProteins");
             Capture("families", main, FamiliesClientWidth,
-                content => new[] { TableCrop(content, familyGrid, columnId, columnProteins, 8) },
+                content => new[] { TableCrop(content, familyGrid, columnId, columnProteins, 9) },
                 content => new[] { columnName, columnProteins }.Select(c => AfterText(content, HeaderOf(familyGrid, c))).ToArray());
 
-            // B: the selected family's members, their description beside their Pfam domains (the two columns moved side by
-            // side and the domains widened, as a user drags them), and beside it the Group by evidence steps: family list,
-            // evidence, grouping. The two crops of the one screen sit side by side.
+            // B: the selected family's members, their accession beside their Pfam domains (the two columns moved side by side
+            // and the domains widened, as a user drags them), and beside it the Group by evidence steps: family list, evidence,
+            // grouping. The two crops of the one screen sit side by side.
             var proteinGrid = (DataGrid)curation.FindName("DataGridResultGrid");
-            var columnDescription = (DataGridColumn)curation.FindName("ColumnDescription");
+            var columnLocus = (DataGridColumn)curation.FindName("ColumnLocus");
             var columnDomains = (DataGridColumn)curation.FindName("ColumnDomains");
-            columnDescription.DisplayIndex = 0;
+            columnLocus.DisplayIndex = 0;
             columnDomains.DisplayIndex = 1;
             columnDomains.Width = new DataGridLength(300);
             familyPane.Width = new GridLength(NarrowFamilyPaneWidth);
@@ -164,7 +166,7 @@ internal static partial class ScreenHarness
             var fetch = steps[3];
             var group = steps[4];
             Capture("family-evidence", main, FamiliesClientWidth,
-                content => new[] { TableCrop(content, proteinGrid, columnDescription, columnDomains, 8),
+                content => new[] { TableCrop(content, proteinGrid, columnLocus, columnDomains, 9),
                     Rect.Inflate(steps.Select(e => ContentBounds(content, e)).Aggregate(Rect.Union), 6, 6) },
                 content => new[] { AfterText(content, HeaderOf(proteinGrid, columnDomains)), Beside(content, fetch, 1), Beside(content, group, 1) });
 
@@ -181,21 +183,37 @@ internal static partial class ScreenHarness
             var patternLab = (FrameworkElement)quantify.FindName("CheckBoxPatternLabWinsScanConflicts");
             var source = Walk(quantify).OfType<FrameworkElement>().First(e => e.Name == "ComboBoxDeNovoSource");
             var points = (FrameworkElement)quantify.FindName("IntegerUpDownMinPoints");
+            var isotopes = (FrameworkElement)quantify.FindName("IntegerUpDownIsotopes");
             TextBlock filters = Walk(quantify).OfType<Expander>().Where(e => e.IsExpanded).SelectMany(e => Walk(e).OfType<TextBlock>())
                 .First(t => t.Text == "Length and local confidence");
-            Capture("quantify", main, QuantifyClientWidth,
-                content =>
-                {
-                    // The card's settings, from the de novo source to PatternLab wins, cut at the right of the length and
-                    // confidence filters. The input paths above them are left out (a user's path does not belong in a published
-                    // figure); the caption names the input files.
-                    Rect card = BoundsIn(content, CommonAncestor(raw, patternLab));
-                    double top = BoundsIn(content, source).Top - 10;
-                    double right = Walk(quantify).OfType<Expander>().Where(e => e.IsExpanded).SelectMany(e => Walk(e).OfType<TextBox>())
-                        .Where(b => b.IsVisible).Select(b => BoundsIn(content, b).Right).DefaultIfEmpty(card.Right).Max() + 12;
-                    return new[] { new Rect(card.Left - 6, top, Math.Min(card.Width, right - card.Left) + 6, card.Bottom + 6 - top) };
-                },
-                content => new[] { Beside(content, source, -1), AfterText(content, filters), Beside(content, points, 1) });
+            // The card's settings from the de novo source to PatternLab wins; the input paths above them are left out (a user's
+            // path does not belong in a published figure) and the caption names the input files. The card keeps a minimum width,
+            // so its settings are four crops stacked in reading order, as its wrap panels would place them in a narrower card:
+            // the source and cutoffs, the filters' header with its first two filters, the last filter, and the isotope row with
+            // PatternLab wins. Every setting the card shows stays in the figure.
+            var filterControl = (FrameworkElement)quantify.FindName("FilterControl");
+            Expander filterExpander = Walk(quantify).OfType<Expander>().First(e => e.IsExpanded && e.Header as string == "Length and local confidence");
+            Rect[] SettingsCrops(Visual content)
+            {
+                Rect B(FrameworkElement e) => BoundsIn(content, e);
+                TextBox[] cutoffs = Walk(filterControl).OfType<TextBox>().Where(b => b.IsVisible && !b.IsDescendantOf(filterExpander)).OrderBy(b => B(b).Top).ToArray();
+                TextBox[] filterBoxes = Walk(filterExpander).OfType<TextBox>().Where(b => b.IsVisible).OrderBy(b => B(b).Left).ToArray();
+                Label lastFilter = Walk(filterExpander).OfType<Label>().OrderBy(l => B(l).Left).Last();
+                Label pointsLabel = Walk(quantify).OfType<Label>().First(l => l.Content as string == "Minimum points per peak");
+                Label isotopesLabel = Walk(quantify).OfType<Label>().First(l => l.Content as string == "Isotope ceiling");
+                double left = B(Walk(filterControl).OfType<Label>().OrderBy(l => B(l).Left).First()).Left - 6;
+                double sourceText = ContentBounds(content, Walk(source).OfType<TextBlock>().First(t => Readable(t.Text))).Right;
+                Rect settings = new(new Point(left, B(source).Top - 8), new Point(Math.Max(sourceText, B(cutoffs[^1]).Right) + 10, B(cutoffs[^1]).Bottom + 6));
+                Rect header = new(new Point(B(filterExpander).Left - 2, B(filterExpander).Top - 4), new Point(B(filterBoxes[^2]).Right + 10, B(filterExpander).Bottom + 4));
+                Rect last = new(new Point(B(lastFilter).Left - 6, Math.Min(B(lastFilter).Top, B(filterBoxes[^1]).Top) - 6),
+                    new Point(B(filterBoxes[^1]).Right + 10, B(filterBoxes[^1]).Bottom + 8));
+                Rect isotope = new(new Point(left, Math.Min(B(isotopesLabel).Top, B(isotopes).Top) - 6), new Point(B(points).Right + 10, B(patternLab).Bottom + 8));
+                return new[] { settings, header, last, isotope };
+            }
+            int quantifyWidth = SmallestShowingWidth(main, content => SettingsCrops(content).Max(r => r.Right));
+            Capture("quantify", main, quantifyWidth, SettingsCrops,
+                content => new[] { Beside(content, source, -1), AfterText(content, filters),
+                    Beside(content, Walk(quantify).OfType<Label>().First(l => l.Content as string == "Minimum points per peak"), -1) }, stacked: true);
             // The caption states the settings the screen shows, read from the same view model.
             var model = (ComputeXicViewModel)quantify.DataContext;
             settings.AddRange(new[]
@@ -210,14 +228,15 @@ internal static partial class ScreenHarness
 
             Navigate(main, ShellDestination.Results);
             PumpUntil(() => Field<AnalyticsControl?>(main, "analytics") != null && !Field<bool>(main, "analyticsInProgress"), "Results", 600);
-            // D: the family chart at its smallest choice, ten families, with the rows that close the measured signal; the
-            // value column, heading and legend are dropped so the chart's own text prints at 5 pt, and the caption says them.
+            // D: the family chart at its smallest choice, ten families, with the rows that close the measured signal: names,
+            // the full bar tracks and the value column (identified + de novo); the heading and the legend are in the caption.
             var results = Field<AnalyticsControl>(main, "analytics");
             var topN = (ComboBox)results.FindName("ComboBoxFamilyTopN");
             topN.SelectedItem = topN.Items.OfType<ComboBoxItem>().First(item => item.Tag as string == "10");
             Pump();
             FamilyContributionChart Chart() => Walk((Visual)results.FindName("PanelFamilyChart")).OfType<FamilyContributionChart>().First();
-            Capture("results", main, ResultsClientWidth,
+            int resultsWidth = SmallestShowingWidth(main, content => ChartCrop(content, Chart()).Right);
+            Capture("results", main, resultsWidth,
                 content => new[] { ChartCrop(content, Chart()) },
                 content => ChartAnchors(content, Chart()), ChartTextUnits);
             // The readings D shows: the rows the chart draws at its height, and the base its percents divide by.
@@ -244,29 +263,40 @@ internal static partial class ScreenHarness
                 "the family table: families built by sequence clustering and grouped with the user's family list, shown with the names the curation holds (the family list's own names)",
                 new[] { "family name", "member proteins" }),
             new WorkflowPanel("B", "family-evidence", "Domain evidence places proteins in list families",
-                "the selected family's member proteins with their Pfam domains, beside the Group by evidence steps",
+                "the selected family's member proteins (accession) with their Pfam domains, beside the Group by evidence steps",
                 new[] { "Pfam domains of the fetched evidence", "fetch evidence", "group by evidence" }),
             new WorkflowPanel("C", "quantify", "Quantify with the recorded settings",
-                "the Quantify screen's settings recorded in the project (its input fields, above them, are left out; the input files are named below)",
+                "the Quantify screen's settings recorded in the project, its settings card shown as four crops stacked in reading order (its input fields, above them, are left out; the input files are named below)",
                 new[] { "de novo source and confidence cutoffs", "length and local confidence filters", "isotope ceiling and minimum points per peak" }),
             new WorkflowPanel("D", "results", "Family shares of the measured signal",
-                "the Results family chart with the ten largest families and the rows that close the measured signal (other families, contaminants, shared and unattributed)",
+                "the Results family chart with the ten largest families and the rows that close the measured signal (other families, contaminants, shared and unattributed), each with its identified (blue) and de novo (green) share in the value column",
                 new[] { "a family's identified and de novo signal", "the rows that close the measured signal" }),
         };
 
-        // 2 x 2 at 175 mm. Each row has one scale (points per screen unit), the one that lets its two crops fill the width;
-        // every panel's smallest screen text must print at 5 pt or more, or the figure is refused.
+        // 2 x 2 at 175 mm. Each panel has its own scale (points per screen unit): a row's two crops fill the width at equal
+        // heights where both panels' smallest screen text still prints at 5 pt, otherwise the one below its floor is held at
+        // the floor and the other takes the rest. A panel still below 5 pt refuses the figure.
         const double widthPoints = 175 * 72 / 25.4, gap = 8, labelBand = 13;
         double Units(int i, bool width) => (width ? rendered[panels[i].File].PixelWidth : rendered[panels[i].File].PixelHeight) / FigureScale;
-        double[] scale = { (widthPoints - gap) / (Units(0, true) + Units(1, true)), (widthPoints - gap) / (Units(2, true) + Units(3, true)) };
+        double Floor(int i) => MinimumScreenTextPoints / rendered[panels[i].File].SmallestTextUnits;
+        var scale = new double[panels.Length];
+        for (int left = 0; left < panels.Length; left += 2)
+        {
+            int right = left + 1;
+            double room = widthPoints - gap;
+            double sl = room / (Units(left, true) + Units(right, true) * Units(left, false) / Units(right, false)), sr = sl * Units(left, false) / Units(right, false);
+            if (sl < Floor(left)) { sl = Floor(left); sr = (room - Units(left, true) * sl) / Units(right, true); }
+            else if (sr < Floor(right)) { sr = Floor(right); sl = (room - Units(right, true) * sr) / Units(left, true); }
+            scale[left] = sl; scale[right] = sr;
+        }
         for (int i = 0; i < panels.Length; i++)
         {
-            double printed = rendered[panels[i].File].SmallestTextUnits * scale[i / 2];
+            double printed = rendered[panels[i].File].SmallestTextUnits * scale[i];
             if (printed < MinimumScreenTextPoints)
                 throw new InvalidOperationException("Panel " + panels[i].Letter + "'s smallest screen text prints at " + printed.ToString("0.00", CultureInfo.InvariantCulture)
                     + " pt, below " + MinimumScreenTextPoints.ToString(CultureInfo.InvariantCulture) + " pt: crop tighter or narrow the step's window.");
         }
-        double[] rowHeight = { Math.Max(Units(0, false), Units(1, false)) * scale[0], Math.Max(Units(2, false), Units(3, false)) * scale[1] };
+        double[] rowHeight = { Math.Max(Units(0, false) * scale[0], Units(1, false) * scale[1]), Math.Max(Units(2, false) * scale[2], Units(3, false) * scale[3]) };
         double heightPoints = 2 * labelBand + rowHeight[0] + rowHeight[1] + gap;
         var figure = new PublicationFigure(PublicationSize.DoubleColumn, heightPoints * 25.4 / 72, "FamilyQuant workflow");
         static string P(double value) => value.ToString("R", CultureInfo.InvariantCulture);
@@ -295,11 +325,11 @@ internal static partial class ScreenHarness
         caption.Append("Panel D's chart reads the stored family-unique quantitation (").Append(chartHeading).Append("); its readings are in the source data. ");
         if (fcf.ReportFamilyNames == ReportFamilyNameChoice.OtherLanguageName)
             caption.Append("D names the families by the display labels chosen for reports, so A and D can name one family differently. ");
-        caption.Append("Screen text prints at ").Append(Pt(12 * scale[0])).Append(" pt in A and B and ").Append(Pt(12 * scale[1]))
-            .Append(" pt in C and D for the program's 12-unit captions. The screens are the light theme at an ")
+        caption.Append("The smallest screen text prints at ").Append(string.Join(", ", panels.Select((panel, i) =>
+            Pt(rendered[panel.File].SmallestTextUnits * scale[i]) + " pt in " + panel.Letter))).Append(". The screens are the light theme at an ")
             .Append(FigureClientHeight.ToString(CultureInfo.InvariantCulture)).Append("-unit-high client view (")
-            .Append(FamiliesClientWidth.ToString(CultureInfo.InvariantCulture)).Append(", ").Append(QuantifyClientWidth.ToString(CultureInfo.InvariantCulture))
-            .Append(" and ").Append(ResultsClientWidth.ToString(CultureInfo.InvariantCulture))
+            .Append(FamiliesClientWidth.ToString(CultureInfo.InvariantCulture)).Append(", ").Append(rendered["quantify"].ClientWidth.ToString(CultureInfo.InvariantCulture))
+            .Append(" and ").Append(rendered["results"].ClientWidth.ToString(CultureInfo.InvariantCulture))
             .Append(" units wide for Curate families, Quantify and Results), rendered at twice the pixel density and cropped to the controls each panel shows.");
         figure.Caption = caption.ToString();
 
@@ -331,8 +361,8 @@ internal static partial class ScreenHarness
         };
         for (int i = 0; i < panels.Length; i++)
         {
-            double s = scale[i / 2];
-            double x = i % 2 == 0 ? 0 : Units(i - 1, true) * s + gap, y = i / 2 * (labelBand + rowHeight[0] + gap);
+            double s = scale[i];
+            double x = i % 2 == 0 ? 0 : Units(i - 1, true) * scale[i - 1] + gap, y = i / 2 * (labelBand + rowHeight[0] + gap);
             double panelWidth = Units(i, true) * s, panelHeight = Units(i, false) * s;
             figure.Text(x, y + 9, panels[i].Letter, 9, bold: true);
             figure.Text(x + 10, y + 9, panels[i].Title, 8);
@@ -368,7 +398,7 @@ internal static partial class ScreenHarness
             Panels = panels.Select((p, i) => new { p.Letter, p.Title, p.Callouts, Png = "panels/" + p.File + ".png", Window = "panels/" + p.File + "-window.png",
                 rendered[p.File].ClientWidth, rendered[p.File].PixelWidth, rendered[p.File].PixelHeight,
                 Crops = rendered[p.File].Crops.Select(c => new[] { c.X, c.Y, c.Width, c.Height }),
-                SmallestTextUnits = rendered[p.File].SmallestTextUnits, SmallestTextPoints = rendered[p.File].SmallestTextUnits * scale[i / 2] }),
+                SmallestTextUnits = rendered[p.File].SmallestTextUnits, SmallestTextPoints = rendered[p.File].SmallestTextUnits * scale[i] }),
             Figure = new[] { files.Svg, files.Png, files.Pdf, files.SourceData, files.SourceStudy, files.LabelKey, files.Caption }.Select(Path.GetFileName),
         }, new JsonSerializerOptions { WriteIndented = true }), new UTF8Encoding(false));
         Console.WriteLine("Workflow figure: " + files.Png);
@@ -424,13 +454,32 @@ internal static partial class ScreenHarness
         return crop;
     }
 
-    /// <summary>The chart's name gutter and bars for every drawn row, without its heading, value column and legend.</summary>
+    /// <summary>The chart's rows below its heading: names, full bar tracks and the value column to the end of its longest label
+    /// (the chart's own label text, measured as the chart draws it). The legend below the rows is left out; the caption names
+    /// the colours.</summary>
     private static Rect ChartCrop(Visual content, FamilyContributionChart chart)
     {
         Rect bounds = BoundsIn(content, chart);
-        double barLeft = Math.Min(300, chart.ActualWidth * 0.42), barWidth = Math.Max(1, chart.ActualWidth - barLeft - 224);
-        return new Rect(bounds.Left - 6, bounds.Top + FamilyContributionPlot.TopBand - 8, barLeft + barWidth + 16,
+        double barLeft = Math.Min(300, chart.ActualWidth * 0.42), trackRight = barLeft + Math.Max(1, chart.ActualWidth - barLeft - 224);
+        double values = chart.BarsAtHeight(chart.ActualHeight).Select(bar => new FormattedText(chart.BarValueLabel(bar), CultureInfo.CurrentCulture,
+            FlowDirection.LeftToRight, new Typeface(new FontFamily("Segoe UI"), FontStyles.Normal,
+                bar.Kind == FamilyContributionBarKind.Family ? FontWeights.Normal : FontWeights.Bold, FontStretches.Normal), 10, Brushes.Black, 96).Width)
+            .DefaultIfEmpty(0).Max();
+        double right = Math.Min(chart.ActualWidth, trackRight + 8 + values + 6);
+        return new Rect(bounds.Left - 6, bounds.Top + FamilyContributionPlot.TopBand - 8, right + 6,
             chart.ActualHeight - FamilyContributionPlot.TopBand - FamilyContributionPlot.LegendBand + 8);
+    }
+
+    /// <summary>The smallest client width, from <see cref="NarrowestClientWidth"/> in steps of 20, at which the panel's right
+    /// edge is inside the window: the screens keep a minimum content width and clip, rather than reflow, a narrower window.</summary>
+    private static int SmallestShowingWidth(Window window, Func<Visual, double> right)
+    {
+        for (int width = NarrowestClientWidth; width < WidestClientWidth; width += 20)
+        {
+            LayoutClient(window, width, FigureClientHeight);
+            if (right((Visual)window.Content) <= width - 2) return width;
+        }
+        return WidestClientWidth;
     }
 
     /// <summary>The second family's bar and the first row that is not a family, at the right end of their tracks (left of
