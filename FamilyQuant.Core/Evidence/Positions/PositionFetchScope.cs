@@ -16,7 +16,7 @@ public static class PositionFetchScope
         ArgumentNullException.ThrowIfNull(hits);
         ArgumentNullException.ThrowIfNull(file);
         var reached = hits.Identified.Concat(hits.DeNovo).SelectMany(h => h.Proteins).Distinct().Select(i => hits.ProteinIds[i]).ToHashSet(StringComparer.Ordinal);
-        return file.MyExtendedFastaItems.Where(p => p != null && !SequenceLabels.IsDecoy(p.SequenceIdentifier ?? string.Empty) && reached.Contains(p.SequenceIdentifier))
+        return file.MyExtendedFastaItems.Where(p => p != null && !SequenceLabels.IsDecoy(p.SequenceIdentifier ?? string.Empty) && reached.Contains(p.SequenceIdentifier ?? string.Empty))
             .Select(p => p.SequenceIdentifier).Distinct(StringComparer.Ordinal).OrderBy(id => id, StringComparer.Ordinal).ToArray();
     }
 

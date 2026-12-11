@@ -21,6 +21,8 @@ public sealed class DomainPositionFetchResult
     public string Release { get; init; } = string.Empty;
     public DateTimeOffset StartedUtc { get; init; }
     public DateTimeOffset FinishedUtc { get; init; }
+    /// <summary>Requests sent again after a busy reply (HTTP 429 or 5xx), a timeout or a network failure.</summary>
+    public int Retries { get; init; }
     public IReadOnlyList<DomainPositionOutcome> Outcomes { get; init; } = Array.Empty<DomainPositionOutcome>();
 }
 
@@ -31,6 +33,8 @@ public sealed class DomainPositionFetchResult
 /// time, every endpoint and reply hash) is recorded per protein. A protein InterPro holds with another sequence, or
 /// does not hold, is reported and left without positions; any other failure, or two InterPro releases, applies nothing.
 /// Proteins without a UniProt evidence record are reported and skipped, so no evidence record is invented.
+/// A bulk scope runs thousands of proteins, so it sends two requests at a time and lets each request use every wait of
+/// the shared retry schedule (InterPro's Retry-After when longer) before the whole fetch is refused.
 /// </summary>
 public static class DomainPositionFetch
 {
@@ -40,6 +44,8 @@ public static class DomainPositionFetch
     public const string NotInInterPro = "not in InterPro";
     public const string NoEvidence = "no UniProt evidence record";
     public const string NotUniProt = "no UniProt accession";
+    public const int ParallelRequests = 2;
+    public const int Attempts = 5;
 
     public static async Task<DomainPositionFetchResult> FetchAsync(FamilyClusterFile file, IReadOnlyCollection<string> proteins,
         HttpMessageHandler? handler = null, IProgress<string>? progress = null, CancellationToken cancellationToken = default,
@@ -72,13 +78,13 @@ public static class DomainPositionFetch
         }
 
         var fetched = new (ProteinPositionEvidence? Positions, string Status)[groups.Count];
-        int done = 0;
+        int done = 0, retries = 0;
         using HttpClient client = handler == null ? new HttpClient() : new HttpClient(handler, disposeHandler: false);
         client.Timeout = TimeSpan.FromSeconds(100);
         client.DefaultRequestHeaders.UserAgent.ParseAdd("FamilyQuant");
         await Parallel.ForEachAsync(Enumerable.Range(0, groups.Count), new ParallelOptions
         {
-            MaxDegreeOfParallelism = 4, CancellationToken = cancellationToken,
+            MaxDegreeOfParallelism = ParallelRequests, CancellationToken = cancellationToken,
         }, async (i, token) =>
         {
             // Detached: nothing reaches the project until every protein has answered.
@@ -89,14 +95,16 @@ public static class DomainPositionFetch
             };
             try
             {
-                await ProteinPositionFetcher.FetchDomainsAsync(positions, client, token, options).ConfigureAwait(false);
+                await ProteinPositionFetcher.FetchDomainsAsync(positions, client, token, options,
+                    _ => Interlocked.Increment(ref retries), Attempts).ConfigureAwait(false);
                 fetched[i] = (positions, positions.Pfam.Count > 0 ? Fetched : FetchedNoPfam);
             }
             catch (InvalidDataException error) when (error.Data.Contains(ProteinPositionFetcher.SequenceMismatchKey)) { fetched[i] = (null, SequenceDiffers); }
             catch (HttpRequestException error) when (error.StatusCode == HttpStatusCode.NotFound) { fetched[i] = (null, NotInInterPro); }
             int count = Interlocked.Increment(ref done);
             if (count % 100 == 0 || count == groups.Count)
-                progress?.Report("Domain positions " + count.ToString(CultureInfo.InvariantCulture) + " of " + groups.Count.ToString(CultureInfo.InvariantCulture));
+                progress?.Report("Domain positions " + count.ToString(CultureInfo.InvariantCulture) + " of " + groups.Count.ToString(CultureInfo.InvariantCulture)
+                    + " (InterPro retries " + Volatile.Read(ref retries).ToString(CultureInfo.InvariantCulture) + ")");
         }).ConfigureAwait(false);
 
         var releases = fetched.Where(f => f.Positions?.DomainSource != null).Select(f => f.Positions!.DomainSource!.Release)
@@ -131,7 +139,7 @@ public static class DomainPositionFetch
         }
         return new DomainPositionFetchResult
         {
-            Release = releases.SingleOrDefault() ?? string.Empty, StartedUtc = started, FinishedUtc = DateTimeOffset.UtcNow,
+            Release = releases.SingleOrDefault() ?? string.Empty, StartedUtc = started, FinishedUtc = DateTimeOffset.UtcNow, Retries = retries,
             Outcomes = outcomes.OrderBy(o => o.Protein, StringComparer.Ordinal).ToList(),
         };
     }

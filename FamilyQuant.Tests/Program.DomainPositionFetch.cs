@@ -83,11 +83,12 @@ internal static partial class Program
             result.Provider, result.Release, StartedUtc = result.StartedUtc.ToString("O", CultureInfo.InvariantCulture),
             FinishedUtc = result.FinishedUtc.ToString("O", CultureInfo.InvariantCulture), ScopeSeconds = scopeSeconds, FetchSeconds = fetchSeconds,
             Endpoints = new[] { "https://www.ebi.ac.uk/interpro/api/protein/uniprot/{accession}/", "https://www.ebi.ac.uk/interpro/api/entry/pfam/protein/uniprot/{accession}/" },
+            ParallelRequests = DomainPositionFetch.ParallelRequests, AttemptsPerRequest = DomainPositionFetch.Attempts, result.Retries,
             Outcomes = counts, PfamInstances = result.Outcomes.Sum(o => o.PfamInstances),
         }, new JsonSerializerOptions { WriteIndented = true }), new UTF8Encoding(false));
         if (TestFileHash.Upper(input) != before) throw new InvalidOperationException("The input project changed during the position fetch.");
         Console.WriteLine("InterPro release " + result.Release + "; " + string.Join("; ", counts.Select(c => c.Key + " " + c.Value.ToString(CultureInfo.InvariantCulture)))
-            + "; fetch " + fetchSeconds.ToString("0", CultureInfo.InvariantCulture) + " s");
+            + "; fetch " + fetchSeconds.ToString("0", CultureInfo.InvariantCulture) + " s; InterPro retries " + result.Retries.ToString(CultureInfo.InvariantCulture));
         Console.WriteLine("Output: " + output);
         return 0;
     }
@@ -101,6 +102,16 @@ internal static partial class Program
         int column = Array.IndexOf(header, "protein");
         IEnumerable<string> values = column < 0 ? lines : lines.Skip(1).Select(l => l.Split(',')[column]);
         return values.Select(v => v.Trim().Trim('"')).Where(v => v.Length > 0).Distinct(StringComparer.Ordinal).OrderBy(v => v, StringComparer.Ordinal).ToArray();
+    }
+
+    /// <summary>InterPro refusing its first request with HTTP 429, then answering through the inner handler.</summary>
+    private sealed class ThrottleOnceHandler(HttpMessageHandler inner) : DelegatingHandler(inner)
+    {
+        private int calls;
+        protected override System.Threading.Tasks.Task<HttpResponseMessage> SendAsync(HttpRequestMessage request, System.Threading.CancellationToken token) =>
+            System.Threading.Interlocked.Increment(ref calls) == 1
+                ? System.Threading.Tasks.Task.FromResult(new HttpResponseMessage((HttpStatusCode)429))
+                : base.SendAsync(request, token);
     }
 
     /// <summary>InterPro answering each accession about itself (sequence ACDEFGHIKL, one Pfam instance), from release
@@ -165,6 +176,16 @@ internal static partial class Program
         bool threw = Throws<HttpRequestException>(() => DomainPositionFetch.FetchAsync(refused, all, failing).GetAwaiter().GetResult());
         Check("POS1 a refused request applies nothing", threw
             && JsonSerializer.Serialize(refused.MyExtendedFastaItems.Select(i => i.Evidence?.Positions)) == beforeRefused);
+        // A busy InterPro (HTTP 429) is waited out through the shared retry schedule and counted; the wait is stubbed.
+        var throttled = File();
+        var waits = new List<TimeSpan>();
+        using var throttle = new ThrottleOnceHandler(new PositionHandler());
+        var noWait = new UniProtFetchOptions { DelayAsync = (wait, _) => { lock (waits) waits.Add(wait); return System.Threading.Tasks.Task.CompletedTask; } };
+        DomainPositionFetchResult retried = DomainPositionFetch.FetchAsync(throttled, new[] { "sp|P00001|MATCH" }, throttle, options: noWait).GetAwaiter().GetResult();
+        Check("POS1 a busy InterPro is retried after the shared wait, counted, and the positions still apply",
+            retried.Retries == 1 && waits.SequenceEqual(new[] { TimeSpan.FromSeconds(5) })
+            && retried.Outcomes.Single().Status == DomainPositionFetch.Fetched && throttled.MyExtendedFastaItems[0].Evidence!.Positions?.Pfam.Count == 2,
+            retried.Retries + " retries; waits " + string.Join(", ", waits));
         // Two proteins answered from two InterPro releases: nothing is applied.
         var twoReleases = new FamilyClusterFile
         {

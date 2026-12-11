@@ -27,14 +27,14 @@ public static class ProteinPositionFetcher
     };
 
     internal static async Task FetchDomainsAsync(ProteinPositionEvidence positions, HttpClient client, CancellationToken token,
-        UniProtFetchOptions? options = null, Action<string>? retryProgress = null)
+        UniProtFetchOptions? options = null, Action<string>? retryProgress = null, int attempts = 3)
     {
         string prefix = "https://www.ebi.ac.uk/interpro/api/entry/pfam/protein/uniprot/" + Uri.EscapeDataString(positions.Accession) + "/";
         string? next = prefix + "?page_size=200";
         var visited = new HashSet<string>(StringComparer.Ordinal);
         var domains = new List<PfamDomainPosition>();
         string metadataUrl = "https://www.ebi.ac.uk/interpro/api/protein/uniprot/" + Uri.EscapeDataString(positions.Accession) + "/";
-        using var metadataReply = await UniProtHttp.GetWithRetryAsync(client, metadataUrl, 3,
+        using var metadataReply = await UniProtHttp.GetWithRetryAsync(client, metadataUrl, attempts,
             status => "InterPro refused the source sequence (HTTP " + status.ToString(CultureInfo.InvariantCulture) + ").", token, options, retryProgress).ConfigureAwait(false);
         string metadataBody = await metadataReply.Content.ReadAsStringAsync(token).ConfigureAwait(false);
         string metadataRelease = Release(metadataReply);
@@ -54,7 +54,7 @@ public static class ProteinPositionFetcher
             if (!next.StartsWith(prefix, StringComparison.OrdinalIgnoreCase) || !Uri.TryCreate(next, UriKind.Absolute, out _)
                 || !visited.Add(next) || visited.Count > 10000)
                 throw new InvalidDataException("InterPro supplied an invalid or repeated next-page URL. No evidence was applied.");
-            using var response = await UniProtHttp.GetWithRetryAsync(client, next, 3,
+            using var response = await UniProtHttp.GetWithRetryAsync(client, next, attempts,
                 status => "InterPro refused protein positions (HTTP " + status.ToString(CultureInfo.InvariantCulture) + ").", token, options, retryProgress).ConfigureAwait(false);
             string body = await response.Content.ReadAsStringAsync(token).ConfigureAwait(false);
             string release = Release(response);
