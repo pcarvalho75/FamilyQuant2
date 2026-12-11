@@ -214,7 +214,7 @@ public static partial class EvidenceTaskDiscovery
         string current = SourceFingerprint(file);
         string recorded = choice.Proposal.SourceFingerprint;
         bool sourceMatches = recorded == current || recorded == LegacySourceFingerprint(file)
-            || EvidenceClassifier.AnyPositions(file.MyExtendedFastaItems) && recorded == SourceFingerprint(file, positions: true)
+            || EvidenceClassifier.AnyPositions(file.MyExtendedFastaItems) && recorded == PositionsSourceFingerprint(file)
             || file.LegacyTaskSourceFingerprints?.TryGetValue(recorded, out string? migrated) == true && migrated == current;
         if (!sourceMatches || choice.Proposal.Provider != "UniProt"
             || choice.Proposal.Release.Length == 0 || choice.Proposal.Clade.TaxonId <= 0 || choice.Proposal.Clade.ScientificName.Length == 0
@@ -225,9 +225,12 @@ public static partial class EvidenceTaskDiscovery
 
     // Group numbers and annotations are intentionally absent: applying a grouping must not invalidate
     // the source task. Descriptions are present because OS/OX can change independently of the sequence.
-    // POS2 (D168): stored positions are not part of what grouping reads and are left out; positions keeps them, to verify a
-    // task recorded before POS2. With no positions stored both forms are the same.
-    private static string SourceFingerprint(FamilyClusterFile file, bool positions = false)
+    // POS2 (D168): stored positions are not part of what grouping reads and are left out; PositionsSourceFingerprint keeps
+    // them, to verify a task recorded before POS2. With no positions stored both forms are the same.
+    private static string SourceFingerprint(FamilyClusterFile file) => SourceFingerprintCore(file, positions: false);
+    private static string PositionsSourceFingerprint(FamilyClusterFile file) => SourceFingerprintCore(file, positions: true);
+
+    private static string SourceFingerprintCore(FamilyClusterFile file, bool positions)
     {
         using var hash = new LengthPrefixedSha256();
         // Sort the complete source tuple, including evidence, and retain duplicates. Neither a
@@ -275,7 +278,7 @@ public static partial class EvidenceTaskDiscovery
     {
         ArgumentNullException.ThrowIfNull(file);
         string current = SourceFingerprint(file);
-        string[] earlier = { SourceFingerprint(file, positions: true), LegacySourceFingerprint(file) };
+        string[] earlier = { PositionsSourceFingerprint(file), LegacySourceFingerprint(file) };
         bool bound = false;
         foreach (var task in new[] { file.EvidenceRecipe?.ConfirmedTask, file.EvidenceSource?.FamilyWorld?.Task })
         {

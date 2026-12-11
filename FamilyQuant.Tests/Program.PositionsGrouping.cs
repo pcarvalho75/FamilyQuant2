@@ -131,12 +131,12 @@ internal static partial class Program
             var state = ((IReadOnlyList<PanelProteinAssignment>)file.PanelProteinAssignments!, (Func<int, int>)(index => file.MyExtendedFastaItems[index].UserID), false);
             file.PanelProteinAssignmentsFingerprint = file.EvidenceRecipe!.PanelProteinAssignmentsFingerprint = ((string[])typeof(PanelAssignmentEvidenceStore)
                 .GetMethod("StampFingerprints", any)!.Invoke(null, new object?[] { file, file.EvidenceRecipe, file.EvidenceSource, true, false, true, new[] { state } })!)[0];
-            string source = (string)typeof(SubclassAssignment).GetMethod("SourceFingerprint", any)!
-                .Invoke(null, new object?[] { file, file.EvidenceRecipe.Options, PanelDerivedDataCurrentness.Fingerprint(file.FamilyPanel!), true })!;
+            string source = (string)typeof(SubclassAssignment).GetMethod("PositionsSourceFingerprint", any)!
+                .Invoke(null, new object?[] { file, file.EvidenceRecipe.Options, PanelDerivedDataCurrentness.Fingerprint(file.FamilyPanel!) })!;
             file.ProteinSubclassLabelsFingerprint = file.EvidenceRecipe.ProteinSubclassLabelsFingerprint = (string)typeof(SubclassAssignment)
                 .GetMethod("LabelFingerprint", any)!.Invoke(null, new object?[] { source, file.ProteinSubclassLabels })!;
             var world = file.EvidenceSource!.FamilyWorld!;
-            world.Task.Proposal.SourceFingerprint = (string)typeof(EvidenceTaskDiscovery).GetMethod("SourceFingerprint", any)!.Invoke(null, new object?[] { file, true })!;
+            world.Task.Proposal.SourceFingerprint = (string)typeof(EvidenceTaskDiscovery).GetMethod("PositionsSourceFingerprint", any)!.Invoke(null, new object?[] { file })!;
             world.ContentSha256 = FamilyWorldFetcher.ContentHash(world);
         }
         var legacy = Grouped(); OlderPositions(legacy); StampAsBeforePos2(legacy);

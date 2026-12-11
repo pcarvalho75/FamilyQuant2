@@ -69,8 +69,8 @@ public static partial class SubclassAssignment
             || JsonSerializer.Serialize(file.ProteinSubclassLabels) != JsonSerializer.Serialize(file.EvidenceRecipe.ProteinSubclassLabels)) return false;
         string source = SourceFingerprint(file, file.EvidenceRecipe.Options, panelFingerprint);
         return LabelFingerprint(source, file.ProteinSubclassLabels) == file.ProteinSubclassLabelsFingerprint
-            || EvidenceClassifier.AnyPositions(file.MyExtendedFastaItems) && LabelFingerprint(SourceFingerprint(file, file.EvidenceRecipe.Options,
-                panelFingerprint, positions: true), file.ProteinSubclassLabels) == file.ProteinSubclassLabelsFingerprint;
+            || EvidenceClassifier.AnyPositions(file.MyExtendedFastaItems) && LabelFingerprint(PositionsSourceFingerprint(file, file.EvidenceRecipe.Options,
+                panelFingerprint), file.ProteinSubclassLabels) == file.ProteinSubclassLabelsFingerprint;
     }
 
     /// <summary>POS2 (D168): gives labels that were current the stamp over the current source without stored positions, on
