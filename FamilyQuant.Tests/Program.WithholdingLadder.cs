@@ -113,10 +113,10 @@ internal static partial class Program
         string? Colour(int id) => curation.FamilyColours.ByFamily.TryGetValue(colourKey(id), out string? colour) ? colour : null;
         var figures = new List<FamilyQuant.Report.PublicationFigureFiles>
         {
-            FamilyQuant.Report.PublicationFigureWriter.Write(WithholdingLadder.RecoveryFigure(result, Label, Colour), Path.Combine(output, "recovery_by_step")),
+            FamilyQuant.Report.PublicationFigureWriter.Write(FamilyQuant.Report.WithholdingLadderFigures.Recovery(result, Label, Colour), Path.Combine(output, "recovery_by_step")),
         };
         if (plan.Steps.FirstOrDefault(s => s.Rank == "genus") is { } genus)
-            figures.Add(FamilyQuant.Report.PublicationFigureWriter.Write(WithholdingLadder.LeakHeatMapFigure(result, genus.Index, Label, Colour),
+            figures.Add(FamilyQuant.Report.PublicationFigureWriter.Write(FamilyQuant.Report.WithholdingLadderFigures.LeakHeatMap(result, genus.Index, Label, Colour),
                 Path.Combine(output, "leak_matrix_genus")));
         files.AddRange(figures.SelectMany(f => new[] { f.Svg, f.Png, f.Pdf }).Select(path => Path.GetFileName(path)));
         File.WriteAllText(Path.Combine(output, "summary.json"), JsonSerializer.Serialize(new

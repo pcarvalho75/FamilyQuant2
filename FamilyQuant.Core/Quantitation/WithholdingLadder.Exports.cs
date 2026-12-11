@@ -43,15 +43,35 @@ namespace FamilyQuant
             WithholdingStep s = result.Plan.Steps.Single(x => x.Index == step);
             var rows = new List<WithholdingLeakHeatMapRow>();
             foreach (WithholdingFamily family in result.Families)
-            {
-                var runs = result.Leak.Where(c => c.Step == step && c.FromFamily == family.FamilyUserId && c.BaseSignal > 0)
-                    .GroupBy(c => c.Run, StringComparer.Ordinal).ToList();
-                double?[] means = HeatMapColumns.Select((_, column) => WithholdingStatistic.Of(runs.Select(run =>
-                    run.Where(c => HeatMapColumn(c) == column).Sum(c => c.Signal) / run.First().BaseSignal)).Mean).ToArray();
-                rows.Add(new WithholdingLeakHeatMapRow(family.FamilyUserId, Label(result, family.FamilyUserId), family.FullSignal, means));
-            }
+                rows.Add(new WithholdingLeakHeatMapRow(family.FamilyUserId, Label(result, family.FamilyUserId), family.FullSignal,
+                    LeakMeans(result, step, new HashSet<int> { family.FamilyUserId })));
             return new WithholdingLeakHeatMap(step, s.Label, s.TaxonName, HeatMapColumns, rows);
         }
+
+        /// <summary>Mean over runs of the destination shares (in <see cref="HeatMapColumns"/> order) of a set of row
+        /// families pooled per run: each run's signal to a destination over the rows' summed full-database signal.</summary>
+        public static IReadOnlyList<double?> LeakMeans(WithholdingLadderResult result, int step, IReadOnlySet<int> families)
+        {
+            ArgumentNullException.ThrowIfNull(result);
+            var runs = result.Leak.Where(c => c.Step == step && families.Contains(c.FromFamily) && c.BaseSignal > 0)
+                .GroupBy(c => c.Run, StringComparer.Ordinal).ToList();
+            return HeatMapColumns.Select((_, column) => WithholdingStatistic.Of(runs.Select(run =>
+                run.Where(c => HeatMapColumn(c) == column).Sum(c => c.Signal)
+                / run.GroupBy(c => c.FromFamily).Sum(g => g.First().BaseSignal))).Mean).ToArray();
+        }
+
+        /// <summary>Mean over runs of a set of families' full-database share of the run's measured signal.</summary>
+        public static double? FullMeasuredShare(WithholdingLadderResult result, IReadOnlySet<int> families)
+        {
+            ArgumentNullException.ThrowIfNull(result);
+            return WithholdingStatistic.Of(result.Composition.Where(c => c.Step == 0 && c.MeasuredSignal > 0)
+                .GroupBy(c => c.Run, StringComparer.Ordinal)
+                .Select(g => g.Where(c => c.FamilyUserId is int id && families.Contains(id)).Sum(c => c.FullSignal) / g.First().MeasuredSignal)).Mean;
+        }
+
+        /// <summary>A fraction as a figure label: whole percent when within 0.05 of one, else one decimal.</summary>
+        public static string PercentLabel(double? fraction) => fraction is double f
+            ? (100 * f).ToString(Math.Abs(100 * f - Math.Round(100 * f)) < .05 ? "0" : "0.0", CultureInfo.InvariantCulture) + "%" : "n/a";
 
         private static int HeatMapColumn(WithholdingLeakCell cell) =>
             cell.ToFamily == cell.FromFamily ? 0 : cell.ToFamily != null ? 1
