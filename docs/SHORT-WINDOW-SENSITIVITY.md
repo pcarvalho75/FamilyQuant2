@@ -167,6 +167,15 @@ R squared and signed measured-minus-fitted residuals use the original rate scale
 reported in the selected fit scale, B per identity fraction and C as an identity
 fraction. The method snapshot records optimizer bounds and refusal rules.
 
+For a logarithmic drawing axis, the log-rate candidate is required regardless of
+which candidate has the lower original-rate SSE. If it is unavailable or does not
+converge, no guide is drawn. A converged log fit must also stay within 1.5-fold of
+every retained measured value; otherwise its guide is rejected. Parameters and
+residuals remain available for a rejected candidate, with the reason, axis,
+maximum fold discrepancy and allowed limit in JSON and `fit_parameters.csv`.
+Zeros retain their separate rail and make a log fit unavailable; no measurement
+is discarded or replaced. Linear axes retain the original-rate-SSE selection.
+
 Fewer than five distinct cuts, constant/nonidentifiable data and nonconvergence
 produce no curve, with the reason retained. Guide sampling resolves the fitted
 transition more densely. `fit_parameters.csv`, `fit_residuals.csv`,

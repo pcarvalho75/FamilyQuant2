@@ -37,6 +37,23 @@ internal static partial class Program
         var log = LogisticGuideFit.Fit(exponential, true);
         Check("SB3d log-rate choice uses original-rate SSE and records scale", log.Status == "converged" && log.Scale == "log_rate"
             && log.LogCandidateSumSquares < log.RateCandidateSumSquares && log.RSquared > .999999);
+        double Fold(LogisticResidual p) => Math.Max(p.Fitted / p.Measured, p.Measured / p.Fitted);
+        var plateau = known.Select(p => p with { Value = p.Cut < .85 ? .344 : p.Cut < .875 ? .112 : p.Cut < .89 ? .0072 : .0022 }).ToArray();
+        var ratePlateau = LogisticGuideFit.Fit(plateau, false);
+        var logPlateau = LogisticGuideFit.FitForLogAxis(plateau);
+        Check("SB3f plateau missed by rate fit uses a log candidate or suppresses its guide", ratePlateau.Status == "converged"
+            && ratePlateau.Residuals.Max(Fold) > 1.5 && logPlateau.Scale == "log_rate" && logPlateau.Axis == "log10"
+            && (logPlateau.Status == "converged" ? logPlateau.Residuals.All(p => Fold(p) <= 1.5) : logPlateau.Samples.Count == 0 && logPlateau.Reason.Length > 0),
+            "rate max fold=" + (ratePlateau.Residuals.Count > 0 ? ratePlateau.Residuals.Max(Fold) : 0).ToString("R", System.Globalization.CultureInfo.InvariantCulture));
+        var goodLogAxis = LogisticGuideFit.FitForLogAxis(exponential);
+        Check("SB3f exact log-rate logistic remains a guide on a log axis", goodLogAxis.Status == "converged" && goodLogAxis.Scale == "log_rate"
+            && goodLogAxis.Axis == "log10" && goodLogAxis.MaximumFoldError <= 1.00001 && goodLogAxis.AllowedFoldError == 1.5 && goodLogAxis.Samples.Count >= 201);
+        var noisyLogAxis = LogisticGuideFit.FitForLogAxis(known.Select((p, i) => p with { Value = i % 2 == 0 ? 1 : .001 }));
+        Check("SB3f log-axis guide rejects multiplicative misfit and retains its reason", noisyLogAxis.Status != "converged" && noisyLogAxis.Samples.Count == 0
+            && noisyLogAxis.Reason.Contains("Log-axis", StringComparison.Ordinal) && (noisyLogAxis.MaximumFoldError > 1.5 || noisyLogAxis.Reason.Contains("converge", StringComparison.Ordinal)));
+        var zeroLogAxis = LogisticGuideFit.FitForLogAxis(exponential.Select((p, i) => i == 0 ? p with { Value = 0 } : p));
+        Check("SB3f log-axis zero rates do not fall back to a rate guide or pseudocount", zeroLogAxis.Status != "converged" && zeroLogAxis.Samples.Count == 0
+            && zeroLogAxis.N == exponential.Length && zeroLogAxis.Reason.Contains("zero", StringComparison.OrdinalIgnoreCase));
         var crossingPoints = known.Select(p => p with { Value = Curve(p.Cut, 10, .1, 24, .8) }).ToArray();
         var crossing = LogisticGuideFit.Fit(crossingPoints, false);
         double expected = .8 + Math.Log(10) / 24;

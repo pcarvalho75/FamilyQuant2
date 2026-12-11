@@ -15,7 +15,8 @@ public static partial class ShortWindowSensitivityFigure
 {
     public const string LogisticGuideMethod = "Four-parameter logistic f(x)=D+(A-D)/(1+exp(B*(x-C))); equal-weight least squares over defined measured identity cuts only. "
         + "OFF and exact-only conditions are excluded. Error series also try ln(rate percent) when all rates are positive; no pseudocounts. "
-        + "Candidates are compared by residual SSE after back-transformation to the same original percent-rate scale; R squared is on that scale too. "
+        + "Linear-axis candidates are compared by residual SSE after back-transformation to the same original percent-rate scale; R squared is on that scale too. "
+        + "Log-axis series require the log-rate candidate; unavailable/nonconvergent fits or any measured discrepancy exceeding 1.5-fold produce no guide, with reason and fold statistics retained. Zero measurements are never dropped or given pseudocounts. "
         + "Within each scale, the best converged start minimizes that scale's own least-squares objective. "
         + "A/D are in the recorded fit scale; B is per identity fraction; C is an identity fraction. Multiple deterministic starts and damped Gauss-Newton steps are used. "
         + "Rate asymptotes are bounded to 0-100 percent; log asymptotes to ln(minimum observed rate)-20 through ln(100). Positive steepness and extended midpoint bounds use normalized cut coordinates. "
@@ -33,7 +34,8 @@ public static partial class ShortWindowSensitivityFigure
             foreach (var group in groups[index].GroupBy(p => (p.Series, p.Group)))
             {
                 string metric = index == 0 ? "accepted wrong-family error" : index == 1 || group.Key.Group == "recovery" ? "recovery" : "wrong-family rate";
-                var fit = LogisticGuideFit.Fit(group.Where(p => p.Value.HasValue).Select(p => new LogisticMeasurement(p.X, p.Value!.Value)), index == 0 || group.Key.Group == "wrong");
+                var measured = group.Where(p => p.Value.HasValue).Select(p => new LogisticMeasurement(p.X, p.Value!.Value));
+                var fit = index == 2 && group.Key.Group == "wrong" ? LogisticGuideFit.FitForLogAxis(measured) : LogisticGuideFit.Fit(measured, index == 0);
                 result.Add(new(result.Count, index.ToString(CultureInfo.InvariantCulture), group.Key.Series, group.Key.Group, metric, fit));
             }
         return result;
@@ -85,7 +87,7 @@ public static partial class ShortWindowSensitivityFigure
     {
         string V(double? value) => value?.ToString("R", CultureInfo.InvariantCulture) ?? "NA";
         string[] Key(SensitivityGuideSeries g) => new[] { ((char)('A' + int.Parse(g.Panel, CultureInfo.InvariantCulture))).ToString(), g.Series, g.Group, g.Metric };
-        var fits = guides.Select(g => (IReadOnlyList<string>)Key(g).Concat(new[] { g.Fit.Status, g.Fit.Reason, g.Fit.Scale, g.Fit.N.ToString(CultureInfo.InvariantCulture),
+        var fits = guides.Select(g => (IReadOnlyList<string>)Key(g).Concat(new[] { g.Fit.Status, g.Fit.Reason, g.Fit.Scale, g.Fit.Axis, V(g.Fit.MaximumFoldError), V(g.Fit.AllowedFoldError), g.Fit.N.ToString(CultureInfo.InvariantCulture),
             V(g.Fit.A), V(g.Fit.D), V(g.Fit.B), V(g.Fit.C), V(g.Fit.RSquared), V(g.Fit.ResidualSumSquares), V(g.Fit.RateCandidateSumSquares), V(g.Fit.LogCandidateSumSquares),
             g.Fit.Iterations.ToString(CultureInfo.InvariantCulture), V(g.Fit.FittedOnePercentCut), "fitted value", g.Fit.CrossingReason }).ToArray()).ToArray();
         var residuals = guides.SelectMany(g => g.Fit.Residuals.Select(p => (IReadOnlyList<string>)Key(g).Concat(new[] { V(p.Cut), V(p.Measured), V(p.Fitted), V(p.Residual) }).ToArray())).ToArray();
@@ -95,7 +97,7 @@ public static partial class ShortWindowSensitivityFigure
             { V(g.Fit.FittedOnePercentCut), "fitted value", g.Fit.Status, g.Fit.CrossingReason.Length == 0 ? g.Fit.Reason : g.Fit.CrossingReason }).ToArray()).ToArray();
         return new[]
         {
-            new WithholdingLadder.ExportTable("fit_parameters.csv", "Logistic fitted guides", new[] { "panel", "series", "group", "metric", "status", "reason", "scale", "n", "a", "d", "b", "c", "r_squared", "original_rate_sse", "rate_candidate_sse", "log_candidate_sse", "iterations", "one_percent_cut", "crossing_kind", "crossing_reason" }, fits),
+            new WithholdingLadder.ExportTable("fit_parameters.csv", "Logistic fitted guides", new[] { "panel", "series", "group", "metric", "status", "reason", "scale", "axis", "maximum_fold_error", "allowed_fold_error", "n", "a", "d", "b", "c", "r_squared", "original_rate_sse", "rate_candidate_sse", "log_candidate_sse", "iterations", "one_percent_cut", "crossing_kind", "crossing_reason" }, fits),
             new WithholdingLadder.ExportTable("fit_residuals.csv", "Measured-rate residuals", new[] { "panel", "series", "group", "metric", "cut", "measured_percent", "fitted_percent", "residual_percent" }, residuals),
             new WithholdingLadder.ExportTable("fit_curve_points.csv", "Fitted guide samples", new[] { "panel", "series", "group", "metric", "cut", "fitted_percent" }, samples),
             new WithholdingLadder.ExportTable("public_fitted_crossings.csv", "Fitted public 1% crossings", new[] { "panel", "series", "group", "metric", "cut", "kind", "status", "reason" }, crossings),

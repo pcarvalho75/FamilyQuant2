@@ -1,5 +1,6 @@
 using System;
 using System.Collections.Generic;
+using System.Globalization;
 using System.Linq;
 
 namespace FamilyQuant.Report;
@@ -13,6 +14,9 @@ public sealed class LogisticGuideResult
     public string Status { get; set; } = "not fitted";
     public string Reason { get; set; } = "";
     public string Scale { get; set; } = "rate";
+    public string Axis { get; set; } = "linear";
+    public double? MaximumFoldError { get; set; }
+    public double? AllowedFoldError { get; set; }
     public int N { get; set; }
     public double? A { get; set; }
     public double? D { get; set; }
@@ -34,28 +38,37 @@ public sealed class LogisticGuideResult
 /// are back-transformed before comparing residual sums of squares on the same measured-rate scale.</summary>
 public static class LogisticGuideFit
 {
+    public const double LogAxisMaximumFoldError = 1.5;
+    public static LogisticGuideResult FitForLogAxis(IEnumerable<LogisticMeasurement> source) => FitCore(source, true, true);
     private sealed record Candidate(double[] P, bool Log, int Iterations, double Score);
 
     public static LogisticGuideResult Fit(IEnumerable<LogisticMeasurement> source, bool considerLogRate)
+        => FitCore(source, considerLogRate, false);
+
+    private static LogisticGuideResult FitCore(IEnumerable<LogisticMeasurement> source, bool considerLogRate, bool logAxis)
     {
         var points = source.OrderBy(p => p.Cut).ToArray();
-        var result = new LogisticGuideResult { N = points.Length };
+        var result = new LogisticGuideResult { N = points.Length, Axis = logAxis ? "log10" : "linear", Scale = logAxis ? "log_rate" : "rate",
+            AllowedFoldError = logAxis ? LogAxisMaximumFoldError : null };
         if (points.Length < 5 || points.Select(p => p.Cut).Distinct().Count() < 5)
         { result.Reason = "Fewer than 5 distinct measured cuts."; return result; }
         if (points.Any(p => !double.IsFinite(p.Cut) || !double.IsFinite(p.Value) || p.Value < 0 || p.Value > 100))
         { result.Reason = "Rates must be finite percentages between 0 and 100."; return result; }
         double min = points.Min(p => p.Value), max = points.Max(p => p.Value);
-        if (max - min <= 1e-12 * Math.Max(1, max))
+        if (logAxis && min <= 0)
+        { result.Reason = "Log-axis guide unavailable for zero rates; no pseudocount added and no measurements dropped."; return result; }
+        if (logAxis ? Math.Log(max) - Math.Log(min) <= 1e-12 : max - min <= 1e-12 * Math.Max(1, max))
         { result.Reason = "Constant series: four parameters are not identifiable."; return result; }
         double xmin = points[0].Cut, xmax = points[^1].Cut;
         var rate = Solve(points, false);
         var log = considerLogRate && min > 0 ? Solve(points, true) : null;
         result.RateCandidateSumSquares = rate?.Score; result.LogCandidateSumSquares = log?.Score;
-        Candidate? best = rate == null ? log : log != null && log.Score < rate.Score - 1e-10 * Math.Max(1, rate.Score) ? log : rate;
+        Candidate? best = logAxis ? log : rate == null ? log : log != null && log.Score < rate.Score - 1e-10 * Math.Max(1, rate.Score) ? log : rate;
         if (best == null)
-        { result.Reason = "No least-squares start converged." + (considerLogRate && min <= 0 ? " Log-rate fit unavailable for zero rates; no pseudocount added." : ""); return result; }
+        { result.Reason = logAxis ? "Log-axis guide unavailable: no log-rate least-squares start converged."
+            : "No least-squares start converged." + (considerLogRate && min <= 0 ? " Log-rate fit unavailable for zero rates; no pseudocount added." : ""); return result; }
         result.Status = "converged"; result.Scale = best.Log ? "log_rate" : "rate";
-        result.Reason = best.Log ? rate == null ? "Rate candidate did not converge; log-rate candidate converged." : "Log-rate logistic has lower original-rate residual SSE."
+        result.Reason = logAxis ? "Log-rate candidate required for log-axis drawing." : best.Log ? rate == null ? "Rate candidate did not converge; log-rate candidate converged." : "Log-rate logistic has lower original-rate residual SSE."
             : "Rate logistic retained by original-rate residual SSE." + (considerLogRate && min <= 0 ? " Log-rate fit unavailable for zero rates; no pseudocount added." : "");
         result.A = best.P[0]; result.D = best.P[1]; result.B = best.P[2]; result.C = best.P[3]; result.Iterations = best.Iterations;
         foreach (var point in points)
@@ -66,6 +79,18 @@ public static class LogisticGuideFit
         result.ResidualSumSquares = result.Residuals.Sum(p => p.Residual * p.Residual);
         double mean = points.Average(p => p.Value), total = points.Sum(p => (p.Value - mean) * (p.Value - mean));
         result.RSquared = 1 - result.ResidualSumSquares / total;
+        if (logAxis)
+        {
+            var worst = result.Residuals.Select(p => (Point: p, Fold: Math.Max(p.Fitted / p.Measured, p.Measured / p.Fitted))).MaxBy(p => p.Fold);
+            result.MaximumFoldError = double.IsFinite(worst.Fold) ? worst.Fold : null;
+            if (!double.IsFinite(worst.Fold) || worst.Fold > LogAxisMaximumFoldError)
+            {
+                result.Status = "rejected";
+                result.Reason = "Log-axis guide rejected: maximum measured discrepancy " + worst.Fold.ToString("R", CultureInfo.InvariantCulture)
+                    + "-fold at cut " + worst.Point.Cut.ToString("R", CultureInfo.InvariantCulture) + " exceeds " + LogAxisMaximumFoldError.ToString("R", CultureInfo.InvariantCulture) + "-fold limit.";
+                return result;
+            }
+        }
         var cuts = new SortedSet<double>(Enumerable.Range(0, 201).Select(i => xmin + (xmax - xmin) * i / 200));
         // Resolve the fitted transition densely, including sharp discrete-data steps.
         for (int i = -80; i <= 80; i++)

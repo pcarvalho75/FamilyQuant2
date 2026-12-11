@@ -98,6 +98,13 @@ internal static partial class Program
             string source = figure.SourceDataCsv("sensitivity.source_study.json");
             var values = PublicationFigureSourceData.Read(source);
             using var fullSource = JsonDocument.Parse(figure.SourceStudyJson());
+            Check("SB3f C2 source requires a log candidate and records the fold gate " + size,
+                fullSource.RootElement.GetProperty("studies").GetProperty("logistic_guides").GetProperty("Series").EnumerateArray()
+                    .Where(g => g.GetProperty("Panel").GetString() == "2" && g.GetProperty("Group").GetString() == "wrong")
+                    .All(g => g.GetProperty("Fit").GetProperty("Scale").GetString() == "log_rate" && g.GetProperty("Fit").GetProperty("Axis").GetString() == "log10"
+                        && g.GetProperty("Fit").GetProperty("AllowedFoldError").GetDouble() == 1.5
+                        && (g.GetProperty("Fit").GetProperty("Status").GetString() == "converged"
+                            ? g.GetProperty("Fit").GetProperty("MaximumFoldError").GetDouble() <= 1.5 : g.GetProperty("Fit").GetProperty("Reason").GetString()!.Length > 0)));
             Check("SB3e public drawing uses only the selection basis and retains all-population source " + size,
                 !values.Any(r => r["series_or_family"].Contains(":all", StringComparison.Ordinal))
                 && fullSource.RootElement.GetProperty("studies").GetProperty("public").GetProperty("Curve").EnumerateArray().Any(p => p.GetProperty("Population").GetString() == "all"));
