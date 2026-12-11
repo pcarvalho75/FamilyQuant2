@@ -92,6 +92,7 @@ namespace FamilyQuant.Tests
         {
             var suite = new SuiteTable();
             suite.AddWithApplication(() => FamilyColourPublicationTests());
+            suite.AddWithApplication(() => ReferenceComparisonTests());
             suite.AddWithApplication(() => NoninteractivePromptTests());
             suite.AddWithApplication(() => ReviewChecklistStateTests(Path.Combine(workDir, "review-checklist-states")));
             suite.AddWithApplication(() => ReviewDestinationTests(Path.Combine(workDir, "review-destinations")));

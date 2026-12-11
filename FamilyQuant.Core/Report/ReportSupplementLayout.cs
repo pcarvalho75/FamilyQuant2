@@ -50,6 +50,8 @@ public static class ReportSupplementLayout
         foreach (var export in csvExports.OrderBy(p => p.Key, StringComparer.Ordinal))
         {
             if (usedFiles.Contains(export.Key)) continue;
+            // The exact comparison tables and figure inputs already own one worksheet each.
+            if (export.Key.StartsWith("reference_comparison_", StringComparison.Ordinal) || export.Key.StartsWith("reference_figure_", StringComparison.Ordinal) || export.Key.StartsWith("reference_variants_", StringComparison.Ordinal)) continue;
             string id = "export:" + export.Key;
             string owner = ExportSection(export.Key);
             var table = ReportCsvTable.Build(id, export.Key, export.Value,
@@ -160,6 +162,7 @@ public static class ReportSupplementLayout
     private static bool MoveToWorkbook(ReportTable table)
     {
         if (table.SupplementOnly) return true;
+        if (table.Id.StartsWith(ReportReferenceComparison.Prefix, StringComparison.Ordinal) || table.Id.StartsWith(ReportReferenceComparison.VariantsPrefix, StringComparison.Ordinal)) return false;
         if (table.Id is "composition-assigned" or "composition-measured" or "family-run-shares" or "signal-summary" or "protein-count-support" or "others-members") return true;
         if (table.Id.StartsWith("panel-block:", StringComparison.Ordinal)
             && (table.Id.EndsWith(":run-shares", StringComparison.Ordinal) || table.Id.EndsWith(":domains", StringComparison.Ordinal)
