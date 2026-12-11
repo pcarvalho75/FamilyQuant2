@@ -40,7 +40,7 @@ public sealed class SisterAuditResult
 /// are the stored full-database family run shares of the measured signal, used only for a family whose membership equals
 /// the quantified project's. No protein, family or domain is named here.
 /// </summary>
-public static class CurationSisterAudit
+public static partial class CurationSisterAudit
 {
     public const string Method = "CA1 sister audit: families outside every list row that share a row's Pfam domain or a row member's UniProt family. " +
         "Same protein type: every member with a UniProt family carries one of the row's, or no member carries another UniProt family (not compared when " +
@@ -50,7 +50,12 @@ public static class CurationSisterAudit
         "measured signal, family-unique policy, sample SD over runs; a family whose membership differs from the quantified project has no share. Report only.";
 
     public static SisterAuditResult Run(FamilyClusterFile curation, QuantManifest? sharesManifest = null, FamilyClusterFile? sharesCuration = null,
-        string shareSource = "")
+        string shareSource = "") => Run(curation, sharesManifest, sharesCuration, shareSource, null);
+
+    /// <summary><paramref name="joined"/>: families taken as already in a row (the apply's fixed point), left out of the
+    /// candidates, their members' UniProt families counted with the row's.</summary>
+    internal static SisterAuditResult Run(FamilyClusterFile curation, QuantManifest? sharesManifest, FamilyClusterFile? sharesCuration,
+        string shareSource, IReadOnlyDictionary<int, string>? joined)
     {
         ArgumentNullException.ThrowIfNull(curation);
         var map = PanelAssignmentEvidenceStore.GetCurrentFamilyMap(curation);
@@ -73,13 +78,17 @@ public static class CurationSisterAudit
                 Families: g.SelectMany(f => f.UniProtFamilies).Select(f => f.Trim()).Where(f => f.Length > 0)
                     .Concat(facts.Where(row => row.IsApplied && row.PanelFamilyKey != null && Effective(row.PanelFamilyKey) == g.Key)
                         .SelectMany(row => PanelEvidenceClassifier.SourceFamilies(curation.MyExtendedFastaItems[row.ProteinIndex].Evidence)))
+                    .Concat(curation.MyExtendedFastaItems.Where(p => joined != null && joined.TryGetValue(p.UserID, out string? to) && to == g.Key
+                        && !NearestReviewed.IsDecoy(p) && !SequenceLabels.IsContaminant(p.SequenceIdentifier))
+                        .SelectMany(p => PanelEvidenceClassifier.SourceFamilies(p.Evidence)))
                     .ToHashSet(comparer),
                 Subfamilies: facts.Where(row => row.IsApplied && row.PanelFamilyKey != null && Effective(row.PanelFamilyKey) == g.Key)
                     .SelectMany(row => Subfamilies(curation.MyExtendedFastaItems[row.ProteinIndex].Evidence)).ToHashSet(comparer))).ToArray();
         var listed = panel.Families.SelectMany(f => f.Pfam).Select(d => d.Accession).ToHashSet(StringComparer.Ordinal);
 
         bool Target(FastaItemExtended protein) => !NearestReviewed.IsDecoy(protein) && !SequenceLabels.IsContaminant(protein.SequenceIdentifier);
-        var walked = map.UserFamilies.Values.Where(f => f.PanelKeys.Count > 0).Select(f => f.FamilyUserId).ToHashSet();
+        var walked = map.UserFamilies.Values.Where(f => f.PanelKeys.Count > 0).Select(f => f.FamilyUserId)
+            .Concat(joined?.Keys ?? Enumerable.Empty<int>()).ToHashSet();
         var families = curation.MyExtendedFastaItems.Select((protein, index) => (protein, index)).Where(p => !NearestReviewed.IsDecoy(p.protein))
             .GroupBy(p => p.protein.UserID).Where(g => !walked.Contains(g.Key)).ToArray();
         int contaminantOnly = families.Count(g => !g.Any(p => Target(p.protein)));

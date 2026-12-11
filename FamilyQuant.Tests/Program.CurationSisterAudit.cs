@@ -15,6 +15,8 @@ internal static partial class Program
     [
         new("--curation-sister-audit", 10, TestCommandPhase.Raw,
             args => args.Length > 0 && args[0] == "--curation-sister-audit", (args, _) => CurationSisterAuditCommand(args)),
+        new("--resolve-sister-families", 10, TestCommandPhase.Raw,
+            args => args.Length > 0 && args[0] == "--resolve-sister-families", (args, _) => ResolveSisterFamiliesCommand(args)),
         new("--test-curation-sister-audit", 10, TestCommandPhase.Raw,
             args => args.Contains("--test-curation-sister-audit", StringComparer.Ordinal), (_, _) =>
             {
@@ -50,6 +52,54 @@ internal static partial class Program
         if (FileFingerprint.Sha256(input) != inputHash || sharesPath != null && FileFingerprint.Sha256(sharesPath) != sharesHash)
             throw new InvalidDataException("An input project changed during the audit.");
         Console.Write(summary);
+        return 0;
+    }
+
+    /// <summary>CA1 applied (Paulo, 12-10): on a copy, same-protein-type sister families join their row; writes the resolved
+    /// project (the input's bytes when nothing moves), the audit before, the moves, the families moved with their shares, the
+    /// per-row change, the families not moved and a summary. The inputs are only read.</summary>
+    private static int ResolveSisterFamiliesCommand(string[] args)
+    {
+        if (args.Length is not (3 or 5) || args.Length == 5 && args[3] != "--shares")
+        { Console.WriteLine("Use --resolve-sister-families <project.fqproj> <fresh-outdir> [--shares <quantified.fqproj>]."); return 1; }
+        string input = Path.GetFullPath(args[1]), output = Path.GetFullPath(args[2]);
+        string? sharesPath = args.Length == 5 ? Path.GetFullPath(args[4]) : null;
+        if (File.Exists(output) || Directory.Exists(output) && Directory.EnumerateFileSystemEntries(output).Any())
+        { Console.WriteLine("Use a fresh, empty output directory."); return 1; }
+        string inputHash = FileFingerprint.Sha256(input), sharesHash = sharesPath == null ? "" : FileFingerprint.Sha256(sharesPath);
+        var (file, rows, manifest) = ProjectStore.ReadFqproj(input);
+        FamilyClusterFile? sharesCuration = null; var sharesManifest = manifest;
+        if (sharesPath != null) (sharesCuration, _, sharesManifest) = ProjectStore.ReadFqproj(sharesPath);
+        string source = sharesManifest.FamilyRunShares == null ? "none: no stored family run shares"
+            : (sharesPath ?? input) + " (stored FamilyRunShares, " + sharesManifest.FamilyRunShares.Policy + ")";
+        var resolution = CurationSisterAudit.Resolve(file, sharesManifest, sharesCuration ?? file, source);
+        Directory.CreateDirectory(output);
+        string resolved = Path.Combine(output, "resolved.fqproj");
+        if (resolution.Changed) ProjectStore.WriteFqproj(resolved, file, rows, manifest);
+        else File.Copy(input, resolved);
+        var reopened = ProjectStore.ReadFqproj(resolved).fcf;
+        var after = Evidence.PanelAssignmentEvidenceStore.GetCurrentFamilyMap(reopened);
+        foreach (var table in CurationSisterAudit.Tables(resolution.Audit).Concat(CurationSisterAudit.ResolutionTables(resolution)))
+            File.WriteAllText(Path.Combine(output, table.FileName), table.Csv(), new UTF8Encoding(false));
+        File.WriteAllBytes(Path.Combine(output, "sister_audit.xlsx"), CurationSisterAudit.Workbook(resolution.Audit));
+        static string N(int value) => value.ToString(CultureInfo.InvariantCulture);
+        static string P(double? value) => value == null ? "unavailable" : (100 * value.Value).ToString("0.0000", CultureInfo.InvariantCulture) + "%";
+        var text = new StringBuilder(SisterAuditSummary(resolution.Audit, input, inputHash, sharesPath, sharesHash));
+        text.Append("\r\nApplied (Paulo, 12-10): same-protein-type sister families join their row\r\n");
+        text.Append("Families moved: ").Append(N(resolution.Families.Count)).Append(" (proteins ").Append(N(resolution.Moves.Count)).Append(")\r\n");
+        foreach (var change in resolution.RowChanges)
+            text.Append("  ").Append(change.Row).Append(" (").Append(change.RowName).Append(") <- ").Append(N(change.Families.Count)).Append(" families into ")
+                .Append(N(change.ToFamily)).Append(": +").Append(P(change.MeanShare)).Append(" SD ").Append(P(change.ShareStandardDeviation))
+                .Append(change.WithoutShare > 0 ? "; " + N(change.WithoutShare) + " without a share" : "").Append("\r\n");
+        text.Append("Not moved (sister_undecided.csv): ").Append(N(resolution.Undecided.Count)).Append("\r\n");
+        foreach (var group in resolution.Undecided.GroupBy(u => u.Reason).OrderBy(g => g.Key, StringComparer.Ordinal))
+            text.Append("  ").Append(group.Key).Append(": ").Append(N(group.Count())).Append("\r\n");
+        text.Append("Reopened resolved project: facts current ").Append(after.IsCurrent ? "yes" : "no: " + after.Message).Append("; conflicts ")
+            .Append(N(after.ConflictingUserIds.Count)).Append("\r\nResolved project: resolved.fqproj").Append(resolution.Changed ? "" : " (an unchanged copy of the input)").Append("\r\n");
+        File.WriteAllText(Path.Combine(output, "summary.txt"), text.ToString(), new UTF8Encoding(false));
+        if (FileFingerprint.Sha256(input) != inputHash || sharesPath != null && FileFingerprint.Sha256(sharesPath) != sharesHash)
+            throw new InvalidDataException("An input project changed during the resolution.");
+        Console.Write(text);
         return 0;
     }
 
@@ -99,6 +149,8 @@ internal static partial class Program
                 Reviewed = id.StartsWith("sp|", StringComparison.Ordinal), Keywords = inScope ? new() { "selected" } : new() { "other" },
                 Pfam = domains.Select(domain => new EvidenceDomain { Accession = domain }).ToList() },
         };
+        FamilyClusterFile Fixture()
+        {
         var file = new FamilyClusterFile
         {
             FamilyPanel = new() { Families = new()
@@ -121,6 +173,9 @@ internal static partial class Program
         EvidenceApply.Apply(file, proposal, new EvidenceApplySelection { SourceFingerprint = proposal.SourceFingerprint,
             SelectedProteinIndices = proposal.Proteins.Where(p => p.SuggestedSelected).Select(p => p.ProteinIndex).ToArray(),
             FamilyPanel = Panels.FamilyPanelValidation.Clone(file.FamilyPanel!) }, "fixture");
+        return file;
+        }
+        var file = Fixture();
         int placed = file.MyExtendedFastaItems[0].UserID;
         var manifest = new QuantManifest { FamilyRunShares = new()
         {
@@ -169,5 +224,49 @@ internal static partial class Program
             && FileFingerprint.Sha256(path) == hash && File.ReadAllLines(Path.Combine(outdir, "sister_audit.csv")).Length == 1 + result.Rows.Count
             && File.Exists(Path.Combine(outdir, "sister_rows.csv")) && File.Exists(Path.Combine(outdir, "sister_audit.xlsx"))
             && File.ReadAllText(Path.Combine(outdir, "summary.txt")).Contains("ring (Ring group): 2 same type, 1 different; 4.000% SD 1.414%", StringComparison.Ordinal));
+
+        // Applied (Paulo, 12-10): the same-type sisters join their row; the different family and the unrelated one stay apart.
+        var applied = Fixture(); var items = applied.MyExtendedFastaItems; int ringFamily = items[0].UserID;
+        string appliedBefore = System.Text.Json.JsonSerializer.Serialize(applied);
+        var resolution = CurationSisterAudit.Resolve(applied, manifest, applied, "fixture");
+        var facts = applied.PanelProteinAssignments!.ToDictionary(r => r.ProteinIndex);
+        var appliedMap = PanelAssignmentEvidenceStore.GetCurrentFamilyMap(applied);
+        Check("CA1 apply: the sisters of a held row join its family and take the row, recorded as resolved by the evidence",
+            resolution.Changed && items[2].UserID == ringFamily && items[3].UserID == ringFamily && facts[2].IsApplied && facts[2].PanelFamilyKey == "ring"
+            && facts[3].PanelFamilyKey == "ring" && (facts[3].EvidenceKind & Panels.PanelAssignmentEvidenceKind.ResolvedByEvidence) != 0
+            && facts[3].Reason.Contains("the same protein type as list row ring", StringComparison.Ordinal) && items[3].UserAnnotation == items[0].UserAnnotation);
+        Check("CA1 apply: a row no family holds takes its sister in place, locked; different and unrelated families stay apart",
+            items[6].UserID == 7 && facts[6].PanelFamilyKey == "lectin" && applied.LockedUserIds.Contains(7) && appliedMap.UserFamilies[7].PanelFamilyKey == "lectin"
+            && items[4].UserID == 5 && !facts[4].IsApplied && items[5].UserID == 6 && appliedMap.IsCurrent && appliedMap.ConflictingUserIds.Count == 0
+            && PanelAssignmentEvidenceStore.Current(applied) != null);
+        var ringChange = resolution.RowChanges.Single(c => c.Row == "ring");
+        Check("CA1 apply: every move is logged with its evidence, and the row change sums the moved families' shares",
+            resolution.Moves.Select(m => m.ProteinIndex).SequenceEqual(new[] { 2, 3, 6 }) && resolution.Moves.All(m => m.Evidence.Length > 0)
+            && ringChange.Families.SequenceEqual(new[] { 3, 4 }) && Math.Abs(ringChange.MeanShare!.Value - 0.04) < 1e-12
+            && resolution.Families.Single(f => f.Family == 7).StaysInPlace);
+        string appliedState = System.Text.Json.JsonSerializer.Serialize(applied);
+        Check("CA1 apply: a second run changes nothing", !CurationSisterAudit.Resolve(applied, manifest, applied, "fixture").Changed
+            && System.Text.Json.JsonSerializer.Serialize(applied) == appliedState);
+        resolution.Undo!.Restore(applied);
+        Check("CA1 apply: one Undo restores the membership, labels, locks and facts", System.Text.Json.JsonSerializer.Serialize(applied) == appliedBefore
+            && PanelAssignmentEvidenceStore.Current(applied) != null);
+
+        var hand = Fixture(); var handEdit = PanelAssignmentEvidenceStore.BeginMembershipEdit(hand)!;
+        var handStep = GroupingSnapshot.Capture(hand); BatchCuration.Apply(hand, new[] { hand.MyExtendedFastaItems[3] }, 99, null);
+        handEdit.Commit(PanelMembershipEdit.MovedByYou, handStep);
+        var handResolution = CurationSisterAudit.Resolve(hand, manifest, hand, "fixture");
+        Check("CA1 apply: a family holding a protein moved by hand is listed, not moved", hand.MyExtendedFastaItems[3].UserID == 99
+            && handResolution.Undecided.Any(u => u.Family == 99 && u.Reason == CurationSisterAudit.HandMoved)
+            && hand.MyExtendedFastaItems[2].UserID == hand.MyExtendedFastaItems[0].UserID);
+
+        string applyPath = Path.Combine(output, Guid.NewGuid().ToString("N") + "-apply.fqproj"), applyOut = applyPath + ".out", againOut = applyPath + ".again";
+        ProjectStore.WriteFqproj(applyPath, Fixture(), Array.Empty<QuantRow>(), manifest);
+        string applyHash = FileFingerprint.Sha256(applyPath);
+        bool applyRun = ResolveSisterFamiliesCommand(new[] { "--resolve-sister-families", applyPath, applyOut }) == 0;
+        bool againRun = applyRun && ResolveSisterFamiliesCommand(new[] { "--resolve-sister-families", Path.Combine(applyOut, "resolved.fqproj"), againOut }) == 0;
+        Check("CA1 apply: the command resolves a copy, logs the moves, and a second run copies its result byte for byte", applyRun && againRun
+            && FileFingerprint.Sha256(applyPath) == applyHash && File.ReadAllLines(Path.Combine(applyOut, "sister_moves.csv")).Length == 4
+            && File.ReadAllText(Path.Combine(applyOut, "summary.txt")).Contains("conflicts 0", StringComparison.Ordinal)
+            && File.ReadAllBytes(Path.Combine(againOut, "resolved.fqproj")).SequenceEqual(File.ReadAllBytes(Path.Combine(applyOut, "resolved.fqproj"))));
     }
 }
