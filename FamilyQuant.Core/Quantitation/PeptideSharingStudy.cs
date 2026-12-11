@@ -20,7 +20,7 @@ public static partial class PeptideSharingStudy
     public const string Method = "Protein-unique against family-unique signal. Native largest-M+0 representative per run, side, " +
         "peptidoform and charge, with identified-equivalent de novo suppression. Measured isotope-envelope ion current; no RAW extraction or peptide identification search. " +
         "PSM only is the headline; PSM and de novo is supplementary. Identified protein counts use exact I/L-folded containment in all database targets, " +
-        "including contaminants and excluding Reverse_ decoys. For the supplementary base, " + DeNovoDefinition + ". " +
+        "including contaminants and excluding " + SequenceLabels.DecoyPrefix + " decoys. For the supplementary base, " + DeNovoDefinition + ". " +
         "Family counts follow the attribution source recorded with this study, collapsed to effective panel keys when the report does so. Contaminant-only families form a separate row; " +
         "their signal is excluded from both kept rules. Singleton assignment-conflict credit follows the headline classification and is reported only as assignment conflicts, never as a family or Others; " +
         "it is excluded from protein-unique and family-unique credit. Representatives reaching multiple families remain shared, including those with a conflict among their candidates. " +
