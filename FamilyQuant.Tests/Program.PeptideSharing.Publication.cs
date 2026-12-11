@@ -42,9 +42,25 @@ internal static partial class Program
             Check("PU1 direct residual labels replace the legend and number block " + size,
                 new[] { "shared 30.0", "unattributed 15.0", "contaminants 25.0" }.All(label => xml.Descendants(svg + "text").Any(t => t.Value == label))
                 && xml.Descendants(svg + "text").All(t => !t.Value.Contains('±') && t.Value != "Shared" && t.Value != "Family-only"));
+            var residualLabels = xml.Descendants(svg + "text").Where(t => t.Value is "shared 30.0" or "unattributed 15.0" or "contaminants 25.0").ToArray();
+            Check("PU1 residual labels form one right-aligned stack " + size, residualLabels.Length == 3
+                && residualLabels.Select(t => t.Attribute("x")!.Value).Distinct().Count() == 1
+                && residualLabels.All(t => t.Attribute("text-anchor")?.Value == "end"));
+            var elbowLines = xml.Descendants(svg + "line").Where(l => l.Attribute("stroke-width")?.Value == "0.45").ToArray();
+            Check("PU1 residual leaders use elbows without diagonal fan lines " + size, elbowLines.Length == 6
+                && elbowLines.All(l => l.Attribute("x1")!.Value == l.Attribute("x2")!.Value || l.Attribute("y1")!.Value == l.Attribute("y2")!.Value));
             double X(XElement path) => double.Parse(Regex.Match(path.Attribute("d")!.Value, @"M ([^ ]+)").Groups[1].Value, CultureInfo.InvariantCulture);
             Check("PU1 overall and family bars have the same left origin " + size,
                 X(xml.Descendants(svg + "path").First(p => p.Attribute("fill")?.Value == FamilyColours.Palette[0])) == X(protein));
+            string oldAnnotation = project.MyExtendedFastaItems[0].UserAnnotation;
+            project.MyExtendedFastaItems[0].UserAnnotation = "Snake venom metalloproteinase";
+            var longer = XDocument.Parse(PeptideSharingPublication.Build(study, project, size).BuildSvg());
+            project.MyExtendedFastaItems[0].UserAnnotation = oldAnnotation;
+            Check("PU1 label column adapts to the longest displayed label " + size,
+                X(longer.Descendants(svg + "path").First(p => p.Attribute("fill")?.Value == FamilyColours.Palette[0]))
+                    > X(xml.Descendants(svg + "path").First(p => p.Attribute("fill")?.Value == FamilyColours.Palette[0])));
+            Check("PU1 wraps labels at spaces without splitting a word that fits " + size,
+                longer.Descendants(svg + "text").Any(t => t.Value == "metalloproteinase"));
             Check("PU1 family columns and x-axis are explicitly labelled " + size,
                 xml.Descendants(svg + "text").Any(t => t.Value == "% of identified peptide ion current")
                 && xml.Descendants(svg + "text").Any(t => t.Value == "kept by")

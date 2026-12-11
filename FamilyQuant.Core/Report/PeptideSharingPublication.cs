@@ -121,11 +121,13 @@ public static class PeptideSharingPublication
         var rows = SelectRows(study, project, size, manifest);
         bool wide = size == PublicationSize.DoubleColumn;
         double width = (wide ? 175 : 85) * 72 / 25.4, margin = wide ? 12 : 8;
-        double labelWidth = wide ? 154 : 73, barX = margin + labelWidth + (wide ? 10 : 7);
+        double font = wide ? 8 : 7;
+        double labelLimit = Math.Min(width * (wide ? .22 : .30), rows.Max(r => TextWidth(r.Label, font)));
+        var rowLabels = rows.Select(r => WrapLabel(r.Label, labelLimit, font).ToArray()).ToArray();
+        double labelWidth = rowLabels.SelectMany(lines => lines).Max(line => TextWidth(line, font)) + 2;
+        double barX = margin + labelWidth + (wide ? 10 : 7);
         double pairRight = width - margin - (wide ? 64 : 30), ratioRight = width - margin;
         double plotWidth = width - margin - barX - (wide ? 140 : 85);
-        double font = wide ? 8 : 7;
-        var rowLabels = rows.Select(r => Wrap(r.Label, Math.Max(12, (int)(labelWidth / (font * .52)))).ToArray()).ToArray();
         var rowHeights = rowLabels.Select(lines => Math.Max(wide ? 20 : 23, lines.Length * (font + 2) + 6)).ToArray();
         const double bTop = 132;
         double rowTop = bTop + (wide ? 32 : 42), chartBottom = rowTop + rowHeights.Sum();
@@ -161,23 +163,28 @@ public static class PeptideSharingPublication
             (contaminants.Mean ?? 0, FamilyColours.Neutral("contaminants")) }
             .Concat(conflictPercent > 0 ? new[] { (conflictPercent, FamilyColours.Neutral("others")) } : Array.Empty<(double, string)>()).ToArray();
         string[] residualNames = { "shared", "unattributed", "contaminants", "conflicts" };
-        int leaderCount = segments.Skip(2).Count(s => s.Item1 > 0);
-        double[] leaderX = leaderCount == 3
-            ? wide ? new[] { barX + overallWidth * .25, barX + overallWidth * .57, barX + overallWidth * .88 }
-                : new[] { margin + 26, width / 2, width - margin - 30 }
-            : Enumerable.Range(0, leaderCount).Select(i => margin + (i + .5) * (width - 2 * margin) / leaderCount).ToArray();
+        var residuals = new List<(string Label, double Target, string Colour)>();
         double preceding = segments[0].Item1 + segments[1].Item1;
-        int leader = 0;
         for (int i = 2; i < segments.Length; i++)
         {
             var segment = segments[i];
             double target = overallX + (preceding + segment.Item1 / 2) / 100 * overallWidth;
-            if (segment.Item1 > 0)
-            {
-                figure.Text(leaderX[leader], 22, residualNames[i - 2] + " " + Value(segment.Item1), 7, "middle");
-                figure.Line(leaderX[leader], 25, target, 51, segment.Item2, .45); leader++;
-            }
+            if (segment.Item1 > 0) residuals.Add((residualNames[i - 2] + " " + Value(segment.Item1), target, segment.Item2));
             preceding += segment.Item1;
+        }
+        if (residuals.Count > 0)
+        {
+            double labelRight = Math.Max(margin + residuals.Max(r => TextWidth(r.Label, 7)), residuals.Min(r => r.Target) - 12);
+            // Rightmost segment first: the vertical legs do not cross later horizontal legs.
+            var stacked = residuals.OrderByDescending(r => r.Target).ToArray();
+            double step = 33d / Math.Max(3, stacked.Length);
+            for (int i = 0; i < stacked.Length; i++)
+            {
+                var item = stacked[i]; double y = 17 + i * step;
+                figure.Text(labelRight, y, item.Label, 7, "end");
+                figure.Line(labelRight + 3, y - 2.5, item.Target, y - 2.5, item.Colour, .45);
+                figure.Line(item.Target, y - 2.5, item.Target, 51, item.Colour, .45);
+            }
         }
         for (int rule = 0; rule < 2; rule++)
         {
@@ -238,12 +245,26 @@ public static class PeptideSharingPublication
         return figure;
     }
 
-    private static IEnumerable<string> Wrap(string text, int length)
+    // Arial's standard advance proportions provide a conservative layout estimate without
+    // adding a UI/font-rendering dependency to Core. Final SVG/PDF bounds are visually checked.
+    private static double TextWidth(string text, double font) => font * text.Sum(c => c switch
+    {
+        ' ' => .278, 'i' or 'l' or 'I' or 'j' or '.' or ',' or ':' or ';' => .278,
+        't' or 'f' or 'r' or '(' or ')' or '/' or '-' => .35,
+        'W' => .95, 'M' or 'm' => .84, 'w' => .74,
+        >= 'A' and <= 'Z' => .70, >= '0' and <= '9' => .556,
+        _ when c > 255 => 1,
+        _ => .56,
+    });
+
+    private static IEnumerable<string> WrapLabel(string text, double width, double font)
     {
         string remaining = text;
-        while (remaining.Length > length)
+        while (TextWidth(remaining, font) > width)
         {
-            int cut = remaining.LastIndexOf(' ', length); if (cut < length / 2) cut = length;
+            int length = 1;
+            while (length < remaining.Length && TextWidth(remaining[..(length + 1)], font) <= width) length++;
+            int cut = remaining.LastIndexOf(' ', length); if (cut <= 0) cut = length;
             yield return remaining[..cut].Trim(); remaining = remaining[cut..].Trim();
         }
         if (remaining.Length > 0) yield return remaining;

@@ -1,5 +1,7 @@
 # PU1 manuscript figure revision, M4
 
+The later M8 layout revision supersedes these images; see [PU1-FIGURE3-VALIDATION.md](PU1-FIGURE3-VALIDATION.md). M6/M7's separate tolerance correction is recorded in [PU1-FIX-VALIDATION.md](PU1-FIX-VALIDATION.md).
+
 Parent: isolated M5 review-fix commit `07ce3481`. M4's interrupted drawing patch was restored and reconciled with the corrected assignment-conflict bucket. No quantitation engine, stored model or native table code changes in this revision.
 
 All eight requested changes:
