@@ -180,16 +180,26 @@ namespace FamilyQuant
                 .Where(d => d.Share.Mean >= minimum).OrderByDescending(d => d.Share.Mean).ThenBy(d => d.Family).ToArray();
         }
 
-        /// <summary>A family's figure label: its panel abbreviation, else its leading words.</summary>
-        public static string FamilyAbbreviation(WithholdingLadderResult result, FamilyClusterFile project, QuantManifest manifest, int family)
+        /// <summary>A family named where a leak goes: its panel abbreviation, else its full protein name; when several
+        /// families share that name, the UniProt accession of its first member follows it.</summary>
+        public static string FamilyFigureName(FamilyClusterFile project, QuantManifest manifest, int family)
         {
+            ArgumentNullException.ThrowIfNull(project);
+            ArgumentNullException.ThrowIfNull(manifest);
             try
             {
                 if (ReportCompositionBasis.Select(project, manifest).Map?.UserFamilies.GetValueOrDefault(family)?.PanelFamilyKey is string key) return key;
             }
             catch (InvalidOperationException) { }
             catch (System.IO.InvalidDataException) { }
-            return Short(ProteinNameFormatting.ForNewOutput(Label(result, family)).Trim(), 16);
+            var targets = project.MyExtendedFastaItems.Where(p => p != null && !SequenceLabels.IsDecoy(p.SequenceIdentifier ?? string.Empty)).ToList();
+            Dictionary<int, string> names = FamilyNaming.Names(targets).ToDictionary(p => p.Key, p => ProteinNameFormatting.ForNewOutput(p.Value).Trim());
+            string name = names.GetValueOrDefault(family, string.Empty);
+            if (name.Length == 0) name = "family " + family.ToString(CultureInfo.InvariantCulture);
+            if (names.Count(p => string.Equals(p.Value, name, StringComparison.Ordinal)) > 1
+                && targets.FirstOrDefault(p => p.UserID == family) is { } member)
+                name += " (" + FamilyNaming.Accession(member.SequenceIdentifier) + ")";
+            return name;
         }
 
         /// <summary>Median and interquartile range (linear interpolation between order statistics) of the per-family mean
@@ -274,12 +284,14 @@ namespace FamilyQuant
                 .Append(units.Units.Count.ToString(CultureInfo.InvariantCulture)).Append(" of ").Append(units.Basis)
                 .Append(", in their project colours, labelled with the panel abbreviation and the value at the last step. Grey: the other ")
                 .Append(units.Others.Count.ToString(CultureInfo.InvariantCulture))
-                .Append(" families, median (line) and interquartile range (band) of their per-family mean recovery. ")
-                .Append("C (chosen over a dashed median line, which these families' medians would hide): the signal of all ")
+                .Append(" families; the dashed line is their pooled recovery (their pooled full-database signal still credited to the same family, the base of panel B's ")
+                .Append("other-families row and of C), and the band the interquartile range of their per-family mean recoveries (the median is in the table). ")
+                .Append("C (no axis; each bar is 100% of the families' full-database signal, under its step in A): the signal of all ")
                 .Append(result.Families.Count.ToString(CultureInfo.InvariantCulture))
                 .Append(" families still credited to its own family at each step, as a share of their pooled full-database signal, split by route: ")
                 .Append("exact containment (identified peptides still contained in a remaining protein), homology (identified peptides whose proteins were all withheld, ")
-                .Append("found again by the homology search) and de novo (de novo peptides mapped by homology); the rest of the bar was not recovered ")
+                .Append("found again by the homology search) and de novo (de novo peptides mapped by homology), in dark ink and two accent colours that are not ")
+                .Append("family colours; the outlined rest of the bar was not recovered ")
                 .Append("(credited to another family, shared or unattributed). Mean of ").Append(runs).Append(" runs. ")
                 .Append(NotRankedText(result, units)).Append(LineageText(result)).Append("\r\n\r\n");
             text.Append("A. Recovery, % (mean +/- SD over ").Append(runs).Append(" runs)\r\n");
@@ -287,6 +299,9 @@ namespace FamilyQuant
             var rows = units.Units.Select(u => (IReadOnlyList<string>)new[] { u.Abbreviation, u.FullName }
                 .Concat(result.Plan.Steps.Select(s => Pm(UnitRecovery(result, s.Index, u.Members)))).ToArray()).ToList();
             IReadOnlyList<WithholdingBand> band = OthersBand(result, units.Others);
+            if (units.Others.Count > 0)
+                rows.Add(new[] { "Other", "Other families, n = " + units.Others.Count.ToString(CultureInfo.InvariantCulture) + ", pooled" }
+                    .Concat(result.Plan.Steps.Select(s => Pm(UnitLeak(result, s.Index, units.Others, pooledOthers: true)[0]))).ToArray());
             if (units.Others.Count > 0)
                 rows.Add(new[] { "Other", "Other families, n = " + units.Others.Count.ToString(CultureInfo.InvariantCulture) + ", median [IQR]" }
                     .Concat(band.Select(b => b.Median is double m ? (100 * m).ToString("0.0", CultureInfo.InvariantCulture) + " [" + (100 * b.Lower!.Value).ToString("0.0", CultureInfo.InvariantCulture)
@@ -307,7 +322,7 @@ namespace FamilyQuant
 
         /// <summary>The leak maps' caption (panel B, one map per withholding step): title, definitions, the columns left
         /// out and why, the named destinations of leaks of 1% or more, and the values with their SD.</summary>
-        public static string LeakCaption(WithholdingLadderResult result, WithholdingFigureUnits units, IReadOnlyList<int> shownColumns,
+        public static string LeakCaption(WithholdingLadderResult result, WithholdingFigureUnits units, Func<int, IReadOnlyList<int>> shownColumns,
             Func<int, string> familyLabel)
         {
             ArgumentNullException.ThrowIfNull(result);
@@ -327,9 +342,15 @@ namespace FamilyQuant
                 .Append(" families. Cells: mean over ").Append(runs).Append(" runs of the share (%) of the row's full-database family-unique ion current (isotope envelope) ")
                 .Append("credited after withholding to the same family, to one other family, or to no family (unattributed). ")
                 .Append("Same family and unattributed are on a neutral scale; other families on a warm scale that is full at 25%. \"< 1\" is above 0 and below 0.5%. ");
-            bool AllZero(int column) => steps.All(s => rows.All(r => (UnitLeak(result, s.Index, r.Members, r.Pooled)[column].Mean ?? 0) == 0));
-            if (!shownColumns.Contains(4) && AllZero(4)) text.Append("No signal moved to contaminants. ");
-            if (!shownColumns.Contains(2)) text.Append("Signal shared by two or more families stays below 0.5% in every cell and is not drawn; it is in the table, and each row adds up to 100% with it. ");
+            string Steps(IEnumerable<WithholdingStep> list) => string.Join(" and ", list.Select(s => s.Label.ToLowerInvariant()));
+            var withoutContaminants = steps.Where(s => !shownColumns(s.Index).Contains(4)).ToList();
+            var withoutShared = steps.Where(s => !shownColumns(s.Index).Contains(2)).ToList();
+            if (withoutContaminants.Count == steps.Count) text.Append("No signal moved to contaminants. ");
+            else if (withoutContaminants.Count > 0)
+                text.Append("The contaminants column appears only where a cell is above 0; no signal moved to contaminants at the ").Append(Steps(withoutContaminants)).Append(" step").Append(withoutContaminants.Count > 1 ? "s" : "").Append(". ");
+            if (withoutShared.Count > 0)
+                text.Append("Signal shared by two or more families stays below 0.5% in every cell at the ").Append(Steps(withoutShared)).Append(" step").Append(withoutShared.Count > 1 ? "s" : "")
+                    .Append(" and is not drawn there; it is in the tables, and each row adds up to 100% with it. ");
             var notes = new List<string>();
             foreach (var r in rows.Where(r => !r.Pooled))
                 foreach (WithholdingStep s in steps)
@@ -337,7 +358,7 @@ namespace FamilyQuant
                     var destinations = LeakDestinations(result, s.Index, r.Members, .01);
                     if (destinations.Count == 0) continue;
                     notes.Add(((char)('a' + notes.Count)).ToString() + ": " + r.Label + " to " + string.Join(", ", destinations.Select(d => familyLabel(d.Family)
-                        + " (" + ProteinNameFormatting.ForNewOutput(Label(result, d.Family)).Trim() + ") " + Whole(d.Share.Mean) + "%")) + " at the " + s.Label.ToLowerInvariant() + " step");
+                        + " " + Whole(d.Share.Mean) + "%")) + " at the " + s.Label.ToLowerInvariant() + " step");
                 }
             if (notes.Count > 0) text.Append("Leaks of 1% or more to one family, lettered in the cells: ").Append(string.Join("; ", notes)).Append(". ");
             text.Append("Proteins were withheld from attribution only; the PSM route under a reduced database is not tested. ")

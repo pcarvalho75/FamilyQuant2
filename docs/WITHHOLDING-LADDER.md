@@ -58,16 +58,19 @@ carry graphics and a compact key, the captions the title, definitions and values
 
 - `recovery_by_step` (panels A and C): A, the top seven families the report ranks, in their
   FamilyColours, labelled with the panel abbreviation (or leading words) and the last-step value
-  (stacked with leader lines); every other family in one light-grey median line and interquartile
-  band drawn first; the entries each step withholds under its label. C, under the same steps: all
-  families' pooled signal still credited to its own family, split into exact containment, homology
-  and de novo. Families the report does not rank because of a panel mapping conflict are named in
-  the caption, not drawn.
+  (stacked with leader lines); every other family as one dashed grey line of their pooled recovery
+  (the base of B's other-families row and of C) over the light-grey interquartile band of their
+  per-family recoveries, drawn first; the entries each step withholds under its label. C, under the
+  same steps and without an axis: all families' pooled signal still credited to its own family,
+  split into exact containment (dark ink), homology and de novo (the program's identified and de
+  novo chart tokens, not family colours). Families the report does not rank because of a panel
+  mapping conflict are named in the caption, not drawn.
 - `leak_by_step` (panel B): one map per withholding step; rows the same seven families and one
-  pooled row of the others; columns same family, other families, unattributed, plus shared when a
-  cell reaches 1% and contaminants when a cell is above 0 (the caption says when a column is left
-  out). Same family and unattributed on a neutral scale, other families on the palette's warm accent;
-  whole percents and "< 1"; a leak of 1% or more to one family is lettered and its destinations named.
+  pooled row of the others; columns same family, other families, unattributed, plus, per map,
+  shared when a cell reaches 1% and contaminants when a cell is above 0 (the caption says where a
+  column is left out). Same family and unattributed on a neutral scale, other families on the
+  palette's warm accent; whole percents and "< 1"; a leak of 1% or more to one family is lettered
+  and its destinations named in full (a UniProt accession only when a name is shared).
 
 The input project is never written; the copy in the output folder holds the
 lineages and any family colours assigned for the figures.

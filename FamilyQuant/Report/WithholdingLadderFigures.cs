@@ -24,6 +24,30 @@ public static class WithholdingLadderFigures
     private static readonly string WarmAccent = FamilyColours.Palette[1];
     private const string Minus = "−", Arrow = "→";
 
+    // Panel C's routes: exact containment in dark ink; homology and de novo in the program's semantic chart tokens for
+    // identified and de novo signal, which are not family colours. The one place to switch to publication accent tokens.
+    private static readonly string RouteExact = Hex(ChartPalette.Light.Ink);
+    private static readonly string RouteHomology = Hex(ChartPalette.Light.Identified);
+    private static readonly string RouteDeNovo = Hex(ChartPalette.Light.DeNovo);
+
+    private static string Hex(System.Windows.Media.Brush brush)
+    {
+        System.Windows.Media.Color c = ChartPalette.ColorOf(brush);
+        return Rgb(c.R, c.G, c.B);
+    }
+
+    /// <summary>A dashed line, drawn as dashes because the writer has no dash pattern.</summary>
+    private static void Dashed(PublicationFigure figure, double x1, double y1, double x2, double y2, string colour, double width)
+    {
+        double dx = x2 - x1, dy = y2 - y1, length = Math.Sqrt(dx * dx + dy * dy);
+        const double dash = 3, gap = 2;
+        for (double t = 0; t < length; t += dash + gap)
+        {
+            double a = t / length, b = Math.Min(t + dash, length) / length;
+            figure.Line(x1 + dx * a, y1 + dy * a, x1 + dx * b, y1 + dy * b, colour, width);
+        }
+    }
+
     private static string Rgb(int r, int g, int b) => string.Format(CultureInfo.InvariantCulture, "#{0:X2}{1:X2}{2:X2}", r, g, b);
 
     /// <summary>A colour laid over the paper at the given strength (0 is the paper, 1 the colour).</summary>
@@ -109,7 +133,7 @@ public static class WithholdingLadderFigures
         IReadOnlyList<WithholdingStep> steps = result.Plan.Steps;
         var (left, right) = Plot(units, size);
         double top = 30, bottom = top + (narrow ? 150 : 170);
-        double routeTop = bottom + 70, routeBottom = routeTop + (narrow ? 72 : 90);
+        double routeTop = bottom + 54, routeBottom = routeTop + (narrow ? 72 : 90);
         double heightMm = ((routePanel == null ? bottom + 30 : routeBottom) + 44) * 25.4 / 72;
         var figure = new PublicationFigure(size, heightMm, "Recovery per family across the withholding ladder");
         double X(int i) => steps.Count == 1 ? (left + right) / 2 : left + (right - left) * i / (steps.Count - 1);
@@ -125,19 +149,26 @@ public static class WithholdingLadderFigures
             figure.Text(left - 4, y + 2.5, (25 * i).ToString(CultureInfo.InvariantCulture), Points, "end", Secondary);
         }
 
-        // The other families first, in a light grey that stays visible under the lines; never thinner than a hairline.
+        // The other families first: the light-grey interquartile band of their per-family recoveries (no median line: the
+        // median of many small families is not their signal), then their pooled recovery as one dashed grey line, on the
+        // same base as panel B's other-families row and panel C.
         IReadOnlyList<WithholdingBand> band = WithholdingLadder.OthersBand(result, units.Others);
-        var drawn = band.Select((b, i) => (b, i)).Where(p => p.b.Median.HasValue).ToList();
+        var drawn = band.Select((b, i) => (b, i)).Where(p => p.b.Lower.HasValue).ToList();
         if (drawn.Count > 0)
         {
-            double Upper(WithholdingBand b) => Math.Min(Y(b.Upper!.Value), Y(b.Median!.Value) - .9);
-            double Lower(WithholdingBand b) => Math.Max(Y(b.Lower!.Value), Y(b.Median!.Value) + .9);
-            string path = "M" + string.Join(" L", drawn.Select(p => N(X(p.i)) + " " + N(Upper(p.b))))
-                + " L" + string.Join(" L", drawn.AsEnumerable().Reverse().Select(p => N(X(p.i)) + " " + N(Lower(p.b)))) + " Z";
+            (double Top, double Bottom) Edges(WithholdingBand b)
+            {
+                double high = Y(b.Upper!.Value), low = Y(b.Lower!.Value), middle = (high + low) / 2;
+                return low - high >= 1.8 ? (high, low) : (middle - .9, middle + .9);
+            }
+            string path = "M" + string.Join(" L", drawn.Select(p => N(X(p.i)) + " " + N(Edges(p.b).Top)))
+                + " L" + string.Join(" L", drawn.AsEnumerable().Reverse().Select(p => N(X(p.i)) + " " + N(Edges(p.b).Bottom))) + " Z";
             figure.Path(path, Mix(Other, .3));
-            for (int k = 1; k < drawn.Count; k++)
-                figure.Line(X(drawn[k - 1].i), Y(drawn[k - 1].b.Median!.Value), X(drawn[k].i), Y(drawn[k].b.Median!.Value), Other, .8);
         }
+        double?[] pooled = units.Others.Count == 0 ? Array.Empty<double?>()
+            : steps.Select(s => WithholdingLadder.UnitLeak(result, s.Index, units.Others, pooledOthers: true)[0].Mean).ToArray();
+        for (int i = 1; i < pooled.Length; i++)
+            if (pooled[i - 1] is double from && pooled[i] is double to) Dashed(figure, X(i - 1), Y(from), X(i), Y(to), Other, 1);
 
         var lines = units.Units.Select(u => (Unit: u, Points: steps.Select(s => WithholdingLadder.UnitRecovery(result, s.Index, u.Members)).ToArray())).ToList();
         foreach (var (unit, values) in lines.AsEnumerable().Reverse())
@@ -150,8 +181,10 @@ public static class WithholdingLadderFigures
             }
 
         // End labels, larger than the ticks: stacked with leader lines, whole percents unless two would read the same.
-        var ends = lines.Select(l => (l.Unit, Value: l.Points.LastOrDefault(p => p.Mean.HasValue)?.Mean)).Where(e => e.Value.HasValue)
-            .Select(e => (e.Unit, Value: e.Value!.Value)).OrderBy(e => Y(e.Value)).ThenBy(e => e.Unit.Abbreviation, StringComparer.Ordinal).ToList();
+        var ends = lines.Select(l => (Label: l.Unit.Abbreviation, Colour: l.Unit.Colour, Value: l.Points.LastOrDefault(p => p.Mean.HasValue)?.Mean))
+            .Concat(pooled.Length > 0 ? new[] { (Label: "other", Colour: Other, Value: pooled.LastOrDefault(v => v.HasValue)) } : Array.Empty<(string Label, string Colour, double? Value)>())
+            .Where(e => e.Value.HasValue).Select(e => (e.Label, e.Colour, Value: e.Value!.Value))
+            .OrderBy(e => Y(e.Value)).ThenBy(e => e.Label, StringComparer.Ordinal).ToList();
         string[] texts = WholeUnlessAmbiguous(ends.Select(e => e.Value).ToArray());
         double[] at = ends.Select(e => Y(e.Value)).ToArray();
         double gap = LabelPoints + 1.6;
@@ -162,8 +195,8 @@ public static class WithholdingLadderFigures
         for (int i = 0; i < ends.Count; i++)
         {
             double y = Y(ends[i].Value), labelX = right + 10;
-            figure.Line(X(lastStep) + 2.5, y, labelX - 2, at[i], ends[i].Unit.Colour, .4);
-            figure.Text(labelX, at[i] + 3, ends[i].Unit.Abbreviation + " " + texts[i] + "%", LabelPoints, fill: ends[i].Unit.Colour);
+            figure.Line(X(lastStep) + 2.5, y, labelX - 2, at[i], ends[i].Colour, .4);
+            figure.Text(labelX, at[i] + 3, ends[i].Label + " " + texts[i] + "%", LabelPoints, fill: ends[i].Colour);
         }
 
         // Step labels: the step, its taxon, and how many entries it withholds.
@@ -189,20 +222,12 @@ public static class WithholdingLadderFigures
         if (routePanel != null)
         {
             var families = result.Families.Select(f => f.FamilyUserId).ToHashSet();
-            figure.Text(4, routeTop - 23, routePanel, 9, bold: true);
-            const string routeTitle = "Signal still credited to its family, by route (% of all families' full-database signal)";
-            if (Width(routeTitle) <= WidthPoints(size) - left) figure.Text(left - 18, routeTop - 6, routeTitle, Points);
-            else
-            {
-                int cut = routeTitle.IndexOf(" (", StringComparison.Ordinal);
-                figure.Text(left - 18, routeTop - 14, routeTitle.Substring(0, cut), Points);
-                figure.Text(left - 18, routeTop - 6, routeTitle.Substring(cut + 1), Points);
-            }
-            // No axis: every bar is 100% of the families' signal and its parts are printed, inside when they fit,
-            // else beside the bar.
+            figure.Text(4, routeTop - 4, routePanel, 9, bold: true);
+            // No axis and no title (the caption defines it): every bar is 100% of the families' signal, under its step in
+            // panel A, and its parts are printed, inside when they fit, else beside the bar.
             double barWidth = Math.Min(narrow ? 22 : 30, spacing * .45);
             double R(double fraction) => routeBottom - (routeBottom - routeTop) * Math.Clamp(fraction, 0, 1);
-            string[] shades = { NeutralEnd, Mix(NeutralEnd, .55), Mix(NeutralEnd, .25) };
+            string[] shades = { RouteExact, RouteHomology, RouteDeNovo };
             for (int i = 0; i < steps.Count; i++)
             {
                 var (exact, homology, deNovo) = WithholdingLadder.RouteSplit(result, steps[i].Index, families);
@@ -216,7 +241,7 @@ public static class WithholdingLadderFigures
                     double low = R(from), high = R(from + parts[k]);
                     figure.Path(Rect(barLeft, high, barWidth, low - high), shades[k]);
                     string value = WithholdingLadder.CellPercent(parts[k]);
-                    if (low - high >= Points + 1) Write(figure, barLeft + barWidth / 2, (low + high) / 2 + 2.5, value, "middle", k == 0 ? Paper : null);
+                    if (low - high >= Points + 1) Write(figure, barLeft + barWidth / 2, (low + high) / 2 + 2.5, value, "middle", Paper);
                     else
                     {
                         double y = Math.Min((low + high) / 2 + 2.5, beside - Points - 1);
@@ -239,8 +264,9 @@ public static class WithholdingLadderFigures
         {
             double y = routePanel == null ? bottom + 42 : routeBottom + 27;
             figure.Path(Rect(left - 18, y - 6, 14, 7), Mix(Other, .3));
-            figure.Line(left - 18, y - 2.5, left - 4, y - 2.5, Other, .8);
-            figure.Text(left, y, "other families (n = " + Count(units.Others.Count) + "), median and IQR", Points, fill: Secondary);
+            Dashed(figure, left - 18, y - 2.5, left - 4, y - 2.5, Other, 1);
+            figure.Text(left, y, Fit("other families (n = " + Count(units.Others.Count) + "): pooled (dashed), IQR of the families (band)",
+                WidthPoints(size) - left - 4), Points, fill: Secondary);
         }
         return figure;
     }
@@ -254,16 +280,17 @@ public static class WithholdingLadderFigures
         return values.Select((v, i) => ambiguous.Contains(i) ? (100 * v).ToString("0.0", CultureInfo.InvariantCulture) : Whole(v)).ToArray();
     }
 
-    /// <summary>The columns panel B shows (indexes into <see cref="WithholdingLadder.HeatMapColumns"/>): same, other and
-    /// unattributed always; shared when a cell reaches 1% (rounded); contaminants whenever a cell is above 0.</summary>
-    public static IReadOnlyList<int> LeakColumns(WithholdingLadderResult result, WithholdingFigureUnits units)
+    /// <summary>The columns one step's map shows (indexes into <see cref="WithholdingLadder.HeatMapColumns"/>): same, other
+    /// and unattributed always; shared when a cell of that map reaches 1% (rounded); contaminants when a cell of that map
+    /// is above 0.</summary>
+    public static IReadOnlyList<int> LeakColumns(WithholdingLadderResult result, WithholdingFigureUnits units, int step)
     {
         ArgumentNullException.ThrowIfNull(result);
         ArgumentNullException.ThrowIfNull(units);
         var rows = units.Units.Select(u => (u.Members, Pooled: false)).ToList();
         if (units.Others.Count > 0) rows.Add((units.Others, true));
-        bool Needed(int column) => result.Plan.Steps.Skip(1).Any(s => rows.Any(r => (WithholdingLadder.UnitLeak(result, s.Index, r.Members, r.Pooled)[column].Mean ?? 0)
-            is var value && (column == 4 ? value > 0 : value >= .005)));
+        bool Needed(int column) => rows.Any(r => (WithholdingLadder.UnitLeak(result, step, r.Members, r.Pooled)[column].Mean ?? 0)
+            is var value && (column == 4 ? value > 0 : value >= .005));
         return new[] { 0, 1, 2, 3, 4 }.Where(c => c is 0 or 1 or 3 || Needed(c)).ToArray();
     }
 
@@ -282,7 +309,9 @@ public static class WithholdingLadderFigures
         bool narrow = size == PublicationSize.SingleColumn;
         double width = WidthPoints(size), rowHeight = narrow ? 11.5 : 13;
         IReadOnlyList<WithholdingStep> steps = result.Plan.Steps.Skip(1).ToArray();
-        IReadOnlyList<int> columns = LeakColumns(result, units);
+        IReadOnlyList<IReadOnlyList<int>> columnsByMap = steps.Select(s => LeakColumns(result, units, s.Index)).ToArray();
+        IReadOnlyList<int> columns = columnsByMap.SelectMany(c => c).Distinct().OrderBy(c => c).ToArray();
+        int widest = columnsByMap.Max(c => c.Count);
         string[] names = { "Same family", "Other families", "Shared", "Unattributed", "Contaminants" };
         var rows = units.Units.Select(u => (Label: u.Abbreviation, Colour: u.Colour, Members: u.Members, Pooled: false)).ToList();
         if (units.Others.Count > 0) rows.Add(("other (n = " + Count(units.Others.Count) + ")", Other, units.Others, true));
@@ -291,8 +320,9 @@ public static class WithholdingLadderFigures
         // they are stacked, each at the full width with its own row labels, so every value stays legible.
         double labelWidth = rows.Max(r => Width(r.Label)) + 14;
         double start = labelWidth + 4, room = width - start - 4;
-        double mapWidth = narrow ? Math.Min(room - 2, columns.Count * 48) : Math.Min(room / Math.Max(1, steps.Count) - 8, columns.Count * 48);
-        double cell = mapWidth / columns.Count;
+        // Every map keeps the same cell width, set by the map with the most columns; a map with fewer is narrower.
+        double mapWidth = narrow ? Math.Min(room - 2, widest * 48) : Math.Min(room / Math.Max(1, steps.Count) - 8, widest * 48);
+        double cell = mapWidth / widest;
         bool shortNames = columns.Any(c => names[c].Split(' ').Max(word => Width(word)) > cell - 2);
         if (shortNames) names = new[] { "Same", "Other", "Shared", "Unattr.", "Contam." };
         bool twoLineHeaders = columns.Any(c => Width(names[c]) > cell - 3);
@@ -333,16 +363,18 @@ public static class WithholdingLadderFigures
         for (int k = 0; k < steps.Count; k++)
         {
             double blockTop = narrow ? mapsTop + k * blockHeight : mapsTop;
+            IReadOnlyList<int> mapColumns = columnsByMap[k];
             double centre = narrow ? start + mapWidth / 2 : start + room / steps.Count * (k + .5);
-            double mapLeft = centre - mapWidth / 2;
+            double mapLeft = narrow ? start : centre - cell * mapColumns.Count / 2;
+            centre = mapLeft + cell * mapColumns.Count / 2;
             // "Genus withheld" when it fits the map, else the step alone (the caption says each map is a step withheld).
             string heading = Width(steps[k].Label + " withheld") <= mapWidth ? steps[k].Label + " withheld" : Fit(steps[k].Label, mapWidth);
             figure.Text(centre, blockTop + 8, heading, Points, "middle");
             if (steps[k].TaxonName.Length > 0) figure.Text(centre, blockTop + 8 + Points + 2, Taxon(steps[k].TaxonName, mapWidth), Points, "middle", Secondary);
             double columnTop = blockTop + headerHeight + 6, top = blockTop + headerHeight + columnHeight + 4;
-            for (int c = 0; c < columns.Count; c++)
+            for (int c = 0; c < mapColumns.Count; c++)
             {
-                string[] header = twoLineHeaders && names[columns[c]].Contains(' ') ? names[columns[c]].Split(' ', 2) : new[] { names[columns[c]] };
+                string[] header = twoLineHeaders && names[mapColumns[c]].Contains(' ') ? names[mapColumns[c]].Split(' ', 2) : new[] { names[mapColumns[c]] };
                 for (int l = 0; l < header.Length; l++)
                     figure.Text(mapLeft + cell * (c + .5), columnTop + (l + (twoLineHeaders && header.Length == 1 ? 1 : 0)) * (Points + 2),
                         header[l], Points, "middle", Secondary);
@@ -351,11 +383,11 @@ public static class WithholdingLadderFigures
             {
                 double y = top + r * rowHeight;
                 IReadOnlyList<WithholdingStatistic> shares = WithholdingLadder.UnitLeak(result, steps[k].Index, rows[r].Members, rows[r].Pooled);
-                for (int c = 0; c < columns.Count; c++)
+                for (int c = 0; c < mapColumns.Count; c++)
                 {
-                    double? mean = shares[columns[c]].Mean;
+                    double? mean = shares[mapColumns[c]].Mean;
                     double value = mean ?? 0;
-                    bool leak = columns[c] == 1;
+                    bool leak = mapColumns[c] == 1;
                     double strength = leak ? (value > 0 ? .18 + .82 * Math.Min(1, value / .25) : 0) : value;
                     figure.Path(Rect(mapLeft + cell * c + .4, y + .4, cell - .8, rowHeight - .8), Mix(leak ? WarmAccent : NeutralEnd, strength));
                     string text = WithholdingLadder.CellPercent(mean) + (leak && marks.TryGetValue((k, r), out string? letter) ? " " + letter : "");

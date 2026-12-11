@@ -121,12 +121,12 @@ internal static partial class Program
         {
             var abbreviations = new Dictionary<int, string>();
             string Abbreviation(int family) => abbreviations.TryGetValue(family, out string? known) ? known
-                : abbreviations[family] = WithholdingLadder.FamilyAbbreviation(result, curation, manifest, family);
+                : abbreviations[family] = WithholdingLadder.FamilyFigureName(curation, manifest, family);
             foreach (var (size, millimetres) in new[] { (FamilyQuant.Report.PublicationSize.DoubleColumn, "175mm"), (FamilyQuant.Report.PublicationSize.SingleColumn, "85mm") })
                 figures.Add(FamilyQuant.Report.PublicationFigureWriter.Write(FamilyQuant.Report.WithholdingLadderFigures.LeakSteps(result, units, size, Abbreviation),
                     Path.Combine(output, "leak_by_step_" + millimetres)));
             File.WriteAllText(Path.Combine(output, "leak_by_step.caption.txt"), WithholdingLadder.LeakCaption(result, units,
-                FamilyQuant.Report.WithholdingLadderFigures.LeakColumns(result, units), Abbreviation), new UTF8Encoding(false));
+                step => FamilyQuant.Report.WithholdingLadderFigures.LeakColumns(result, units, step), Abbreviation), new UTF8Encoding(false));
             files.Add("leak_by_step.caption.txt");
         }
         files.AddRange(figures.SelectMany(f => new[] { f.Svg, f.Png, f.Pdf }).Select(path => Path.GetFileName(path)));
@@ -304,6 +304,9 @@ internal static partial class Program
         return rows;
     }
 
+    private static string SvgTexts(string svg) =>
+        string.Join("|", System.Text.RegularExpressions.Regex.Matches(svg, ">([^<]+)</text>").Select(m => m.Groups[1].Value));
+
     private static double KoLeak(WithholdingLadderResult result, int step, int from, string to, int run) =>
         result.Leak.Where(c => c.Step == step && c.FromFamily == from && c.To == to && c.Run == result.Runs[run]).Sum(c => c.Fraction);
 
@@ -466,9 +469,10 @@ internal static partial class Program
         string pooledSvg = FamilyQuant.Report.WithholdingLadderFigures.LeakSteps(result, threeUnits, FamilyQuant.Report.PublicationSize.SingleColumn, f => "F" + f).BuildSvg();
         Check("KO1 figures: abbreviations with last-step values, the other families as one key and one pooled row, whole percents and \"< 1\"",
             bandSvg.Contains(">AAA 100%<", StringComparison.Ordinal) && bandSvg.Contains(">BBB 100%<", StringComparison.Ordinal)
-            && bandSvg.Contains(">other families (n = 6), median and IQR<", StringComparison.Ordinal)
+            && bandSvg.Contains(">other families (n = 6): pooled (dashed), IQR of the families (band)<", StringComparison.Ordinal)
             && pooledSvg.Contains(">other (n = 5)<", StringComparison.Ordinal)
-            && pooledSvg.Contains(">70<", StringComparison.Ordinal) && WithholdingLadder.CellPercent(.004) == "< 1" && WithholdingLadder.CellPercent(0) == "0");
+            && pooledSvg.Contains(">70<", StringComparison.Ordinal) && WithholdingLadder.CellPercent(.004) == "< 1" && WithholdingLadder.CellPercent(0) == "0",
+            SvgTexts(bandSvg) + " || " + SvgTexts(pooledSvg));
         Check("KO1 panel A names the entries each step withholds; panel C splits the recovered signal by route",
             bandSvg.Contains(">\u22125 entries<", StringComparison.Ordinal) && bandSvg.Contains(">\u22127 of 15<", StringComparison.Ordinal)
             && bandSvg.Contains(">C</text>", StringComparison.Ordinal) && bandSvg.Contains(">exact containment<", StringComparison.Ordinal)
@@ -483,7 +487,23 @@ internal static partial class Program
             new[] { ">Species", ">Genus", ">Subfamily", ">100 a<", "CCC \u2192 F3 100%" }.All(t => pooledSvg.Contains(t, StringComparison.Ordinal))
             && !pooledSvg.Contains("...<", StringComparison.Ordinal)
             && !pooledSvg.Contains(">Contam.<", StringComparison.Ordinal)
-            && FamilyQuant.Report.WithholdingLadderFigures.LeakColumns(result, threeUnits).SequenceEqual(new[] { 0, 1, 2, 3 }));
+            && FamilyQuant.Report.WithholdingLadderFigures.LeakColumns(result, threeUnits, 1).SequenceEqual(new[] { 0, 1, 2, 3 })
+            && FamilyQuant.Report.WithholdingLadderFigures.LeakColumns(result, threeUnits, 3).SequenceEqual(new[] { 0, 1, 2, 3 }),
+            string.Join(";", Enumerable.Range(1, 3).Select(k => string.Join(",", FamilyQuant.Report.WithholdingLadderFigures.LeakColumns(result, threeUnits, k)))));
+        double pooledOther = WithholdingLadder.UnitLeak(result, 3, twoUnits.Others, pooledOthers: true)[0].Mean!.Value;
+        Check("KO1 panel A: the other families' pooled recovery as a dashed line with its end label, no median line; panel C has no axis title",
+            (bandSvg.Contains(">other " + Math.Round(100 * pooledOther, MidpointRounding.AwayFromZero).ToString(CultureInfo.InvariantCulture) + "%<", StringComparison.Ordinal)
+                || bandSvg.Contains(">other " + (100 * pooledOther).ToString("0.0", CultureInfo.InvariantCulture) + "%<", StringComparison.Ordinal))
+            && !bandSvg.Contains("Signal still credited", StringComparison.Ordinal)
+            && bandSvg.Contains(">other families (n = 6): pooled (dashed), IQR of the families (band)<", StringComparison.Ordinal), SvgTexts(bandSvg));
+        var twins = new FamilyClusterFile { MyExtendedFastaItems = new List<FastaItemExtended>
+        {
+            KoProtein("sp|P0DTW1|T1", "Twin toxin OS=Genusa speciesa OX=1001", 21, KoP1), KoProtein("sp|P0DTW2|T2", "Twin toxin OS=Genusa speciesa OX=1001", 22, KoP2),
+        } };
+        Check("KO1 a leak destination is named in full, and by its UniProt accession only when its name is shared",
+            WithholdingLadder.FamilyFigureName(curation, manifest, 3) == "Receiving toxin" && WithholdingLadder.FamilyFigureName(curation, manifest, 1) == "Recovered toxin"
+            && WithholdingLadder.FamilyFigureName(twins, new QuantManifest(), 22) == "Twin toxin (P0DTW2)",
+            WithholdingLadder.FamilyFigureName(curation, manifest, 3) + " / " + WithholdingLadder.FamilyFigureName(twins, new QuantManifest(), 22));
         Check("KO1 heat map rows add up to one with other families pooled",
             WithholdingLadder.LeakHeatMap(result, 2).Rows.All(r => KoNear(r.Means.Sum(m => m ?? 0), 1)));
 
