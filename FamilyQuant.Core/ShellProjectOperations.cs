@@ -111,9 +111,17 @@ public static class ShellProjectOperations
         {
             PeptideFamilyAttribution? cached = cachedAttribution();
             return cached != null && cached.IdentityThreshold == identity ? cached
-                : FamilyEnvelopeQuant.BuildAttributionFromCuration(quant, curation,
-                    new Homology.HomologyOptions { MinIdentity = identity, MinimumHomologyLength = manifest.FamilyMapping?.MinimumHomologyLength });
+                : FamilyEnvelopeQuant.BuildAttributionFromCuration(quant, curation, StoredMappingAt(manifest.FamilyMapping, identity));
         }, proteinFingerprint);
+
+    /// <summary>The recorded mapping's options (science settings and the D150 minimum length) at the gate the re-join asks for,
+    /// so a re-joined spectrum table follows the same rule as the Quantify that stored it.</summary>
+    private static Homology.HomologyOptions StoredMappingAt(FamilyMappingProvenance? mapping, double identity)
+    {
+        Homology.HomologyOptions options = Homology.HomologyDefaults.ForStoredMapping(mapping);
+        options.MinIdentity = identity;
+        return options;
+    }
 
     public static (IReadOnlyDictionary<string, int> Families, IReadOnlyList<string> Missing) PlanReannotation(
         FamilyClusterFile curation, IEnumerable<string> packageLoci)

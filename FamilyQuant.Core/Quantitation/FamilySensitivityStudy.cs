@@ -81,7 +81,9 @@ public static class FamilySensitivityStudy
             Label = filters.Count == 0 ? "No de novo cutoff recorded" : string.Join("; ", filters.Select(f => f.SourceId + ": " + f.Field + " >= " + f.Cutoff.ToString("0.###", CultureInfo.InvariantCulture))),
             SourceSha256 = projectSha256 ?? rowsHash,
             DeNovoInputs = JsonSerializer.Deserialize<List<DeNovoInputManifest>>(JsonSerializer.Serialize(source.DeNovoInputs))!,
-            Mapping = FamilyEnvelopeQuant.ProvenanceForScience(curation, mapping.IdentityThreshold, source.FamilyMapping?.Science),
+            // The variant records the rule its numbers used: the stored science options and the D150 minimum length.
+            Mapping = FamilyEnvelopeQuant.ProvenanceForScience(curation, mapping.IdentityThreshold, source.FamilyMapping?.Science,
+                source.FamilyMapping?.MinimumHomologyLength),
         };
         foreach (var policy in Enum.GetValues<SharedPeptidePolicy>())
         {
