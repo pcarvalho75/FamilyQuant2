@@ -114,6 +114,7 @@ internal static partial class Program
                 Protein("tr|P57004|SYNTHETIC", "Ring fragment", "", false, 4, "domain-g"),
                 Protein("tr|P57005|SYNTHETIC", "Housekeeping enzyme", "Source other family", false, 5, "domain-g", "domain-h"),
                 Protein("tr|P57006|SYNTHETIC", "Unrelated protein", "Source unrelated family", false, 6, "domain-z"),
+                Protein("tr|P57007|SYNTHETIC", "Lectin relative", "Source lectin family", false, 7, "domain-h"),
             },
         };
         var proposal = PanelEvidenceClassifier.Propose(file, new EvidenceClassificationOptions { ScopeTerms = new[] { "selected" } });
@@ -149,6 +150,9 @@ internal static partial class Program
         Check("CA1 the row total sums its same-type sisters per run (mean and sample SD)", ring.SameTypeFamilies.SequenceEqual(new[] { 3, 4 })
             && ring.DifferentFamilies == 1 && Math.Abs(ring.RunShares[0]!.Value - 0.03) < 1e-12 && Math.Abs(ring.RunShares[1]!.Value - 0.05) < 1e-12
             && Math.Abs(ring.MeanShare!.Value - 0.04) < 1e-12 && Math.Abs(ring.ShareStandardDeviation!.Value - Math.Sqrt(0.0002)) < 1e-12);
+        Check("CA1 a row with no UniProt family to compare leaves its sisters to the domain rule", Pair(7, "lectin") is { SameType: true } lectin
+            && lectin.VerdictReason.StartsWith("the row has no UniProt family to compare", StringComparison.Ordinal)
+            && lectin.SubfamilyNote == "no subfamily recorded" && lectin.SharedDomains.SequenceEqual(new[] { "domain-h" }));
         Check("CA1 the audit changes nothing", System.Text.Json.JsonSerializer.Serialize(file) == before);
         var moved = new FamilyClusterFile { MyExtendedFastaItems = file.MyExtendedFastaItems.Select((p, i) => new FastaItemExtended
             { SequenceIdentifier = p.SequenceIdentifier, Sequence = p.Sequence, UserID = i == 3 ? 3 : p.UserID }).ToList() };

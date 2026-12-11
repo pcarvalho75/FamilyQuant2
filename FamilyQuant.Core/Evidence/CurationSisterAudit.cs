@@ -11,7 +11,7 @@ namespace FamilyQuant.Evidence;
 /// <summary>One family outside every list row that resembles a row, with the evidence for and against the row.</summary>
 public sealed record SisterAuditRow(int FamilyUserId, string Family, string Row, string RowName, bool SameType, string VerdictReason,
     IReadOnlyList<string> SharedDomains, IReadOnlyList<string> SameUniProtFamilies, int Members, int Reviewed, int Unreviewed,
-    int ReviewUnknown, string UniProtFamilies, string PfamDomains, string WhyNotPlaced, string MemberOutcomes,
+    int ReviewUnknown, string UniProtFamilies, string UniProtSubfamilies, string SubfamilyNote, string PfamDomains, string WhyNotPlaced, string MemberOutcomes,
     string ShareStatus, double? MeanShare, double? ShareStandardDeviation, IReadOnlyList<double?> RunShares);
 
 /// <summary>A row's same-protein-type sisters: their summed share of the measured signal per run.</summary>
@@ -43,7 +43,8 @@ public sealed class SisterAuditResult
 public static class CurationSisterAudit
 {
     public const string Method = "CA1 sister audit: families outside every list row that share a row's Pfam domain or a row member's UniProt family. " +
-        "Same protein type: every member with a UniProt family carries one of the row's, or no member carries another UniProt family and every member " +
+        "Same protein type: every member with a UniProt family carries one of the row's, or no member carries another UniProt family (not compared when " +
+        "the row has none) and every member " +
         "with a listed domain supports the row alone (most shared domains, then the most complete row) with no domain another row owns. " +
         "Why not placed: the current panel proposal for each member (Family, flag codes, Reason, scope). Shares: stored family run shares of the " +
         "measured signal, family-unique policy, sample SD over runs; a family whose membership differs from the quantified project has no share. Report only.";
@@ -72,7 +73,9 @@ public static class CurationSisterAudit
                 Families: g.SelectMany(f => f.UniProtFamilies).Select(f => f.Trim()).Where(f => f.Length > 0)
                     .Concat(facts.Where(row => row.IsApplied && row.PanelFamilyKey != null && Effective(row.PanelFamilyKey) == g.Key)
                         .SelectMany(row => PanelEvidenceClassifier.SourceFamilies(curation.MyExtendedFastaItems[row.ProteinIndex].Evidence)))
-                    .ToHashSet(comparer))).ToArray();
+                    .ToHashSet(comparer),
+                Subfamilies: facts.Where(row => row.IsApplied && row.PanelFamilyKey != null && Effective(row.PanelFamilyKey) == g.Key)
+                    .SelectMany(row => Subfamilies(curation.MyExtendedFastaItems[row.ProteinIndex].Evidence)).ToHashSet(comparer))).ToArray();
         var listed = panel.Families.SelectMany(f => f.Pfam).Select(d => d.Accession).ToHashSet(StringComparer.Ordinal);
 
         bool Target(FastaItemExtended protein) => !NearestReviewed.IsDecoy(protein) && !SequenceLabels.IsContaminant(protein.SequenceIdentifier);
@@ -123,6 +126,7 @@ public static class CurationSisterAudit
                 found.Add(new(group.Key, FamilyNaming.Name(members.Select(p => p.protein)), row.Key, row.Name, sameType, reason, shared, same,
                     members.Length, members.Count(p => p.protein.Evidence?.Reviewed == true), members.Count(p => p.protein.Evidence?.Reviewed == false),
                     members.Count(p => p.protein.Evidence?.Reviewed == null), Counted(sources.SelectMany(s => s.Distinct(comparer)), comparer),
+                    Counted(members.SelectMany(p => Subfamilies(p.protein.Evidence)), comparer), SubfamilyNote(members, row.Subfamilies),
                     Counted(members.SelectMany(p => (p.protein.Evidence?.Pfam ?? new()).GroupBy(d => d.Accession, StringComparer.Ordinal)
                         .Select(d => d.Key + (d.First().Name is { Length: > 0 } n ? " " + n : ""))), StringComparer.Ordinal),
                     WhyNotPlaced(members.Select(p => proposed[p.index]).ToArray(), out string outcomes), outcomes,
@@ -149,21 +153,38 @@ public static class CurationSisterAudit
         };
     }
 
+    // A UniProt subfamily, reported beside the family the classifier compares; it never changes the verdict.
+    private static string[] Subfamilies(ProteinEvidence? evidence) => evidence == null ? Array.Empty<string>()
+        : (evidence.FamilyMemberships?.Select(m => m.Subfamily) ?? new[] { evidence.Subfamily }).Select(s => s.Trim()).Where(s => s.Length > 0)
+            .Distinct(StringComparer.OrdinalIgnoreCase).ToArray();
+
+    private static string SubfamilyNote((FastaItemExtended protein, int index)[] members, HashSet<string> rowSubfamilies)
+    {
+        string[] own = members.SelectMany(p => Subfamilies(p.protein.Evidence)).Distinct(StringComparer.OrdinalIgnoreCase)
+            .Order(StringComparer.OrdinalIgnoreCase).ToArray();
+        if (own.Length == 0) return "no subfamily recorded";
+        string[] other = own.Where(s => !rowSubfamilies.Contains(s)).ToArray();
+        return other.Length == 0 ? "the row's subfamily" : rowSubfamilies.Count == 0 ? "the row's members record no subfamily"
+            : "another subfamily: " + string.Join("; ", other);
+    }
+
     private static (bool SameType, string Reason) Verdict(string row, HashSet<string> rowFamilies, ProteinEvidence?[] evidence,
         string[][] sources, string[][] domains, HashSet<string> listed, PanelEvidenceClassifier.ClassificationContext judge)
     {
         var comparer = StringComparer.OrdinalIgnoreCase;
         int withFamily = sources.Count(s => s.Length > 0);
-        string[] other = sources.Where(s => s.Length > 0 && !s.Any(rowFamilies.Contains)).SelectMany(s => s)
-            .Distinct(comparer).Order(StringComparer.OrdinalIgnoreCase).ToArray();
-        bool uniProt = withFamily > 0 && other.Length == 0;
+        // A row that names no UniProt family and holds no applied member with one leaves the domains to decide.
+        string[] other = rowFamilies.Count == 0 ? Array.Empty<string>() : sources.Where(s => s.Length > 0 && !s.Any(rowFamilies.Contains))
+            .SelectMany(s => s).Distinct(comparer).Order(StringComparer.OrdinalIgnoreCase).ToArray();
+        bool uniProt = rowFamilies.Count > 0 && withFamily > 0 && other.Length == 0;
         int[] withDomains = Enumerable.Range(0, evidence.Length).Where(i => domains[i].Any(listed.Contains)).ToArray();
         var support = withDomains.Select(i => (Rows: PanelEvidenceClassifier.DomainRows(judge.Panel, evidence[i]),
             Owned: judge.OwnedElsewhere(domains[i], row).ToArray())).ToArray();
         bool domainSupport = other.Length == 0 && withDomains.Length > 0
             && support.All(s => s.Rows.SequenceEqual(new[] { row }, StringComparer.Ordinal) && s.Owned.Length == 0);
         if (uniProt || domainSupport)
-            return (true, (uniProt ? "every member with a UniProt family carries the row's" : "no member carries another UniProt family")
+            return (true, (uniProt ? "every member with a UniProt family carries the row's" : rowFamilies.Count == 0
+                    ? "the row has no UniProt family to compare (none named, no applied member carries one)" : "no member carries another UniProt family")
                 + (domainSupport ? "; every member with a listed domain supports the row alone, with no domain another row owns"
                     : withDomains.Length == 0 ? "; no member carries a listed domain" : ""));
         var reasons = new List<string>();
@@ -225,7 +246,8 @@ public static class CurationSisterAudit
         var sisters = Table("sister_audit.csv", "Sister audit", new[]
         {
             "family_user_id", "family", "row", "row_name", "verdict", "verdict_reason", "evidence", "shared_domains", "same_uniprot_families",
-            "members", "reviewed", "unreviewed", "review_unknown", "uniprot_families", "pfam_domains", "why_not_placed", "member_outcomes",
+            "members", "reviewed", "unreviewed", "review_unknown", "uniprot_families", "uniprot_subfamilies", "subfamily_note", "pfam_domains",
+            "why_not_placed", "member_outcomes",
             "share_status", "mean_share_of_measured_signal", "sd_share_of_measured_signal",
         }.Concat(runColumns).ToArray(), result.Rows.Select(r => (IReadOnlyList<string>)new[]
         {
@@ -233,7 +255,8 @@ public static class CurationSisterAudit
             string.Join(" and ", new[] { r.SharedDomains.Count > 0 ? "shared domain" : "", r.SameUniProtFamilies.Count > 0 ? "same UniProt family" : "" }
                 .Where(e => e.Length > 0)),
             string.Join(";", r.SharedDomains), string.Join("; ", r.SameUniProtFamilies), N(r.Members), N(r.Reviewed), N(r.Unreviewed),
-            N(r.ReviewUnknown), r.UniProtFamilies, r.PfamDomains, r.WhyNotPlaced, r.MemberOutcomes, r.ShareStatus, R(r.MeanShare),
+            N(r.ReviewUnknown), r.UniProtFamilies, r.UniProtSubfamilies, r.SubfamilyNote, r.PfamDomains, r.WhyNotPlaced, r.MemberOutcomes,
+            r.ShareStatus, R(r.MeanShare),
             R(r.ShareStandardDeviation),
         }.Concat(r.RunShares.Select(R)).ToArray()));
         var totals = Table("sister_rows.csv", "Per row", new[]
