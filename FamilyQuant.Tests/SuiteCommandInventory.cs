@@ -53,6 +53,8 @@ internal static class SuiteCommandInventory
         SuiteCommandRule.Covered("--test-panel-list-before-scope", "FamilyQuant.Tests.Program.PanelListBeforeScopeTests()"),
         SuiteCommandRule.Covered("--test-export-after-curation", "FamilyQuant.Tests.Program.ExportAfterCurationTests(System.String)"),
         SuiteCommandRule.Covered("--test-resolve-panel-conflicts", "FamilyQuant.Tests.Program.ResolvePanelConflictTests(System.String)"),
+        SuiteCommandRule.Covered("--test-curation-sister-audit", "FamilyQuant.Tests.Program.CurationSisterAuditTests(System.String)"),
+        SuiteCommandRule.Excluded("--curation-sister-audit", "Selected-input report producer reads a project (and optionally another project's stored quantitation) and writes the sister audit to a fresh directory; CurationSisterAuditTests runs this exact route on a synthetic project and verifies its outputs and unchanged input in DefaultSuite."),
         SuiteCommandRule.Excluded("--resolve-panel-conflicts", "Selected-input producer writes a resolved copy, moves.csv, undecided.csv and summary.txt to a fresh directory; ResolvePanelConflictTests runs this exact route on synthetic projects with and without a conflict and verifies the input hash, the byte-for-byte copy and the reopened result in DefaultSuite."),
         SuiteCommandRule.Covered("--test-export-after-world-fetch", "FamilyQuant.Tests.Program.ExportAfterWorldFetchTests(System.String)"),
         SuiteCommandRule.Covered("--test-checklist-unconfirm", "FamilyQuant.Tests.Program.ChecklistUnconfirmTests(System.String)"),

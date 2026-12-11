@@ -325,6 +325,11 @@ public static partial class PanelEvidenceClassifier
                 : Result(assigned, "", "Reviewed source families and domain combinations connect to one panel family.");
         }
 
+        /// <summary>CA1: the observed domains a single other row owns, the first part of <see cref="Conflicts"/>.</summary>
+        internal IEnumerable<(string Domain, string Owner)> OwnedElsewhere(string[] observed, string family) => observed
+            .Where(domain => domainOwners.TryGetValue(domain, out var owners) && owners.Count == 1 && !owners.Contains(family))
+            .Select(domain => (domain, domainOwners[domain].Single()));
+
         internal bool Conflicts(string[] observed, string family)
         {
             if (observed.Any(domain => domainOwners.TryGetValue(domain, out var owners) && owners.Count == 1 && !owners.Contains(family))) return true;
