@@ -143,8 +143,7 @@ public static partial class FamilyCompositionStudy
             {
                 if (!products)
                 {
-                    var domains = positions.Pfam.Where(d => d.Fragments.Count > 0
-                        ? d.Fragments.Any(r => residue >= r.Start && residue <= r.End) : residue >= d.Start && residue <= d.End)
+                    var domains = positions.Pfam.Where(d => ProteinPositionRanges.Contains(d, residue))
                         .GroupBy(d => d.Accession, StringComparer.Ordinal).ToList();
                     if (domains.Count == 0) Add(OutsidePositionKey, "Outside annotated domains", 1);
                     else if (domains.Count == 1)

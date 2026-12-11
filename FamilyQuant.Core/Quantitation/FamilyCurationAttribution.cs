@@ -162,11 +162,22 @@ namespace FamilyQuant
                 if (item == null || string.IsNullOrEmpty(item.SequenceIdentifier)) continue;
                 if (!byIdentifier.ContainsKey(item.SequenceIdentifier)) byIdentifier.Add(item.SequenceIdentifier, item);
             }
+            effective.SharedDomainAttribution?.Validate();
+            var domainContext = effective.SharedDomainAttribution == null ? null
+                : effective.SharedDomainContext ?? new SharedDomainAttributionContext(curation);
+            var domainAudit = new SharedDomainAuditBuilder();
 
             void MapSide(List<(string Key, int[] Proteins)> sideHits, Dictionary<string, IReadOnlyList<int>> map)
             {
                 foreach ((string key, int[] proteins) in sideHits)
                 {
+                    if (domainContext != null)
+                    {
+                        string side = ReferenceEquals(sideHits, hits.Identified) ? NativeQuantFractions.SideIdentified : NativeQuantFractions.SideDeNovo;
+                        map[key] = domainContext.Resolve(side, key, proteins.Select(p => hits.ProteinIds[p]).ToArray(),
+                            hits.LocalizationOffsets(side, key), byIdentifier, domainAudit).Families;
+                        continue;
+                    }
                     var families = new SortedSet<int>();
                     foreach (int p in proteins)
                         if (byIdentifier.TryGetValue(hits.ProteinIds[p], out FastaItemExtended? item)) families.Add(item.UserID);
@@ -176,6 +187,7 @@ namespace FamilyQuant
 
             MapSide(hits.Identified, attribution.IdentifiedBySequence);
             MapSide(hits.DeNovo, attribution.DeNovoBySequence);
+            if (domainContext != null) attribution.SharedDomainAudit = domainAudit.Build();
 
             // The annotation, else the most frequent protein name (FamilyNaming), not the first member's.
             foreach (KeyValuePair<int, string> name in FamilyNaming.Names(targets))

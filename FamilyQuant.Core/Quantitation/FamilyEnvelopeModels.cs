@@ -304,6 +304,7 @@ namespace FamilyQuant
     /// </summary>
     public sealed class PeptideFamilyAttribution
     {
+        public SharedDomainRuleAudit? SharedDomainAudit { get; internal set; }
         [System.Text.Json.Serialization.JsonIgnore(Condition = System.Text.Json.Serialization.JsonIgnoreCondition.WhenWritingNull)]
         public string? MembershipSha256 { get; internal set; }
         public Dictionary<string, IReadOnlyList<int>> IdentifiedBySequence { get; } =

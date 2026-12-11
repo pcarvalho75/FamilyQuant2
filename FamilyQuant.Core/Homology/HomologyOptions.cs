@@ -111,6 +111,10 @@ namespace FamilyQuant.Homology
         [JsonIgnore(Condition = JsonIgnoreCondition.WhenWritingNull)]
         public int? MinimumHomologyLength { get; set; }
 
+        [JsonIgnore(Condition = JsonIgnoreCondition.WhenWritingNull)]
+        public SharedDomainAttributionOptions? SharedDomainAttribution { get; set; }
+        internal SharedDomainAttributionContext? SharedDomainContext { get; set; }
+
         /// <summary>A copy, so a search cannot be perturbed by a caller mutating the options while it
         /// runs.</summary>
         public HomologyOptions Clone()
@@ -128,6 +132,8 @@ namespace FamilyQuant.Homology
                 BruteForceProteinLimit = BruteForceProteinLimit,
                 Science = Science?.AnyEnabled == true ? Science.Clone() : null,
                 MinimumHomologyLength = MinimumHomologyLength,
+                SharedDomainAttribution = SharedDomainAttribution is { } domainRule ? domainRule with { } : null,
+                SharedDomainContext = SharedDomainContext,
             };
         }
 
