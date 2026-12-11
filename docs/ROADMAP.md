@@ -1,9 +1,15 @@
 # FamilyQuant 2.0 roadmap (remaining work only)
 
-Version 27, 2026-12-11 10:46 (Pacific). Theme: conclude the project. Deliver 2.1.21's report into Ana's folder, answer Paulo's question on Rule B's minimum with a systematic study and a figure, close the figure set and the manuscript's last facts, archive everything in the manuscript folder, report, and wind the team down.
+Version 28, 2026-12-11 14:15 (Pacific). Theme: close the project. Finish Fig. 5 (why Rule B's minimum is 0.89) on her data with fitted guides, get it approved and into the figure set and the archive; stage 2.1.22 so the paper can cite released software; write the final report and wind the team down.
 Finished rows leave this file and go to `docs/ROADMAP-archive.md`; the needle restarts at zero with each version.
 
-Version 26 delivered 31 steps, now in the archive: the canonical run (both Rule B scopes, every study), POST1 and POST2, the sister table, the supplement manifest, the positions fix, the English curation names, Rule A Off by default, the bundle review, Rule A measured with positions (composition unchanged), every figure fix and the manuscript session's approval of the whole set, the [V] set (97 slots, 0 gaps), the final respin (full suite 14,459 passed, 0 failed) and 2.1.21 published as Latest with matching digests.
+Version 27 delivered 16 steps, now in the archive:
+- 2.1.21 delivered into Ana's folder, with the note to her sent by Paulo; the website live;
+- FIG1 and FIG4 from the published build and the final figure set (164 files verified);
+- the archive in the manuscript folder (2,750 files, 1.79 GB, verified, idempotent);
+- the FamilyWorld clade (Viperidae, 8689);
+- OOM2 in the 2.1.22 line;
+- the Rule B study's public panel and code (reviewed by Kimi, approved by Grok), and Paulo's decision to keep 0.89 (D180).
 
 ## The goal, in Paulo's and Ana's words
 
@@ -19,6 +25,9 @@ Version 26 delivered 31 steps, now in the archive: the canonical run (both Rule 
 - Paulo, 12-11 10:4x: "clear the greens from the roadmap and update the roadmap to show a very detailed and best way for project conclusion" (this version).
 - Paulo, 12-11 12:2x: "great, so now we have a technical reason to use 89%, its the first option that gets us below 1%" (D180).
 - Paulo, 12-11 12:3x: "so this graph is important to the paper" (SB9, FIGSET-SB).
+- Paulo, 12-11 13:5x: "we need to justify 89%, so in that region we need resolution... and as we go away we can lose resolution... use what you already accomplished" (SB3c).
+- Paulo, 12-11 13:5x: "This is more than enough, in your plot, put some regressor function now through these points" (SB3d).
+- Paulo, 12-11 14:1x: "clean the green boxes and update the roadmap with the best way for conclusion of the project" (this version).
 
 ## Rules every worker follows
 
@@ -38,18 +47,18 @@ Version 26 delivered 31 steps, now in the archive: the canonical run (both Rule 
 
 ## The team
 
-| Name | Engine | Role in version 27 | Worktree |
+| Name | Engine | Role in version 28 | Worktree |
 |---|---|---|---|
-| Orchestrator | Claude, main session | Checks and delivers Ana's files, merges the study, sends results, keeps this file and the board true, writes the final report and the wind-down | |
-| FQConf (CJ) | Opus 5.5 xhigh, Juliana's account | Stages Ana's files from the published build (AP5a), runs the Rule B study on her data (SB4) | `D:/FamilyQuant-wt/conf` |
-| FQKnock (KN) | Opus 5.5 xhigh, Juliana's account | FIG1 and FIG4 from the published build, the final figure set (FIGSET), the study figure on her data (SB5) | `D:/FamilyQuant-wt/knock` |
-| FQLoo (LO) | Sol 6.1 xhigh | The Rule B study commands and figure (SB1, SB2, SB3), from the public calibration input | `D:/FamilyQuant-wt/loo` |
-| FQRef (RF) | Sol 6.1 xhigh | The archive into the manuscript folder (ARC1-reh, ARC1) | `D:/FamilyQuant-wt/ref` |
-| FQUniq (UQ) | Sol 6.1 xhigh | The FamilyWorld clade lookup (V1-clade), OOM2 into the 2.1.22 line (OOM2-M) | `D:/FamilyQuant-wt/unique` |
-| FQRevK (RK) | Kimi K3.1 Pro | One bundle review of the study's changed lines (SB6) | `D:/FamilyQuant-wt/revk` |
-| FQRevG (RG) | Grok 4.7 xhigh | On call | `D:/FamilyQuant-wt/revg` |
+| Orchestrator | Claude, main session | Merges the study, sends Fig. 5 to Paulo and the manuscript session, keeps this file and the board true, the final report and the wind-down | |
+| FQLoo (LO) | Sol 6.1 xhigh | Fig. 5 code: style, the series option, the fitted guides (SB3b, SB3c, SB3d) | `D:/FamilyQuant-wt/loo` |
+| FQConf (CJ) | Opus 5.5 xhigh, Juliana's account | The stored-gate rerun on her project and the Fig. 5 render (SB4, SB5); her 2.1.22 report.html if Paulo says (AP6) | `D:/FamilyQuant-wt/conf` |
+| FQRevK (RK) | Kimi K3.1 Pro | One bundle review of SB3b to SB3d (SB6b) | `D:/FamilyQuant-wt/revk` |
+| FQRevG (RG) | Grok 4.7 xhigh | Second review of any fix over 20 lines (D91) | `D:/FamilyQuant-wt/revg` |
+| FQKnock (KN) | Opus 5.5 xhigh, Juliana's account | Fig. 5 into the figure set (FIGSET-SB), and its redraw with the released 2.1.22 (RL14d) | `D:/FamilyQuant-wt/knock` |
+| FQUniq (UQ) | Sol 6.1 xhigh | The 2.1.22 candidate, full suite and package (RL14a, RL14b) | `D:/FamilyQuant-wt/unique` |
+| FQRef (RF) | Sol 6.1 xhigh | The archive increment (ARC1-SB) | `D:/FamilyQuant-wt/ref` |
 
-Any worker may read the collaborator's data (D159); nobody writes in AnaG except the desk's delivery on Paulo's word (rule 8). Workers launched before D159 under a data boundary keep it: their data steps go to the Opus workers.
+Any worker may read the collaborator's data (D159); nobody writes in AnaG except the desk's delivery on Paulo's word (rule 8).
 
 ## Design rules for the look (hard requirements)
 
@@ -65,75 +74,56 @@ Any worker may read the collaborator's data (D159); nobody writes in AnaG except
 
 Every row is a small step with its own done-check. A step is done when its reviewer approves it, or for run, desk and Paulo steps when its done-check is met. Ids never change.
 
-### W66 Deliver 2.1.21's report into Ana's folder (Paulo, 12-11 10:3x)
+### W70 Fig. 5: why Rule B's minimum is 0.89 (D177, D180)
 
 | ID | Step | Diff | Hrs | Blocked by | Opens | Done-check | Worker | Status | Prog | Cred | ETA |
 |---|---|---|---|---|---|---|---|---|---|---|---|
-| AP5a | Stage her six-file set's five program files (report.docx, report.html, report_supplement.xlsx, project.fqproj, family-panel.xlsx) from a copy of the canonical primary project with the published build 99659f02: export only, her 38-family list and her names unchanged | S | 0.5 |  | AP5b | D:/FamilyQuant-data/out-desk/ap5/MANIFEST.txt with SHA-256; every file opens; the report's Families share equals the canonical 93.9% run mean | FQConf | Orchestrator | 0 | 0 |  |
-| AP5b | Desk check of the staged set, and a new READ-ME.txt for 2.1.21: the release link, what changed for her (Rule B's evidence floor, the published-composition comparison, the leak checks), her list unchanged, how to update | S | 0.3 | AP5a | AP5c | READ-ME written; every number from the canonical run; no em or en dash | Orchestrator | Orchestrator | 0 | 0 |  |
-| AP5c | Delivery: back up her current six files outside AnaG, then copy the new six into `AnaG/Bjararaca/Relatorio` (Paulo's word, 12-11 10:3x; rule 8). The AI key file and the workflow files stay untouched | L | 0.2 | AP5b | AP5d, REP1 | Her other files unchanged by hash; the six delivered hashes equal the MANIFEST | Orchestrator | Orchestrator | 0 | 0 |  |
-| AP5d | Paulo sends Ana the WhatsApp note (drafted in Portuguese 12-11 10:4x, with the 89% floor in parentheses and the word leakage) | L | 0.1 | AP5c |  | Sent | Paulo | Paulo | 0 | 0 |  |
+| SB3b | Fig. 5 print style (posted 6d78a9f8): ink for recovery, the leak red for wrong-family error, a dashed 1% line, 0.89 filled and 0.85 open, exact-only and off after an axis break in words, colours through FamilyColours | S | 0.2 |  | SB6b | Posted with renders at both widths; ui-colors and geometry green | FQLoo | Orchestrator | 0 | 0 |  |
+| SB3c | Kimi's SB6 fix (05ea3be8) merged into fq/v2122-sb, then a --series option so the project study can run the stored-gate series alone (Paulo: resolution near 0.89, use what is done) | S | 0.4 |  | SB4, SB6b | Test red then green; figure handles a stored-gate-only result | FQLoo | Orchestrator | 0 | 0 |  |
+| SB3d | A fitted 4-parameter logistic through each series' measured points (Paulo: "put some regressor function"), a thin guide under the points; parameters, R squared, residuals and the fitted 1% crossing in the source data; the caption keeps the selection on the measured points | S | 0.6 | SB3c | SB5, SB6b | Fit test on a synthetic logistic; source data replays every curve point | FQLoo | Orchestrator | 0 | 0 |  |
+| SB6b | One bundle review of SB3b to SB3d's changed lines at the newest commit: can it change a stored project, a setting or a constant; is every drawn value and fitted curve traced; are the guides labelled as fits. Fixes in place; a fix over 20 lines goes to Grok (D91) | S | 0.6 | SB3d | SB7 | APPROVED or FIXED SB6b | FQRevK | Orchestrator | 0 | 0 |  |
+| SB4 | Rerun the stored-gate series alone on a copy of her canonical project (27 cuts: every value where the rule can change near 0.89, coarser from 0.50 to 0.80, exact-only and off), about 25 minutes | S | 0.5 | SB3c | SB5 | project_curve.csv and family tables written; the 0.89 row equals the stored result exactly; source hash unchanged | FQConf | Orchestrator | 0 | 0 |  |
+| SB5 | Render Fig. 5 at 85 and 175 mm from the public panel and SB4, with the fitted guides, into pf1-canonical/rule-b-minimum | S | 0.3 | SB3d, SB4 | SB7 | Renders pass geometry; index.md row | FQConf | Orchestrator | 0 | 0 |  |
+| SB7 | Merge fq/v2122-sb into fq/v2122 with one bundled focused check; send Fig. 5 and its numbers (including the fitted 1% crossing) to Paulo and the manuscript session | S | 0.3 | SB5, SB6b | SB9, RL14a, ARC1-SB | Message delivered; checks green | Orchestrator | Orchestrator | 0 | 0 |  |
+| SB9 | The manuscript session's print review of Fig. 5 at 175 mm; a fix goes through the figure command (FQLoo), checked by the desk | S | 0.5 | SB7 | FIGSET-SB | Approved | Manuscript session | Orchestrator | 0 | 0 |  |
+| FIGSET-SB | Fig. 5 into figset/ as main Fig5, the reference comparison renamed Fig6; index.md and SHA256SUMS updated; PROVENANCE.md names the build | S | 0.3 | SB9 | ARC1-SB | Folder written; checksums verify | FQKnock | Orchestrator | 0 | 0 |  |
 
-### W67 Why Rule B's minimum is 0.89: a systematic study and a figure (Paulo, 12-11 10:4x; D177)
+### W71 2.1.22, so the paper cites released software (the manuscript session's advice; staging is reversible, publishing on Paulo's word)
 
 | ID | Step | Diff | Hrs | Blocked by | Opens | Done-check | Worker | Status | Prog | Cred | ETA |
 |---|---|---|---|---|---|---|---|---|---|---|---|
-| SB1 | Study command on the public calibration panel (UniProtKB/Swiss-Prot 2026_04, Bothrops withheld): every distinct identity cut a window of ten residues or fewer can take (every observed value and reference floor from 0.50 to 0.95 (Paulo, 12-11 10:5x), plus exact-only and OFF; below the stored 0.80 homology identity gate a second, labelled series lowers that gate with the cut, on both populations; offline from the frozen public input, no refetch; the frozen constant untouched | M | 1.0 |  | SB3, SB4 | Curve CSV per cut: same, wrong, shared, unattributed, accepted error %, recovery %, leakage %; the 0.89 row equals the calibration record | FQLoo | Orchestrator | 0 | 0 |  |
-| SB2 | Project study command: on a project copy, attribution at each cut as a study parameter, never a setting: full-database composition per family per cut, and the withholding ladder per cut (genus-step recovery, wrong-family rate, largest family change) | M | 1.5 |  | SB4 | Fixture test: the 0.89 row equals the stored result; the project copy's settings unchanged | FQLoo | Orchestrator | 0 | 0 |  |
-| SB3 | Figure command: A, accepted wrong-family error against the cut on the public panel with the 1% target; B, recovery; C, her genus-withheld wrong-family rate and recovery; D, her largest full-database family change; 0.89 selected and 0.85 marked; source data, caption, both widths, the geometry gates | S | 1.0 | SB1 | SB5, SB6 | Renders pass geometry; every drawn value traced to the study CSVs | FQLoo | Orchestrator | 0 | 0 |  |
-| SB4 | Run SB2 on a copy of the canonical primary project (her data) with the study build, and SB1 from the frozen public input | S | 0.8 | SB1, SB2, SB3c, SB3d | SB5 | Both CSVs written; the 0.89 rows equal the canonical run's stored values | FQConf | Orchestrator | 0 | 0 |  |
-| SB5 | Render the study figure on SB4's outputs into pf1-canonical/rule-b-minimum | S | 0.3 | SB3, SB4 | SB7 | Renders written; index.md row | FQKnock | Orchestrator | 0 | 0 |  |
-| SB6 | One bundle review of SB1 to SB3's changed lines: can the study change a stored project or a setting; fixes in place, the desk checks the delta (D172) | S | 0.8 | SB3 | SB7 | APPROVED or FIXED SB6 | FQRevK | Orchestrator | 0 | 0 |  |
-| SB7 | Merge the study into the 2.1.22 line (fq/v2122 from master c2a54372) with its focused tests; send the figure and its numbers to Paulo and the manuscript session | S | 0.3 | SB5, SB6 | SB8, ARC1-SB | Message delivered; tests green | Orchestrator | Orchestrator | 0 | 0 |  |
-| SB8 | Paulo decides: keep 0.89 as published, or change the minimum (a 2.1.22 change and a rerun of the canonical attribution steps); and whether the figure joins the supplement | L | 0.1 | SB7 | FIGSET | Decision recorded | Paulo | Paulo | 0 | 0 |  |
-| SB9 | The manuscript session's print review of the study figure at 175 mm and its place and number in the paper (Paulo: the graph is important to the paper); fixes through the figure command by FQLoo, checked by the desk | S | 0.5 | SB7 | FIGSET-SB | Approval with the figure's number | Manuscript session | Orchestrator | 0 | 0 |  |
-| FIGSET-SB | The study figure added to figset/ as main Fig5 (the manuscript session's placement, 12-11 12:5x: "Choosing the minimum identity for short homology matches"); the current Fig5 renamed Fig6; index.md and SHA256SUMS updated; PROVENANCE.md names the build that drew it | S | 0.3 | SB9 | ARC1-SB | Folder written; SHA256SUMS updated and verified | FQKnock | Orchestrator | 0 | 0 |  |
-| SB3b | Fig. 5 style for print: ink for recovery, the leak red for wrong-family error, a dashed 1% line, 0.89 filled and 0.85 open, exact-only and off after an axis break in words, the lowered-gate series distinct; colours through FamilyColours (the manuscript session, 12-11 12:5x) | S | 0.5 | SB3 | SB5, SB6 | Renders at both widths; ui-colors and geometry green | FQLoo | Orchestrator | 0 | 0 |  |
-| SB3c | A --series option so the project study can run the stored-gate series alone (Paulo, 12-11 13:5x: resolution near 0.89, coarser away, use what is done); on her project the lowered-gate cuts took 20 to 35 minutes each, so C and D show the program as used and the what-if stays on the public panel | S | 0.4 | SB3b | SB4, SB6 | Test red then green; figure handles a stored-gate-only result | FQLoo | Orchestrator | 0 | 0 |  |
-| SB3d | A fitted 4-parameter logistic through each series' measured points (Paulo, 12-11 13:5x: "put some regressor function now through these points"), drawn as a thin guide under the points; parameters, R squared, residuals and the fitted 1% crossing in the source data; the caption keeps the selection on the measured points | S | 0.6 | SB3c | SB4, SB6 | Fit test on a synthetic logistic; source data replays every curve point | FQLoo | Orchestrator | 0 | 0 |  |
-| RL14a | 2.1.22 candidate: fq/v2122 with the study merged (SB7), version 2.1.22 in all three places, release notes (OOM2 streaming, the sweep commands, captions without supplement numbers) | S | 0.5 | SB7 | RL14b | Build 0 warnings; notes without em or en dash | FQUniq | Orchestrator | 0 | 0 |  |
+| RL14a | 2.1.22 candidate: fq/v2122 with the study merged (SB7), version 2.1.22 in all three places, release notes (OOM2 streaming, the sweep commands and Fig. 5 command, captions without supplement numbers) | S | 0.5 | SB7 | RL14b | Build 0 warnings; notes without em or en dash | FQUniq | Orchestrator | 0 | 0 |  |
 | RL14b | 2.1.22 full suite and package in test mode, staged under D:/FamilyQuant-data/release/2.1.22; nothing published | S | 1.0 | RL14a | RL14c | Full suite 0 failed apart from the D155 skip; package checks pass | FQUniq | Orchestrator | 0 | 0 |  |
-| RL14c | Publish 2.1.22 on Paulo's word, so the paper cites released software for Fig. 5 (the manuscript session's advice, 12-11 12:5x) | S | 0.3 | RL14b | RL14d, AP6 | Release Latest; digests match; README; master merged | Orchestrator | Paulo | 0 | 0 |  |
-| RL14d | Fig. 5 redrawn with the released 2.1.22 build; source data identical to the approved render | S | 0.3 | RL14c, SB9 | FIGSET-SB | Identity check passes | FQKnock | Orchestrator | 0 | 0 |  |
-| AP6 | Ana's report.html from 2.1.22 (large tables stay out of the page), delivered beside her 2.1.21 report on Paulo's word | L | 0.3 | RL14c | | File opens in a browser; her other files unchanged by hash | FQConf | Paulo | 0 | 0 |  |
+| RL14c | Publish 2.1.22 on Paulo's word: release page, README, master merged | S | 0.3 | RL14b | RL14d, AP6 | Release Latest; digests match | Orchestrator | Paulo | 0 | 0 |  |
+| RL14d | Fig. 5 redrawn with the released 2.1.22; the figset and archive entries replaced only if identical apart from the version string | S | 0.3 | RL14c, FIGSET-SB | REP1 | Identity check passes | FQKnock | Orchestrator | 0 | 0 |  |
+| AP6 | Ana's report.html from 2.1.22 (large tables kept out of the page), delivered beside her 2.1.21 report on Paulo's word | L | 0.3 | RL14c |  | Opens in a browser; her other files unchanged by hash | FQConf | Paulo | 0 | 0 |  |
 
-### W68 The figure set and the manuscript's last facts
-
-| ID | Step | Diff | Hrs | Blocked by | Opens | Done-check | Worker | Status | Prog | Cred | ETA |
-|---|---|---|---|---|---|---|---|---|---|---|---|
-| FIG1 | FIG1 and FIG4 redrawn from the published build 99659f02 on the canonical project; their source data compared for identity with the approved renders | S | 0.5 |  | FIGSET | Renders written; source-data diff empty apart from labels | FQKnock | Orchestrator | 0 | 0 |  |
-| FIGSET | The final figure set in the manuscript's numbering: FIG1 to FIG5, Fig. S1 calibration, Fig. S2 PU1 on the test database, Fig. S3 all mapping variants, plus the study figure if SB8 keeps it; each at both widths with caption, source data, label key, command and commit; figset/index.md | S | 0.5 | FIG1 | ARC1 | Folder and index written; every file hashed | FQKnock | Orchestrator | 0 | 0 |  |
-| V1-clade | The FamilyWorld clade for the Methods: taxon name, ID and the stored query string from the canonical project's FamilyWorld record (UniProtKB 2026_04), sent to the manuscript session | S | 0.3 |  | ARC1 | Message delivered with the record and field | FQUniq | Orchestrator | 0 | 0 |  |
-
-### W69 Archive, report and wind-down
+### W72 Archive, report and wind-down
 
 | ID | Step | Diff | Hrs | Blocked by | Opens | Done-check | Worker | Status | Prog | Cred | ETA |
 |---|---|---|---|---|---|---|---|---|---|---|---|
-| ARC1-reh | Dry run of the archive with the slot tool, the V-set and the supplemental numbering (Table 1, Tables S1 to S9) and the manuscript session's editorial sources; the planned README in arc1-rehearsal | S | 0.5 |  | ARC1 | RESULT with the plan's counts and anything missing | FQRef | Orchestrator | 0 | 0 |  |
-| ARC1 | Archive every result, number and figure into the manuscript folder with the slot tool (copy mode after the dry run): sources hashed, content-addressed, the README mapping each slot, Fig. S and Table S to its file, the Rule B study included (Paulo: "save all your data analysis results and numbers in the manuscript folder") | S | 0.7 | ARC1-reh, FIGSET, V1-clade | REP1 | Archive written; a rerun copies nothing; sources unchanged | FQRef | Orchestrator | 0 | 0 |  |
-| ARC1-SB | The study's outputs and the new Fig. 5 added to the archive by an incremental run; the README's figure map renumbered (reference comparison now Fig. 6); content-addressed, so only new and renamed entries change | S | 0.2 | ARC1, SB7, FIGSET-SB | REP1 | Only the study's files copied; a rerun copies nothing | FQRef | Orchestrator | 0 | 0 |  |
-| OOM2-M | OOM2 (approved: large report tables streamed to disk) merged into the 2.1.22 line (fq/v2122 from master c2a54372) with its tests and the quick suite | S | 0.5 |  |  | Merged; tests green | FQUniq | Orchestrator | 0 | 0 |  |
-| SITE | Paulo uploads the website folder familyquant-2.1.21 (UPLOAD-LIST names 3 files; Rule A wording fixed by the desk 12-11 10:4x) | L | 0.2 |  |  | The live pages show 2.1.21 | Paulo | Paulo | 0 | 0 |  |
-| REP1 | The final report for Paulo: what was built and measured, the decisions, the [V] set's headline numbers, the Rule B study, what is left with him | S | 0.5 | ARC1, ARC1-SB, AP5c, SB7 | WIND1 | reports/FamilyQuant_2.1.21_Report.md | Orchestrator | Orchestrator | 0 | 0 |  |
-| WIND1 | Wind-down: every worker parked with nothing open, every branch pushed, the desk notes and memory updated, and a list of worktrees Paulo may remove (he removes them) | S | 0.3 | REP1 |  | List written; no worker running | Orchestrator | Orchestrator | 0 | 0 |  |
+| ARC1-SB | Incremental archive run: the study's outputs, Fig. 5 and the renumbered figure map (reference comparison now Fig. 6); content-addressed, so only new and renamed entries change | S | 0.2 | FIGSET-SB | REP1 | Only the study's files copied; a rerun copies nothing | FQRef | Orchestrator | 0 | 0 |  |
+| REP1 | The final report for Paulo (draft in reports/FamilyQuant_2.1.21_Report.md): the Rule B section with Fig. 5's numbers and fitted crossing, the 2.1.22 status | S | 0.3 | ARC1-SB, SB7 | WIND1 | Report final; no em or en dash | Orchestrator | Orchestrator | 0 | 0 |  |
+| WIND1 | Wind-down: every worker parked with nothing open, every branch pushed (never forced), the desk notes and memory updated, and a list of worktrees Paulo may remove (he removes them) | S | 0.3 | REP1 |  | List written; no worker running | Orchestrator | Orchestrator | 0 | 0 |  |
 
 ## Every request, traced (AP0)
 
 | Source | Request, in short | Step | Premise checked |
 |---|---|---|---|
-| Paulo, 12-10 22:3x | Save every result and number in the manuscript folder, at the end | ARC1-reh, ARC1 | Desk: the slot tool selects by key; the V-set has 0 gaps |
-| Paulo, 12-11 10:3x | Publish 2.1.21 | Done (archive, v26) | Desk: release digests equal the staged hashes |
-| Paulo, 12-11 10:3x | Deliver to Ana's folder | AP5a to AP5d | Desk: her Relatorio set is six files plus the AI key and workflow files |
-| Paulo, 12-11 10:4x | Could the minimum be 85%; a systematic study and a graph of why 0.89 | SB1 to SB8 (D177) | Desk, measured: on her data Rule B changes no family's full-database share (largest change 0 points); in the genus-withheld test it lowers wrong-family credit from 0.344% to 0.0022%; on the public panel 0.86 already fails the 1% target (1.68%) |
-| Paulo, 12-11 10:4x | Clean the greens; the best way to conclude | Version 27 (this file) | Desk: what remains is the delivery, the study, the figure set, the archive and the report |
+| Paulo, 12-11 10:4x | A systematic study and a graph of why 0.89 | SB3b to SB9, FIGSET-SB | Desk: the public panel shows 0.89 is the loosest measured cut at or below 1% (0.88: 1.02%, 0.85: 5.17%) |
+| Paulo, 12-11 12:3x | The graph is important to the paper | SB9, FIGSET-SB (main Fig. 5) | The manuscript session placed it as Fig. 5 |
+| Paulo, 12-11 13:5x | Resolution near 0.89, use what is done | SB3c, SB4 | Desk: the stored-gate series covers every behaviour-changing value near 0.89; the what-if took 20 to 35 min per cut on her data |
+| Paulo, 12-11 13:5x | A regressor function through the points | SB3d | Desk: identity on short windows is discrete, so the fit is a guide; the selection stays on the measured points |
+| The manuscript session, 12-11 12:5x | Cite released software for Fig. 5 | RL14a to RL14d | Paulo has not yet answered; staging is reversible, publishing waits for his word |
+| Paulo, 12-11 14:1x | Clean the greens; the best way to conclude | Version 28 (this file) | Desk: what remains is Fig. 5, the 2.1.22 staging, the archive increment, the report and the wind-down |
 
 ## Critical path
 
-Three lines run at once. The delivery: AP5a stages her files from the published build, the desk checks and writes the READ-ME (AP5b), delivers (AP5c), and Paulo sends the note (AP5d). The study: FQLoo builds SB1 and SB2 together, then the figure (SB3); FQConf runs it on her data (SB4) while Kimi reviews the changed lines (SB6); FQKnock renders it (SB5); the desk merges and reports it (SB7); Paulo decides (SB8). The archive: FIG1 then FIGSET, V1-clade and the ARC1 dry run run now; ARC1 copies once FIGSET and SB7 are in; then the report (REP1) and the wind-down (WIND1). The website upload is Paulo's at any time.
+FQLoo finishes SB3c and SB3d; FQConf reruns the stored-gate series (SB4, about 25 minutes) and renders Fig. 5 (SB5) while Kimi reviews SB3b to SB3d (SB6b). The desk merges and sends (SB7); the manuscript session reviews at print size (SB9); FQKnock adds it to the figure set (FIGSET-SB); FQRef archives the increment (ARC1-SB); the desk finalises the report (REP1) and winds down (WIND1). In parallel after SB7, FQUniq stages 2.1.22 (RL14a, RL14b); Paulo's word publishes it (RL14c), Fig. 5 is redrawn with the released build (RL14d) and Ana can receive a normal-size report.html (AP6).
 
 ## Paulo's decisions
 
-Open with Paulo: the Rule B minimum after the study (SB8), the website upload (SITE) and the note to Ana (AP5d).
+Open with Paulo: publishing 2.1.22 after it is staged (RL14c), and Ana's 2.1.22 report.html (AP6).
 
 ### Decisions in force
 
@@ -143,6 +133,7 @@ The full history, D1 to D39, and the decisions taken before version 24 (D1xx bel
 |---|---|---|
 | D150 | Homology rescue of identified peptides | Tightened by an existing rule: the same minimum length the de novo homology route uses, one rule for every homology route, decided before the canonical run and not tuned on the PLA2 result; KO1 reports the ladder under both rules; a leak that remains is reported (Paulo, 12-10, via the manuscript session: "so do it and go as much as you can") |
 | D151 | 40427 (VES), left undecided by CF1 | Follow the domain evidence, not the list label: consistent vespryn domain (PRY-SPRY/B30.2) keeps the members in the VES row and records the overruled list row; mixed evidence keeps VES out of the headline and reports its signal as its own closure line, "curation conflict, unresolved" (Paulo, 12-10, via the manuscript session) |
+| D181 | Roadmap 28: stage 2.1.22 without waiting (desk, 12-11 14:1x) | Paulo has not yet answered on 2.1.22. Staging (candidate, full suite, package) is reversible and runs after SB7 so the paper can cite released software for Fig. 5; publishing waits for his word (RL14c). Fig. 5 enters the figure set from the development build and is replaced only if the released build draws it identically |
 | D180 | Rule B's minimum stays 0.89 (Paulo, 12-11 12:2x: "great, so now we have a technical reason to use 89%, its the first option that gets us below 1%") | On the public panel (homology needed, genus withheld) 0.89 is the loosest cut with accepted wrong-family error at or below 1% (0.93%, recovery 18.0%); 0.88 gives 1.02% and 0.85 gives 5.17%. 2.1.21 stays as published; the study figure goes into the paper (Paulo, 12-11 12:3x: "so this graph is important to the paper"); the manuscript session places and numbers it; its provenance names the 2.1.22 development build that drew it |
 | D179 | No report.html in Ana's delivery (desk, 12-11 11:2x) | The 2.1.21 export of her canonical project writes a 1.6 GB report.html (her 11-04 one was 1.8 MB), too large for a browser; the delivery carries report.docx, report_supplement.xlsx, project.fqproj, family-panel.xlsx and a new READ-ME; her old report.html (2.1.0 numbers) left the folder after a verified backup outside AnaG, and the READ-ME says the summary comes with 2.1.22 (OOM2). Reversible: the 1.6 GB file and the old one are both kept |
 | D178 | The archive copies results, not 1.6 GB reports (desk, 12-11 10:5x) | The manuscript folder is in OneDrive, and 20.8 GB of the 25.8 GB plan was whole-report HTML. ARC1 copies every unique file of 100 MB or less (about 1.06 GB); the 44 larger files (projects, whole-report and comparison HTML, two spectrum tables) stay in D:/FamilyQuant-data, listed in the README with role, path, bytes and SHA-256; every slot, Fig. S, Table S and figure source is copied whatever its size. Reversible: a pointer can be copied later |
@@ -258,8 +249,7 @@ The full history, D1 to D39, and the decisions taken before version 24 (D1xx bel
 
 | Risk | Trigger | Response |
 |---|---|---|
-| The published build refuses to export her project without recomputing | AP5a | FQConf posts Q; the desk delivers the canonical run's own exports instead, with their build named in the READ-ME |
-| Her Relatorio folder changed since the last delivery | AP5c hash check | Stop and tell Paulo before copying |
-| The study's 0.89 row differs from the calibration record or the canonical run | SB1, SB4 | Stop: a study that cannot reproduce the frozen point is wrong, not the record |
-| Paulo prefers another minimum | SB8 | A 2.1.22 change, a rerun of the canonical attribution steps and new [V] values; 2.1.21 stays as published |
+| The fitted curve misleads on discrete identity values | SB6b or SB9 | The caption names it a guide; the selection stays on the measured points; drop the fit for a series that fits poorly (R squared in the source data) |
+| The stored-gate rerun's 0.89 row differs from the stored result | SB4 | Stop: the exact check is the guard (Kimi's 05ea3be8) |
+| Paulo declines 2.1.22 | RL14c | Fig. 5 cites the development build's commit; the staged package stays unpublished |
 | Juliana's weekly limit (resets 12-12 22:00) | FQConf or FQKnock pauses | Move the step to Kimi or Grok (D159) |
