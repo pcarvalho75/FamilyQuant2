@@ -188,6 +188,7 @@ internal static partial class Program
         text.Append("Input: ").Append(input).Append("\r\nInput SHA-256: ").Append(inputHash).Append("\r\n");
         text.Append("Conflicts before: ").Append(N(before.ConflictingUserIds.Count)).Append(Ids(before.ConflictingUserIds)).Append("\r\n");
         text.Append("Conflicts after (resolved project, reopened): ").Append(N(after.ConflictingUserIds.Count)).Append(Ids(after.ConflictingUserIds)).Append("\r\n");
+        text.Append("Family assignment facts current after reopening: ").Append(after.IsCurrent ? "yes" : "no: " + after.Message).Append("\r\n");
         text.Append("Proteins moved: ").Append(N(plan.Moves.Count)).Append("\r\n");
         foreach (var group in plan.Moves.GroupBy(move => move.NewFamily ? "into a new family: " + move.Rule : "into another family of the list: " + move.Rule)
             .OrderBy(group => group.Key, StringComparer.Ordinal))
