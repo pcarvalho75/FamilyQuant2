@@ -360,12 +360,14 @@ namespace FamilyQuant
             var text = new StringBuilder();
             text.Append("Recovery per protein family across the withholding ladder (sample ").Append(SampleText(result)).Append(").\r\n\r\n");
             text.Append("Withheld from attribution only. The PSM route under a reduced database is not tested. ")
-                .Append("A: mean recovery and sample SD of full-database family-unique signal over ").Append(runs).Append(" runs. ")
+                .Append("A: recovery, the share of a family's full-database family-unique signal still credited to it (mean, sample SD; ").Append(runs).Append(" runs). ")
                 .Append("C: pooled route shares; the outlined rest is not recovered. ")
-                .Append("The row \"").Append(NotContainedRow).Append("\"").Append(keptNotContained ? "" : " and is exactly 0 at every step here").Append(". ")
-                .Append("Values are rounded independently (halves rounded away from zero; \"< 1\" is above 0 and below 0.5%), so they may not add up to 100. ")
+                // The not-contained row keeps its definition (desk M11), also when it is 0 at every step.
+                .Append("The not-contained row: target-kept signal no remaining protein contains (I = L)")
+                .Append(keptNotContained ? "" : "; exactly 0 at every step here").Append(". ")
+                .Append("Values rounded alone (halves rounded away from zero; \"< 1\": above 0, below 0.5%) may not add up to 100. ")
                 .Append(NotRankedText(result, units))
-                .Append(" Values: recovery.csv and rule_definitions.csv.\r\n\r\n");
+                .Append("Values: recovery.csv, rule_definitions.csv.\r\n\r\n");
             text.Append("C. Routes\r\n");
             var routeRows = new List<IReadOnlyList<string>>
             {
@@ -421,18 +423,21 @@ namespace FamilyQuant
                 }
             if (notes.Count > 0) text.Append("Leaks of 1% or more to one family, lettered in the cells: ").Append(string.Join("; ", notes.Take(2))).Append(". ");
             if (notes.Count > 2) text.Append("Further leaks are in leak_detail.csv. ");
-            var ruleParts = new List<string>();
-            if (result.RuleKey.Length > 0) ruleParts.Add(result.RuleKey);
-            if (result.MinimumHomologyLength is int minimum) ruleParts.Add("minimum length " + minimum.ToString(CultureInfo.InvariantCulture));
-            if (result.AppliedOptions?.SharedDomainAttribution is { } domainRule)
-                ruleParts.Add("Rule A " + (100 * domainRule.MinimumOverlapFraction).ToString("0.###", CultureInfo.InvariantCulture) + "%");
-            if (result.AppliedOptions?.ShortWindowEvidence is { } evidenceRule)
-                ruleParts.Add("Rule B " + evidenceRule.Minimum.ToString("0.###", CultureInfo.InvariantCulture));
-            if (ruleParts.Count > 0) text.Append(" Rule set: ").Append(string.Join("; ", ruleParts)).Append(". ");
+            // The rule set in the plain words of the comparison titles (panel D); its key only names the S7 rows.
+            if (result.AppliedOptions != null)
+            {
+                var details = new List<string>();
+                if (result.AppliedOptions.SharedDomainAttribution is { } domainRule)
+                    details.Add("Pfam overlap at least " + (100 * domainRule.MinimumOverlapFraction).ToString("0.###", CultureInfo.InvariantCulture) + "%");
+                if (result.AppliedOptions.ShortWindowEvidence is { } evidenceRule)
+                    details.Add("window identity at least " + evidenceRule.Minimum.ToString("0.###", CultureInfo.InvariantCulture));
+                if (result.RuleKey.Length > 0) details.Add("S7 rows \"" + result.RuleKey + "\"");
+                text.Append(RuleFigureTitle(result, "Rule set")).Append(details.Count > 0 ? " (" + string.Join("; ", details) + ")" : "").Append(". ");
+            }
             text.Append("Reduced-database PSM untested. ")
                 .Append(NotRankedText(result, units))
-                .Append(" Values: recovery.csv, rule_sensitivity.csv, rule_full_database_by_rule.csv. Leaks reaching 1% are detailed in leak_detail.csv and the workbook. ")
-                .Append("Rule receipts: rule_definitions.csv, rule_position_sources.csv.\r\n");
+                .Append("Values: recovery.csv, rule_sensitivity.csv, rule_full_database_by_rule.csv; leaks of 1% or more are detailed in leak_detail.csv; ")
+                .Append("rule receipts: rule_definitions.csv, rule_position_sources.csv.\r\n");
             return text.ToString();
         }
     }
