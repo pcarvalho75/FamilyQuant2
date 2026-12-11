@@ -48,6 +48,34 @@ internal static partial class Program
         var supplementSvg = XElement.Parse(supplement.Scene.BuildSvg());
         Check("PF3 all-variants view restores the native pale markers",
             supplementSvg.Elements().Any(element => element.Attribute("data-plot-role")?.Value.StartsWith("variant-", StringComparison.Ordinal) == true));
+        Check("S8 variant subrows use the table's short mapping name",
+            supplementSvg.Elements().Any(element => element.Attribute("data-variant-label")?.Value == variant.Reference.Id
+                && element.Value.Contains("Alternative mapping", StringComparison.Ordinal)));
+        Check("S8 variant subrow shows every profile's native rescaled value",
+            alternate.Profiles.SelectMany((profile, index) => profile.Values.Select(value => (index, value))).All(item =>
+                supplementSvg.Elements().Any(element => element.Attribute("data-variant-value")?.Value == variant.Reference.Id
+                    && element.Attribute("data-profile")?.Value == item.index.ToString(CultureInfo.InvariantCulture)
+                    && element.Attribute("data-family-key")?.Value == item.value.Key
+                    && element.Value == item.value.Percent.ToString("F1", CultureInfo.InvariantCulture))));
+        var variantLegend = supplementSvg.Elements().SingleOrDefault(element => element.Attribute("data-legend-variant")?.Value == "1");
+        Check("S8 pale-marker legend is text alongside all method entries",
+            variantLegend?.Name.LocalName == "text" && variantLegend.Value == "Pale markers: mapping variants (shape as above)"
+            && supplementSvg.Elements().Where(element => element.Attribute("data-key-name") != null)
+                .All(element => element.Attribute("y")?.Value == variantLegend.Attribute("y")?.Value));
+        Check("S8 caption gives each variant's native pairwise overlap rho and n",
+            supplement.Caption.Contains("overlap " + variant.Overlap!.Value.ToString("F1", CultureInfo.InvariantCulture) + "%", StringComparison.Ordinal)
+            && supplement.Caption.Contains("rho " + variant.Rho!.Value.ToString("F2", CultureInfo.InvariantCulture), StringComparison.Ordinal)
+            && supplement.Caption.Contains("n = " + variant.N.ToString(CultureInfo.InvariantCulture), StringComparison.Ordinal));
+        var small = new ReferenceComposition { Id = "s8-small", Name = "Small synthetic reference", Rows = new()
+        {
+            new() { Label = "A", Percent = 60, FamilyKey = "user:1" }, new() { Label = "B", Percent = 40, FamilyKey = "user:2" },
+        }, Variants = new() { new() { Id = "same", Name = "Recorded mapping", Reason = "Synthetic unchanged mapping" } } };
+        var smallExpanded = ReferenceComparisonStudy.Expand(small);
+        var smallResult = ReferenceComparisonStudy.Compare(smallExpanded[0], fixture.Headline);
+        var smallVariant = ReferenceComparisonStudy.Compare(smallExpanded[1], fixture.Headline);
+        Check("S8 caption preserves the native unavailable-rho reason below three families",
+            ReferenceComparisonFigure.Build(new[] { smallResult }, colours, variants: new[] { smallVariant }, allVariants: true)
+                .Caption.Contains("rho not computed (n < 3), n = 2", StringComparison.Ordinal));
         Check("PF3 primary and all-variants views share identical numeric input and comparison rows",
             JsonSerializer.Serialize(drawing.Inputs.Rows) == JsonSerializer.Serialize(supplement.Inputs.Rows)
             && JsonSerializer.Serialize(drawing.ThreeProfileTable.Rows) == JsonSerializer.Serialize(supplement.ThreeProfileTable.Rows));

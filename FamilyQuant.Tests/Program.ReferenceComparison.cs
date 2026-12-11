@@ -234,7 +234,7 @@ internal static partial class Program
             firstSvg.Elements().Any(e => e.Attribute("data-overlap-definition")?.Value == "sum of pairwise minima" && e.Value == "overlap")
             && firstSvg.Elements().Any(e => e.Value == "sum of minima")
             && firstSvg.Elements().Any(e => e.Attribute("data-legend-variant")?.Value == "1")
-            && firstSvg.Elements().Any(e => e.Value == "Mapping variant"));
+            && firstSvg.Elements().Any(e => e.Value == "Pale markers: mapping variants (shape as above)"));
         Check("figure legend stays short and the methods table keeps the headline base",
             drawing.Caption.Length <= 1200 && drawing.Scene.Caption == drawing.Caption && drawing.Inputs.Caption == drawing.Caption
             && !drawing.Caption.Contains("..", StringComparison.Ordinal) && drawing.Caption.Contains("Family 1†", StringComparison.Ordinal)
