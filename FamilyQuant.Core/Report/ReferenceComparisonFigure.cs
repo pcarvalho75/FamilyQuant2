@@ -303,7 +303,7 @@ public static class ReferenceComparisonFigure
             var variantOffsets = new double[variantPlots.Count];
             for (int v = 0; v < variantOffsets.Length; v++)
             {
-                double extent = variantMaps[v].ContainsKey(key) ? 3.15 : 4;
+                double extent = variantMaps[v].ContainsKey(key) ? 3.15 : narrow ? 7.5 : 4;
                 variantOffsets[v] = bottom + 1.05 + extent;
                 bottom = variantOffsets[v] + extent;
             }
@@ -435,10 +435,14 @@ public static class ReferenceComparisonFigure
                 double py = layout.VariantYs[variantIndex];
                 if (!variantMaps[variantIndex].TryGetValue(key, out var variantValue))
                 {
-                    scene.Text((x0 + x1) / 2, py + 2, narrow ? "n/a" : "excluded in variant", narrow ? 6 : 7,
-                        "middle", Muted, italic: true);
-                    scene.TagLastAttribute("data-variant-excluded", variant.Variant.Reference.Id);
-                    scene.TagLastAttribute("data-variant-row", key);
+                    string[] lines = narrow ? new[] { "excluded in", "variant" } : new[] { "excluded in variant" };
+                    for (int line = 0; line < lines.Length; line++)
+                    {
+                        scene.Text((x0 + x1) / 2, py + (narrow ? -2 + line * 7 : 2), lines[line], narrow ? 6 : 7,
+                            "middle", Muted, italic: true);
+                        scene.TagLastAttribute("data-variant-excluded", variant.Variant.Reference.Id);
+                        scene.TagLastAttribute("data-variant-row", key);
+                    }
                     continue;
                 }
                 int profileIndex = profiles.Count + variantIndex;

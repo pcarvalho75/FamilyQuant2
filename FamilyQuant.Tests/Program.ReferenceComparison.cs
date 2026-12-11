@@ -259,7 +259,7 @@ internal static partial class Program
         nativeBitmap.Render(nativeView);
         nativeView.Highlight("user:1"); nativeBitmap.Render(nativeView);
         Check("program preview paints the shared vector scene and exposes exact linked readings", nativeBitmap.PixelWidth == 900 && nativeView.HighlightedFamily == "user:1"
-            && nativeView.ToolTip.ToString()!.Contains("30%", StringComparison.Ordinal));
+            && nativeView.ToolTip.ToString()!.Contains("30.0%", StringComparison.Ordinal));
         var figureDoc = document with { Sections = new[] { new ReportSection(ReportSectionIds.Results, "Results",
             new ReportBlock[] { table, ReportReferenceComparison.Table(secondResult), drawing.ThreeProfileTable, drawing.Inputs }) } };
         var threeCsv = ReportCsvTable.Build(drawing.ThreeProfileTable.Id, drawing.ThreeProfileTable.Title,
@@ -477,6 +477,73 @@ internal static partial class Program
             && withVariant.ThreeProfileTable.Rows.Any(row => row[0] == "Default" && row[2] == "user:3" && row[6] == "Outside default three-profile common set")
             && System.Xml.Linq.XElement.Parse(withVariant.Scene.BuildSvg()).Elements().Any(e =>
                 e.Attribute("data-plot-role")?.Value == "variant-0" && e.Attribute("data-family")?.Value == "user:3"));
+        EnsureApplication();
+        var variantPreview = new ReferencePublicationView(withVariant);
+        variantPreview.Measure(new System.Windows.Size(900, double.PositiveInfinity));
+        variantPreview.Arrange(new System.Windows.Rect(new System.Windows.Point(), variantPreview.DesiredSize));
+        var variantBitmap = new System.Windows.Media.Imaging.RenderTargetBitmap(900, (int)Math.Ceiling(variantPreview.DesiredSize.Height),
+            96, 96, System.Windows.Media.PixelFormats.Pbgra32);
+        variantBitmap.Render(variantPreview);
+        bool variantHoverWorks = false;
+        try
+        {
+            variantPreview.Highlight("user:3"); variantBitmap.Render(variantPreview);
+            variantHoverWorks = variantPreview.HighlightedFamily == "user:3"
+                && variantPreview.ToolTip.ToString()!.Contains("50.0%", StringComparison.Ordinal);
+        }
+        catch (InvalidOperationException) { }
+        Check("native preview can highlight a variant-only family using its named F1 value", variantHoverWorks);
+        variantPreview.Highlight(null);
+        var variantOnlyMarker = System.Xml.Linq.XElement.Parse(withVariant.Scene.BuildSvg()).Elements().Single(mark =>
+            mark.Attribute("data-plot-role")?.Value == "variant-0" && mark.Attribute("data-family")?.Value == "user:3");
+        double previewScale = variantPreview.ActualWidth / withVariant.Scene.Width;
+        variantPreview.HighlightAt(new System.Windows.Point(
+            double.Parse(variantOnlyMarker.Attribute("data-marker-x")!.Value, CultureInfo.InvariantCulture) * previewScale,
+            double.Parse(variantOnlyMarker.Attribute("data-marker-y")!.Value, CultureInfo.InvariantCulture) * previewScale));
+        variantBitmap.Render(variantPreview);
+        Check("native mouse hit testing reaches a variant-only marker without inventing default shares",
+            variantPreview.HighlightedFamily == "user:3" && variantPreview.HighlightedShareText(0) == null
+            && variantPreview.ToolTip.ToString()!.Contains("Outside default three-profile common set", StringComparison.Ordinal)
+            && variantPreview.ToolTip.ToString()!.Contains("50.0%", StringComparison.Ordinal));
+        variantPreview.Highlight(null);
+        var keyboardKeys = new HashSet<string>(StringComparer.Ordinal);
+        for (int i = 0; i < 3; i++) { variantPreview.MoveHighlight(1); keyboardKeys.Add(variantPreview.HighlightedFamily!); }
+        Check("native keyboard navigation visits every drawn key including the variant-only family",
+            keyboardKeys.SetEquals(new[] { "user:1", "user:2", "user:3" }));
+        variantPreview.Highlight(null); variantPreview.MoveHighlight(-1);
+        Check("reverse native navigation can start on the variant-only family", variantPreview.HighlightedFamily == "user:3");
+        var precisionRef = Ref("precision", "Precision", new[] { ("A", "user:1"), ("B", "user:2") });
+        precisionRef.Rows[0].Percent = 1.234; precisionRef.Rows[1].Percent = 98.766;
+        var precisionResult = ReferenceComparisonStudy.Compare(precisionRef,
+            new[] { new ReferenceFamilyValue("user:1", "A", 1.234), new ReferenceFamilyValue("user:2", "B", 98.766) });
+        var precisionFigure = ReferenceComparisonFigure.Build(new[] { precisionResult }, colours);
+        var precisionView = new ReferencePublicationView(precisionFigure); precisionView.Highlight("user:1");
+        Check("native preview tooltip uses the named table's F1 lexeme instead of R or G3", precisionView.ToolTip.ToString()!
+            .Contains("FamilyQuant: A 1.2%", StringComparison.Ordinal)
+            && !precisionView.ToolTip.ToString()!.Contains("1.234%", StringComparison.Ordinal));
+        string namedDisplay = precisionFigure.ThreeProfileTable.Rows.Single(row => row[0] == "Default" && row[1] == "FamilyQuant" && row[2] == "user:1")[5];
+        precisionView.Measure(new System.Windows.Size(900, double.PositiveInfinity));
+        precisionView.Arrange(new System.Windows.Rect(new System.Windows.Point(), precisionView.DesiredSize));
+        var precisionBitmap = new System.Windows.Media.Imaging.RenderTargetBitmap(900, (int)Math.Ceiling(precisionView.DesiredSize.Height),
+            96, 96, System.Windows.Media.PixelFormats.Pbgra32); precisionBitmap.Render(precisionView);
+        Check("native highlighted centre and tooltip share the named F1 cell", namedDisplay == "1.2"
+            && precisionView.HighlightedShareText(0) == namedDisplay && precisionView.HighlightedShareText(1) == namedDisplay
+            && precisionView.ToolTip.ToString()!.Contains(namedDisplay + "%", StringComparison.Ordinal));
+        var excludedWide = System.Xml.Linq.XElement.Parse(ReferenceComparisonFigure.Build(new[] { defaultResult }, colours,
+            variants: new[] { variantResult }).Scene.BuildSvg());
+        var excludedNarrow = System.Xml.Linq.XElement.Parse(ReferenceComparisonFigure.Build(new[] { defaultResult }, colours,
+            PublicationSize.SingleColumn, variants: new[] { variantResult }).Scene.BuildSvg());
+        bool FullExclusion(System.Xml.Linq.XElement svg) => string.Join(" ", svg.Elements()
+            .Where(e => e.Attribute("data-variant-excluded") != null).Select(e => e.Value)).Contains("excluded in variant", StringComparison.Ordinal);
+        Check("both publication widths spell out excluded in variant at its marker lane", FullExclusion(excludedWide) && FullExclusion(excludedNarrow));
+        Check("85 mm full exclusion wraps as two grey italic lines inside its family band",
+            excludedNarrow.Elements().Where(mark => mark.Attribute("data-variant-excluded") != null).Select(mark => mark.Value)
+                .SequenceEqual(new[] { "excluded in", "variant" })
+            && excludedNarrow.Elements().Where(mark => mark.Attribute("data-variant-excluded") != null).All(mark =>
+                mark.Attribute("font-style")?.Value == "italic" && mark.Attribute("fill")?.Value == FamilyColours.PublicationMuted
+                && excludedNarrow.Elements().Any(band => band.Attribute("data-row-family")?.Value == mark.Attribute("data-variant-row")?.Value
+                    && double.Parse(mark.Attribute("y")!.Value, CultureInfo.InvariantCulture) > double.Parse(band.Attribute("data-row-top")!.Value, CultureInfo.InvariantCulture)
+                    && double.Parse(mark.Attribute("y")!.Value, CultureInfo.InvariantCulture) < double.Parse(band.Attribute("data-row-bottom")!.Value, CultureInfo.InvariantCulture))));
         var withoutB = Ref("withoutB", "Without B", new[] { ("A", "user:1"), ("B", "user:2") });
         withoutB.Variants.Add(new() { Id = "drop", Name = "A only", Reason = "Map B to unobserved C", Mappings = new() { ["B"] = "user:3" } });
         var dropped = ReferenceComparisonStudy.Expand(withoutB);

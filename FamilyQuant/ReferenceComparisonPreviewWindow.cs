@@ -22,38 +22,58 @@ public sealed class ReferencePublicationView : FrameworkElement
     private static readonly Brush PaperBrush = new SolidColorBrush((Color)ColorConverter.ConvertFromString(FamilyColours.PublicationPaper));
     private readonly ReferenceComparisonDrawing drawing;
     private readonly XElement[] marks;
+    private readonly string[] drawnKeys;
     private readonly List<(Geometry Geometry, string Family)> hits = new();
     private double scale = 1;
     public string? HighlightedFamily { get; private set; }
     public ReferencePublicationView(ReferenceComparisonDrawing drawing)
     {
         this.drawing = drawing; marks = XElement.Parse(drawing.Scene.BuildSvg()).Elements().ToArray();
-        ToolTip = "Hover a family to highlight it in every donut and the dot plot. The centre shows the exact profile reading; this changes only the view.";
+        drawnKeys = marks.Select(mark => mark.Attribute("data-family")?.Value).OfType<string>()
+            .Where(key => key.Length > 0).Distinct(StringComparer.Ordinal).ToArray();
+        ToolTip = "Hover a family or use arrow keys to highlight it across all profiles. Shares use the comparison table's one-decimal display.";
         Focusable = true;
-        MouseMove += (_, e) =>
-        {
-            Point point = e.GetPosition(this); point = new(point.X / scale, point.Y / scale);
-            string? key = hits.LastOrDefault(h => h.Geometry.FillContains(point) || h.Geometry.StrokeContains(new Pen(InkBrush, 5), point)).Family;
-            Highlight(key);
-        };
+        MouseMove += (_, e) => HighlightAt(e.GetPosition(this));
         MouseLeave += (_, _) => Highlight(null);
         KeyDown += (_, e) =>
         {
-            var keys = drawing.Profiles[0].Values.Select(f => f.Key).ToArray(); if (keys.Length == 0) return;
-            int index = Array.IndexOf(keys, HighlightedFamily);
-            if (e.Key is Key.Right or Key.Down) index = (index + 1) % keys.Length;
-            else if (e.Key is Key.Left or Key.Up) index = (index + keys.Length - 1) % keys.Length;
+            if (e.Key is Key.Right or Key.Down) MoveHighlight(1);
+            else if (e.Key is Key.Left or Key.Up) MoveHighlight(-1);
             else if (e.Key == Key.Escape) { Highlight(null); e.Handled = true; return; } else return;
-            Highlight(keys[index]); e.Handled = true;
+            e.Handled = true;
         };
+    }
+    public void HighlightAt(Point point)
+    {
+        if (scale <= 0) return;
+        point = new(point.X / scale, point.Y / scale);
+        Highlight(hits.LastOrDefault(hit => hit.Geometry.FillContains(point)
+            || hit.Geometry.StrokeContains(new Pen(InkBrush, 5), point)).Family);
+    }
+    public void MoveHighlight(int direction)
+    {
+        if (drawnKeys.Length == 0 || direction == 0) return;
+        int index = Array.IndexOf(drawnKeys, HighlightedFamily);
+        index = index < 0 ? direction > 0 ? 0 : drawnKeys.Length - 1
+            : (index + Math.Sign(direction) + drawnKeys.Length) % drawnKeys.Length;
+        Highlight(drawnKeys[index]);
+    }
+    /// <summary>The named table's display cell, used verbatim in the highlighted centre.</summary>
+    public string? HighlightedShareText(int profile)
+    {
+        if (HighlightedFamily == null || profile < 0 || profile >= drawing.Profiles.Count) return null;
+        string? cell = drawing.ThreeProfileTable.Rows.FirstOrDefault(row => row[0] == "Default"
+            && row[1] == drawing.Profiles[profile].Name && row[2] == HighlightedFamily)?[5];
+        return string.IsNullOrEmpty(cell) ? null : cell;
     }
     public void Highlight(string? key)
     {
+        if (key != null && !drawnKeys.Contains(key, StringComparer.Ordinal)) key = null;
         if (HighlightedFamily == key) return;
         HighlightedFamily = key;
-        ToolTip = key == null ? "Hover a family or use arrow keys to highlight it across all profiles. This changes only the view."
-            : string.Join("; ", drawing.Profiles.Select(p => p.Name + ": " + p.Values.Single(f => f.Key == key).Label + " "
-                + p.Values.Single(f => f.Key == key).Percent.ToString("R", CultureInfo.InvariantCulture) + "%"));
+        ToolTip = key == null ? "Hover a family or use arrow keys to highlight it across all profiles. Shares use the comparison table's one-decimal display."
+            : string.Join("; ", drawing.ThreeProfileTable.Rows.Where(row => row[2] == key)
+                .Select(row => row[1] + ": " + row[3] + " " + (row[5].Length > 0 ? row[5] + "%" : row[6])));
         InvalidateVisual();
     }
     protected override Size MeasureOverride(Size available)
@@ -87,14 +107,15 @@ public sealed class ReferencePublicationView : FrameworkElement
                     {
                         string kind = mark.Attribute("data-label")!.Value;
                         int profile = kind == "centre-runs" ? 0 : drawing.Comparisons.ToList().FindIndex(c => c.Reference.Id == mark.Attribute("data-profile")?.Value) + 1;
-                        var reading = profile >= 0 && profile < drawing.Profiles.Count
-                            ? drawing.Profiles[profile].Values.SingleOrDefault(f => f.Key == HighlightedFamily) : null;
-                        if (reading != null) text = kind == "centre-rho"
-                            ? reading.Key.StartsWith("panel:", StringComparison.Ordinal) ? reading.Key[6..] : reading.Label.Length > 12 ? reading.Label[..12] + "..." : reading.Label
-                            : HtmlReportPayloadBuilder.FormatShortNumber(reading.Percent) + "%";
+                        string? label = drawing.ThreeProfileTable.Rows.FirstOrDefault(row => row[2] == HighlightedFamily)?[3];
+                        text = kind == "centre-rho"
+                            ? HighlightedFamily.StartsWith("panel:", StringComparison.Ordinal) ? HighlightedFamily[6..]
+                                : label is { Length: > 12 } ? label[..12] + "..." : label ?? ""
+                            : HighlightedShareText(profile) is string displayed ? displayed + "%" : "excluded";
                     }
                     var formatted = new FormattedText(text, CultureInfo.InvariantCulture, FlowDirection.LeftToRight,
-                        new Typeface(new FontFamily("Arial"), FontStyles.Normal, mark.Attribute("font-weight")?.Value is "500" or "bold" ? FontWeights.Medium : FontWeights.Normal, FontStretches.Normal),
+                        new Typeface(new FontFamily("Arial"), mark.Attribute("font-style")?.Value == "italic" ? FontStyles.Italic : FontStyles.Normal,
+                            mark.Attribute("font-weight")?.Value is "500" or "bold" ? FontWeights.Medium : FontWeights.Normal, FontStretches.Normal),
                         Num(mark, "font-size", 8), fill ?? InkBrush, VisualTreeHelper.GetDpi(this).PixelsPerDip);
                     double x = Num(mark, "x"), y = Num(mark, "y") - formatted.Baseline;
                     string anchor = mark.Attribute("text-anchor")?.Value ?? "start";
