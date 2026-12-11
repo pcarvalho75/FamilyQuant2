@@ -138,6 +138,31 @@ internal static partial class Program
         Check("CF1 the command refuses an output directory that is not empty",
             ResolvePanelConflictsCommand(new[] { "--resolve-panel-conflicts", walkedPath, walkedOut }) == 1);
 
+        // Desk M2: a stored figure colour follows a resolved family from its User ID key to its list-row key.
+        var coloured = Walked(); int colouredMain = coloured.MyExtendedFastaItems[0].UserID, colouredSide = coloured.MyExtendedFastaItems[4].UserID;
+        coloured.FamilyColours = new() { ByFamily = new(StringComparer.Ordinal) { [FamilyColours.UserKey(colouredMain)] = FamilyColours.Palette[0],
+            [FamilyColours.PanelKey("other")] = FamilyColours.Palette[1], [FamilyColours.UserKey(colouredSide)] = FamilyColours.Palette[2] } };
+        string colouredBefore = State(coloured);
+        var colouredResult = PanelConflictResolver.Resolve(coloured);
+        Check("CF1 a resolved family's stored colour moves from user:X to panel:X and user:X is gone; a family still in conflict keeps its key",
+            coloured.FamilyColours.ByFamily.GetValueOrDefault(FamilyColours.PanelKey("main")) == FamilyColours.Palette[0]
+            && !coloured.FamilyColours.ByFamily.ContainsKey(FamilyColours.UserKey(colouredMain))
+            && coloured.FamilyColours.ByFamily[FamilyColours.UserKey(colouredSide)] == FamilyColours.Palette[2] && coloured.FamilyColours.ByFamily.Count == 3
+            && colouredResult.Colours.Count == 1 && colouredResult.Colours[0] is { Moved: true, PanelKey: "main" });
+        colouredResult.Undo!.Restore(coloured);
+        Check("CF1 Undo puts the colour back on the User ID key", State(coloured) == colouredBefore);
+        var taken = Walked(); int takenMain = taken.MyExtendedFastaItems[0].UserID;
+        taken.FamilyColours = new() { ByFamily = new(StringComparer.Ordinal) { [FamilyColours.UserKey(takenMain)] = FamilyColours.Palette[0],
+            [FamilyColours.PanelKey("main")] = FamilyColours.Palette[3] } };
+        string takenPath = Path.Combine(output, Guid.NewGuid().ToString("N") + "-taken.fqproj"), takenOut = takenPath + ".out";
+        ProjectStore.WriteFqproj(takenPath, taken, Array.Empty<QuantRow>(), new QuantManifest());
+        bool takenRun = ResolvePanelConflictsCommand(new[] { "--resolve-panel-conflicts", takenPath, takenOut }) == 0;
+        var takenColours = takenRun ? ProjectStore.ReadFqproj(Path.Combine(takenOut, "resolved.fqproj")).fcf.FamilyColours : null;
+        Check("CF1 a list row that already has a colour keeps it, and the summary says so", takenRun
+            && takenColours?.ByFamily[FamilyColours.PanelKey("main")] == FamilyColours.Palette[3]
+            && takenColours.ByFamily[FamilyColours.UserKey(takenMain)] == FamilyColours.Palette[0]
+            && File.ReadAllText(Path.Combine(takenOut, "summary.txt")).Contains("panel:main already had " + FamilyColours.Palette[3] + " and keeps it", StringComparison.Ordinal));
+
         // A protein moved by hand into the main family after Apply grouping stays there, listed, not moved back.
         var hand = Walked(); var edit = PanelAssignmentEvidenceStore.BeginMembershipEdit(hand)!;
         var step = GroupingSnapshot.Capture(hand); BatchCuration.Apply(hand, new[] { hand.MyExtendedFastaItems[6] }, hand.MyExtendedFastaItems[0].UserID, null);
@@ -171,7 +196,7 @@ internal static partial class Program
         var plan = resolution.Plan;
         File.WriteAllText(Path.Combine(output, "moves.csv"), PanelConflictResolver.MovesCsv(plan), new UTF8Encoding(false));
         File.WriteAllText(Path.Combine(output, "undecided.csv"), PanelConflictResolver.UndecidedCsv(plan), new UTF8Encoding(false));
-        string summary = PanelConflictSummary(input, inputHash, before, after, plan, resolution.Changed);
+        string summary = PanelConflictSummary(input, inputHash, before, after, plan, resolution.Changed, file.FamilyColours != null, resolution.Colours);
         File.WriteAllText(Path.Combine(output, "summary.txt"), summary, new UTF8Encoding(false));
         if (FileFingerprint.Sha256(input) != inputHash) throw new InvalidDataException("The input project changed.");
         Console.Write(summary);
@@ -179,7 +204,7 @@ internal static partial class Program
     }
 
     private static string PanelConflictSummary(string input, string inputHash, Panels.PanelFamilyMap before, Panels.PanelFamilyMap after,
-        PanelConflictPlan plan, bool changed)
+        PanelConflictPlan plan, bool changed, bool storedColours, IReadOnlyList<PanelConflictColour> colours)
     {
         static string N(int value) => value.ToString(CultureInfo.InvariantCulture);
         static string Ids(IEnumerable<int> ids) => ids.Any() ? " (" + string.Join(", ", ids.Select(N)) + ")" : "";
@@ -210,6 +235,13 @@ internal static partial class Program
                     + " (panel decision " + now.Decision + ") without conflict")
                 .Append("\r\n");
         }
+        text.Append("Stored figure colours:").Append(!storedColours ? " none in this project" : colours.Count == 0 ? " no resolved family had one" : "")
+            .Append("\r\n");
+        foreach (var colour in colours)
+            text.Append("  ").Append(colour.Moved
+                ? FamilyColours.UserKey(colour.UserId) + " moved to " + FamilyColours.PanelKey(colour.PanelKey) + ": " + colour.PanelColour
+                : FamilyColours.PanelKey(colour.PanelKey) + " already had " + colour.PanelColour + " and keeps it; "
+                    + FamilyColours.UserKey(colour.UserId) + " keeps " + colour.UserColour + ", which the resolved family no longer uses").Append("\r\n");
         text.Append("Resolved project: resolved.fqproj").Append(changed ? "" : " (an unchanged copy of the input)").Append("\r\n");
         return text.ToString();
     }

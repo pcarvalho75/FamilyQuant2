@@ -86,3 +86,22 @@ public sealed class FamilyColours
         return "#" + string.Concat(new[] { r, g, b }.Select(v => ((int)Math.Round((v + m) * 255)).ToString("X2", CultureInfo.InvariantCulture)));
     }
 }
+
+public sealed partial class GroupingSnapshot
+{
+    // CF1: a family change that moves stored colours between keys restores them with the membership.
+    private FamilyClusterFile? colourFile;
+    private Dictionary<string, string>? colours;
+
+    internal void KeepFamilyColours(FamilyClusterFile file)
+    {
+        colourFile = file;
+        colours = file.FamilyColours == null ? null : new(file.FamilyColours.ByFamily, StringComparer.Ordinal);
+    }
+
+    private void RestoreFamilyColours(FamilyClusterFile file)
+    {
+        if (!ReferenceEquals(file, colourFile) || colours == null || file.FamilyColours == null) return;
+        file.FamilyColours.ByFamily = new(colours, StringComparer.Ordinal);
+    }
+}

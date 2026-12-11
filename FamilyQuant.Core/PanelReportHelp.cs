@@ -91,8 +91,10 @@ public static class PanelReportHelp
         the list, outside the scope, or a database contaminant). A member the
         proposal cannot place (a tie, contradictory rows or a missing neighbour
         result) and a protein moved by hand after Apply grouping are not moved;
-        they are listed with their reasons for review. The resolution is one
-        Undo step, and a project with no conflict is left as it is.
+        they are listed with their reasons for review. A figure colour stored
+        for a resolved family moves with it to its list row, unless that row
+        already has one. The resolution is one Undo step, and a project with no
+        conflict is left as it is.
 
         Sensitivity comparisons, when stored, show how results change with the
         selected shared-peptide policy and de novo cutoff. A missing combination

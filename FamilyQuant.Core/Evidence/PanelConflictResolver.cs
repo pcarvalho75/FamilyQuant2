@@ -20,12 +20,17 @@ public sealed class PanelConflictPlan
     public IReadOnlyList<PanelConflictUndecided> Undecided { get; init; } = Array.Empty<PanelConflictUndecided>();
 }
 
+/// <summary>A resolved family's stored figure colour: moved from its User ID key to its list-row key, or kept on the list
+/// row that already had one.</summary>
+public sealed record PanelConflictColour(int UserId, string PanelKey, string UserColour, string PanelColour, bool Moved);
+
 public sealed class PanelConflictResolution
 {
     public PanelConflictPlan Plan { get; init; } = new();
     public IReadOnlyList<int> ConflictsAfter { get; init; } = Array.Empty<int>();
     public bool Changed { get; init; }
     public GroupingSnapshot? Undo { get; init; }
+    public IReadOnlyList<PanelConflictColour> Colours { get; init; } = Array.Empty<PanelConflictColour>();
 }
 
 /// <summary>
@@ -169,14 +174,17 @@ public static class PanelConflictResolver
         return row.Reason == PanelEvidenceClassifier.NoNeighbourResultReason ? (MissingCategory, row.Reason) : null;
     }
 
-    /// <summary>Plans and applies the moves as one change, the facts following the moved proteins. Undo restores the
-    /// membership, annotations, locks and facts. A project with no conflict, or with only undecided proteins, is untouched.</summary>
+    /// <summary>Plans and applies the moves as one change, the facts following the moved proteins. A resolved family's
+    /// stored figure colour moves from its User ID key to its list-row key, unless that key already has one. Undo restores
+    /// the membership, annotations, locks, facts and colours. A project with no conflict, or with only undecided proteins,
+    /// is untouched.</summary>
     public static PanelConflictResolution Resolve(FamilyClusterFile file)
     {
         var plan = Plan(file);
         if (plan.Moves.Count == 0) return new() { Plan = plan, ConflictsAfter = plan.ConflictsBefore };
         var proteins = file.MyExtendedFastaItems;
         var undo = GroupingSnapshot.Capture(file, plan.Moves.Select(move => proteins[move.ProteinIndex]));
+        undo.KeepFamilyColours(file);
         var edit = PanelAssignmentEvidenceStore.BeginMembershipEdit(file) ?? throw new InvalidOperationException(PanelAssignmentEvidenceStore.RebuildMessage);
         foreach (var group in plan.Moves.GroupBy(move => (move.ToUserId, move.ToFamilyName)))
         {
@@ -190,7 +198,20 @@ public static class PanelConflictResolver
             undo.Restore(file);
             throw new InvalidOperationException("The family assignment facts could not follow the moved proteins. Nothing was changed.");
         }
-        return new() { Plan = plan, Changed = true, Undo = undo, ConflictsAfter = PanelAssignmentEvidenceStore.GetCurrentFamilyMap(file).ConflictingUserIds.ToArray() };
+        var after = PanelAssignmentEvidenceStore.GetCurrentFamilyMap(file);
+        // A figure colour is stored under the family's key: its User ID while in conflict, its list row once resolved.
+        // RC1a never reassigns a stored colour, so the resolved family keeps its colour only if the colour moves with it.
+        var colours = new List<PanelConflictColour>();
+        foreach (int id in plan.ConflictsBefore)
+        {
+            if (file.FamilyColours is not { } stored || after.UserFamilies.GetValueOrDefault(id) is not { HasConflict: false, PanelFamilyKey: string key }
+                || !stored.ByFamily.TryGetValue(FamilyColours.UserKey(id), out string? colour)) continue;
+            string panelKey = FamilyColours.PanelKey(key);
+            if (stored.ByFamily.TryGetValue(panelKey, out string? kept)) { colours.Add(new(id, key, colour, kept, false)); continue; }
+            stored.ByFamily.Remove(FamilyColours.UserKey(id)); stored.ByFamily[panelKey] = colour;
+            colours.Add(new(id, key, colour, colour, true));
+        }
+        return new() { Plan = plan, Changed = true, Undo = undo, ConflictsAfter = after.ConflictingUserIds.ToArray(), Colours = colours };
     }
 
     public static string MovesCsv(PanelConflictPlan plan) => Csv("Protein,Accession,Description,FromUserID,FromListRow,ToUserID,ToFamily,NewFamily,Rule,Reason",
