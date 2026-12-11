@@ -142,6 +142,8 @@ Invoke each flag with `& $testExe <flag>` after building. Dispatch and arity are
 | `--test-interpretation-input` | J45 Interpretation input: deterministic Markdown of details, panel, findings, stored tables and Methods; escaping, absent parts, refusal and the File > Export command |
 | `--j45-walk <project.fqproj> <new-output>` | Private desktop File > Export > Interpretation input (Markdown) twice on a saved project; timings and byte equality |
 | `--subclass-leave-one-out <project.fqproj> <new-output-directory>` | Current-assignment reviewed-subfamily measurement, per-target CSV and summary JSON; input project unchanged |
+| `--withholding-ladder <project.fqproj> <taxon-id> <new-output-directory> [--no-fetch]` | KO1 withholding ladder on a copy of a saved project: UniProt lineages stored in the copy (or the OX=/OS= fallback), leak matrix, recovery, composition and coherence CSVs, workbook, recovery and genus leak figures, summary JSON; input project unchanged |
+| `--test-withholding-ladder` | KO1 synthetic known answers: recovered, leak, unattributed and shared families, row sums, identity at a step that withholds nothing, fallback, stored lineages, byte repeats |
 | `--test-denovo-engine` | Core retained selection/review-table contracts and existing reader/reconciliation/source-aware fixtures |
 | `--test-project-formats` | Schema contract and existing versioned project round-trip/refusal fixtures |
 | `--test-inputs` | Real-data argument-selection contract, without choosing Desktop fallbacks |

@@ -1,0 +1,58 @@
+# Withholding ladder (KO1, in-place knockout)
+
+Roadmap 24 row KO1, decisions D139 and D141. Ledger row `FQ2-WITHHOLDING-LADDER`.
+Code: `FamilyQuant.Core/Quantitation/WithholdingLadder*.cs`. Command and synthetic check:
+`FamilyQuant.Tests/Program.WithholdingLadder.cs` (`--withholding-ladder`, `--test-withholding-ladder`).
+
+## Question
+
+How does family attribution hold when the sample's own sequences are missing from the database?
+The faithful test re-searches the spectra against each reduced database; that needs searches outside
+FamilyQuant (not approved, D141). The ladder is the version FamilyQuant can run alone: it keeps the
+full-database peptide features and withholds taxa from attribution only. Each feature is compared
+with itself, so ionization cancels. It does not cover the PSM route under a reduced database.
+
+## Steps
+
+- Step 0 is the full database. Then the sample's UniProt ancestors at rank species, genus and
+  subfamily, when its lineage has them. Lineages come from the UniProt taxonomy service in batches,
+  with the release, and are stored in the project copy (`QuantManifest.TaxonLineages`).
+- A step withholds every target whose OX= taxa all lie inside the step's taxon (a joined entry also
+  recorded from an outside taxon stays), and each withheld target's reversed decoy.
+- Without lineages: species by OX= equality and genus by the first word of OS=; the output says so.
+  A taxon UniProt does not return is placed the same way at species and genus and kept, counted as
+  undetermined, at other ranks. Contaminants follow the same rule (counted per step).
+
+## Attribution at each step
+
+- Every peptide representative is unchanged (run, side, peptidoform, charge, measured envelope).
+  Families are frozen: remaining proteins keep their full-curation User ID.
+- Identified peptides keep the stored identified rule (best-score tie, i.e. the containing proteins)
+  while a target that rule reached in the full database remains. When all of them are withheld the
+  peptide is searched with the stored de novo homology options (every remaining protein past the
+  identity gate, or the stored score tier). For a peptide in the database this is the containment
+  rule; it also covers identified sequences no target contains exactly (on the benchmark, mostly
+  `n[...]` N-terminal annotations that the sequence normalizer reads as a leading N).
+- De novo peptides are mapped again with the stored de novo options against the remaining targets.
+- Credit is family-unique, as the family table: one family, shared (two or more), unattributed, or
+  contaminants (a family whose targets are all contaminants).
+
+## Readouts (ion current, per run, then mean and sample SD)
+
+- Leak matrix L[X to Y]: X is a non-contaminant family credited family-unique signal in the full
+  database; Y is X, another family, shared, unattributed or contaminants. Rows add up to 100%.
+- Recovery L[X to X], split by route: identified kept, identified through homology, de novo.
+- Withheld signal: X's signal whose every full-database target the step withholds, and the part the
+  homology route credits back to X.
+- Composition of every part on the run's measured signal, full beside step, and the Aitchison
+  distance between the full and step subcompositions of the families with signal at both.
+- Sums keep identified and de novo apart and add them as the family table does: the full step
+  equals the stored per-run family shares to the last digit; a step that withholds nothing is the
+  identity.
+
+## Outputs
+
+CSV tables, a workbook (one sheet per readout and step), `recovery_by_step` and
+`leak_matrix_genus` figures (RC1a FamilyColours and PublicationFigureWriter: SVG, PNG, PDF), and
+`summary.json`. The input project is never written; the copy in the output folder holds the
+lineages and any family colours assigned for the figures.

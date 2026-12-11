@@ -457,6 +457,8 @@ namespace FamilyQuant
             sb.AppendLine();
             sb.AppendLine("Recovery by mass range divides Isotope envelopes (measured and identified) by Isotope envelopes (measured) in the same 500 Da neutral-mass range, pooling run areas. Identified-equivalent de novo features are excluded. The view spans the first through last range with detector signal; blank ranges have no detector signal. It is not a share of TIC or a mean of run percentages; the independent detector is not peptide-FDR calibrated and ratios can exceed 100%. Older projects need Quantify again to record the detector ranges for this view.");
             sb.AppendLine();
+            sb.AppendLine(WithholdingLadderHelp.Text);
+            sb.AppendLine();
             sb.AppendLine(HelpWorkflowFacts.FilesAndNavigation);
             sb.AppendLine(HelpWorkflowFacts.Families);
             sb.AppendLine(DeNovoWorkflowHelp.Build());
