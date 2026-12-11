@@ -176,6 +176,18 @@ namespace FamilyQuant
                         FamilyLabel(c.FamilyUserId), R(c.MeasuredSignal), R(c.FullSignal), R(c.StepSignal), R(c.FullShare), R(c.StepShare),
                         R(c.CenteredLogRatioChange) }).ToArray()),
 
+                new("rule_sensitivity.csv", "D150 rule sensitivity: same-family recovery and other-family leak with and without the minimum homology length, mean over runs",
+                    new[] { "step", "step_label", "rule", "minimum_homology_length", "family_user_id", "family", "mean_same_family", "sd_same_family",
+                        "mean_other_families", "sd_other_families", "mean_shared", "mean_unattributed", "runs" },
+                    RuleSensitivityRows(result).Select(r => (IReadOnlyList<string>)new[] { N(r.Step), StepLabel(r.Step), r.Rule, N(r.MinimumLength),
+                        N(r.Family), r.Family is int f ? FamilyLabel(f) : "all families, pooled", R(r.Shares[0].Mean), R(r.Shares[0].StandardDeviation),
+                        R(r.Shares[1].Mean), R(r.Shares[1].StandardDeviation), R(r.Shares[2].Mean), R(r.Shares[3].Mean), N(r.Shares[0].RunCount) }).ToArray()),
+
+                new("rule_full_database.csv", "D150 full-database check: each part's per-run share of the measured signal with and without the minimum homology length",
+                    new[] { "run", "part", "family_user_id", "family", "share_without_minimum", "share_with_minimum", "change_percentage_points" },
+                    RuleFullDatabase(result).Select(c => (IReadOnlyList<string>)new[] { c.Run, c.Part, N(c.Family), FamilyLabel(c.Family),
+                        R(c.Without), R(c.With), R(c.ChangePoints) }).ToArray()),
+
                 new("coherence.csv", "Subcompositional coherence: Aitchison distance between the full and step subcompositions",
                     new[] { "step", "step_label", "run", "families_at_both", "families_lost", "aitchison_distance" },
                     result.Coherence.Select(c => (IReadOnlyList<string>)new[] { N(c.Step), StepLabel(c.Step), c.Run, N(c.FamiliesAtBoth),
@@ -208,6 +220,8 @@ namespace FamilyQuant
                 Add("composition", "Composition", "S" + s + " Composition", Get("composition.csv"), Of);
             }
             Add("coherence", "Subcompositional coherence", "Coherence", Get("coherence.csv"));
+            Add("rule", "D150 rule sensitivity", "Rule sensitivity", Get("rule_sensitivity.csv"));
+            Add("rule", "D150 rule sensitivity", "Rule full database", Get("rule_full_database.csv"));
             var document = new ReportDocument { Title = "Withholding ladder", Sections = sections };
             return ReportSupplementWorkbook.BuildBytes(document, sheets);
         }

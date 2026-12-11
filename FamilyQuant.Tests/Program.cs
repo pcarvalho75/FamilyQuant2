@@ -510,6 +510,8 @@ namespace FamilyQuant.Tests
             suite.AddWithApplication(() => FullXicColumnUiTests(workDir));
             suite.Section("Withholding ladder - taxa withheld from attribution only, known answers");
             suite.Add(() => WithholdingLadderTests(Path.Combine(workDir, "withholding-ladder")));
+            suite.Section("One minimum length for every homology route (D150), known answers");
+            suite.Add(() => HomologyMinimumLengthTests(Path.Combine(workDir, "homology-minimum-length")));
             suite.Section("De Novo screen - import, filter, reconcile and the review queue");
             suite.AddWithApplication(() => DeNovoScreenTests(workDir));
             suite.Add(() => DeNovoScreenRealTests(args.Length > 2 ? args[2] : null, args.Length > 3 ? args[3] : null, workDir), DeNovoScreenCensus);

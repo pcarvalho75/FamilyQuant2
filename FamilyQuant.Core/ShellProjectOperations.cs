@@ -112,7 +112,7 @@ public static class ShellProjectOperations
             PeptideFamilyAttribution? cached = cachedAttribution();
             return cached != null && cached.IdentityThreshold == identity ? cached
                 : FamilyEnvelopeQuant.BuildAttributionFromCuration(quant, curation,
-                    new Homology.HomologyOptions { MinIdentity = identity });
+                    new Homology.HomologyOptions { MinIdentity = identity, MinimumHomologyLength = manifest.FamilyMapping?.MinimumHomologyLength });
         }, proteinFingerprint);
 
     public static (IReadOnlyDictionary<string, int> Families, IReadOnlyList<string> Missing) PlanReannotation(

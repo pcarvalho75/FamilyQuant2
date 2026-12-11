@@ -195,6 +195,12 @@ namespace FamilyQuant
         public List<WithholdingCoherence> Coherence { get; set; } = new();
         public List<WithholdingRecall> Recall { get; set; } = new();
         public List<WithholdingRecallSummary> RecallSummary { get; set; } = new();
+        /// <summary>D150: the minimum length of a credit by homology this ladder applied, and where it was read from.</summary>
+        public int? MinimumHomologyLength { get; set; }
+        public string MinimumHomologyLengthSource { get; set; } = string.Empty;
+        /// <summary>The same ladder without the minimum homology length (the rule before D150), for the rule
+        /// sensitivity readout; null when the two rules are one.</summary>
+        public WithholdingLadderResult? WithoutMinimumLength { get; set; }
 
         /// <summary>L[X to X] at a step: X's recovery.</summary>
         public WithholdingLeakSummary? Recovery(int step, int family) =>
@@ -231,7 +237,28 @@ namespace FamilyQuant
             if (plan.Steps.Count == 0 || plan.Steps[0].WithheldIdentifiers.Count != 0)
                 throw new ArgumentException("A ladder starts with the full database.", nameof(plan));
 
-            Homology.HomologyOptions options = Homology.HomologyDefaults.ForStoredMapping(manifest.FamilyMapping);
+            // D150: the minimum homology length the project's mapping recorded, else its de novo minimum length (the
+            // setting Quantify reads), else the program's default; the same ladder without it is kept beside it.
+            Homology.HomologyOptions stored = Homology.HomologyDefaults.ForStoredMapping(manifest.FamilyMapping);
+            int? recorded = stored.MinimumHomologyLength, deNovo = Homology.HomologyDefaults.StoredDeNovoMinimumLength(manifest);
+            int minimum = recorded ?? deNovo ?? new DeNovoFilterCriteria().MinLength;
+            Homology.HomologyOptions withMinimum = stored.Clone(), withoutMinimum = stored.Clone();
+            withMinimum.MinimumHomologyLength = minimum;
+            withoutMinimum.MinimumHomologyLength = null;
+            WithholdingLadderResult result = RunWith(rows, curation, plan, withMinimum, operation, log, labels);
+            result.MinimumHomologyLength = minimum;
+            result.MinimumHomologyLengthSource = recorded != null ? "recorded with the project's family mapping"
+                : deNovo != null ? "the project's de novo minimum length" : "the program's default de novo minimum length; the project recorded none";
+            result.Method += " Credits by homology need at least the minimum homology length (D150: " + minimum.ToString(System.Globalization.CultureInfo.InvariantCulture)
+                + " residues, " + result.MinimumHomologyLengthSource + ") unless the peptide is contained exactly; the same ladder without it is reported beside it.";
+            log?.Invoke("Without the minimum homology length (the rule before D150):");
+            result.WithoutMinimumLength = RunWith(rows, curation, plan, withoutMinimum, operation, log, labels);
+            return result;
+        }
+
+        private static WithholdingLadderResult RunWith(IReadOnlyList<QuantRow> rows, FamilyClusterFile curation, WithholdingLadderPlan plan,
+            Homology.HomologyOptions options, OperationContext? operation, Action<string>? log, IReadOnlyDictionary<int, string>? labels)
+        {
             List<QuantRow> rowList = rows.Where(r => r != null).ToList();
             List<NativePeptideQuant> peptides = FamilyEnvelopeQuant.PreparePeptides(rowList);
             List<FastaItemExtended> items = curation.MyExtendedFastaItems.Where(i => i != null).ToList();
@@ -365,7 +392,8 @@ namespace FamilyQuant
                     progressStage: progress + "-homology", progressLabel: "Identified peptides searched by homology", progressBatchSize: 128))
                 {
                     string key = r.IsRejected ? r.Peptide : r.NormalizedPeptide;
-                    mapping.Identified[key] = r.Hits.Where(h => targets.ContainsKey(h.ProteinId))
+                    mapping.Identified[key] = r.Hits.Where(h => targets.ContainsKey(h.ProteinId)
+                            && FamilyEnvelopeQuant.CreditsAtLength(r.NormalizedPeptide, h, hits.EffectiveOptions.MinimumHomologyLength))
                         .Select(h => targets[h.ProteinId].UserID).Distinct().OrderBy(id => id).ToArray();
                     mapping.Homology.Add(key);
                 }
