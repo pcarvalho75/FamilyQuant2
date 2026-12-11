@@ -113,7 +113,8 @@ internal static partial class Program
         Click(); FinishBusyOperation(main.Operations); PumpDispatcher();
         var result = Application.Current.Windows.Cast<Window>().SingleOrDefault(window => window != main && window.Owner == main && window.Title == "Update available");
         Check("Y10 native Help click requests one release and opens owned result", http.Requests == 1 && result != null && HasProofWindowPlacement(result)
-            && WalkTree(result).OfType<TextBlock>().Any(text => text.Text.Contains("v99.0.1", StringComparison.Ordinal)));
+            && WalkTree(result).OfType<TextBlock>().Any(text => text.Text.Contains("v99.0.1", StringComparison.Ordinal)),
+            "requests=" + http.Requests + "; " + (result == null ? "no result window" : ProofWindowPlacementDetail(result)));
         var opener = typeof(MainWindow).GetProperty("OpenReleasePageOverride"); var opened = new List<Uri>();
         opener?.SetValue(main, (Action<Uri>)(uri => opened.Add(uri)));
         Check("Y10 result never opens browser automatically", opened.Count == 0 && opener != null);

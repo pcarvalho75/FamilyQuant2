@@ -248,6 +248,10 @@ public static class ReferenceComparisonFigure
                     scene.TagLast(item.Value.Key, item.Value.Label, N(item.Value.Percent), p.ToString(CultureInfo.InvariantCulture));
                 }
             }
+            double knockout = inner - 1;
+            scene.Path("M " + N(cx - knockout) + " " + N(cy) + " a " + N(knockout) + " " + N(knockout)
+                + " 0 1 0 " + N(2 * knockout) + " 0 a " + N(knockout) + " " + N(knockout) + " 0 1 0 "
+                + N(-2 * knockout) + " 0 Z", Paper);
             if (p == 0)
             {
                 if (runCount > 0)

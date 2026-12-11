@@ -13,9 +13,11 @@ using System.Xml.Linq;
 namespace FamilyQuant.Report;
 
 public sealed record PublicationGeometryIssue(string Kind, string Family, string Element, string? OtherElement = null);
+public sealed record PublicationTextContrast(string Element, string Text, string Foreground, string Background, double Ratio);
 
 public sealed record PublicationGeometryResult(string Figure, double WidthMm, IReadOnlyList<PublicationGeometryIssue> Issues)
 {
+    public IReadOnlyList<PublicationTextContrast> TextContrasts { get; init; } = Array.Empty<PublicationTextContrast>();
     public bool IsValid => Issues.Count == 0;
     private static string Line(string value) => value.Replace('\r', ' ').Replace('\n', ' ');
     public IReadOnlyList<string> Lines => IsValid
@@ -52,6 +54,8 @@ public static class PublicationFigureGeometry
             && other.Right <= Right - inset + .01 && other.Bottom <= Bottom - inset + .01;
         internal bool Overlaps(Box other) => Math.Min(Right, other.Right) - Math.Max(X, other.X) > .01
             && Math.Min(Bottom, other.Bottom) - Math.Max(Y, other.Y) > .01;
+        internal bool ContainsCentre(Box other) => other.X + other.Width / 2 >= X - .01 && other.X + other.Width / 2 <= Right + .01
+            && other.Y + other.Height / 2 >= Y - .01 && other.Y + other.Height / 2 <= Bottom + .01;
     }
     private sealed record Item(int Index, XElement Element, Box Bounds)
     {
@@ -80,9 +84,23 @@ public static class PublicationFigureGeometry
             return new Item(value.Index, elements[value.Index], new Box(value.X, value.Y, value.Width, value.Height));
         }).ToArray();
         var issues = new List<PublicationGeometryIssue>();
+        var contrasts = new List<PublicationTextContrast>();
         var bands = items.Where(item => item.Element.Attribute("data-row-family") != null)
             .ToDictionary(item => item.Element.Attribute("data-row-family")!.Value, StringComparer.Ordinal);
         var text = items.Where(item => item.Element.Name.LocalName == "text" && item.Bounds.Width > 0 && item.Bounds.Height > 0).ToArray();
+        foreach (var label in text)
+        {
+            var background = items.Where(item => item.Index < label.Index
+                && item.Element.Name.LocalName is "path" or "circle" or "rect" or "ellipse" or "polygon" or "polyline"
+                && item.Element.Attribute("fill")?.Value is string fill && fill != "none" && item.Bounds.ContainsCentre(label.Bounds)).LastOrDefault();
+            string backgroundColour = background?.Element.Attribute("fill")?.Value ?? FamilyColours.PublicationPaper;
+            string textColour = label.Element.Attribute("fill")?.Value ?? FamilyColours.PublicationInk;
+            double ratio = FamilyColours.ContrastRatio(textColour, backgroundColour);
+            contrasts.Add(new(label.Name, label.Element.Value, textColour, backgroundColour, ratio));
+            if (ratio < 4.5)
+                issues.Add(new("text-contrast", label.Family, label.Name + " | fill=" + textColour + " | contrast="
+                    + ratio.ToString("F3", CultureInfo.InvariantCulture) + ":1", backgroundColour));
+        }
         foreach (var label in text.Where(item => item.Element.Attribute("data-band-family") != null || item.Element.Attribute("data-variant-row") != null))
         {
             double inset = label.Element.Attribute("data-variant-row") != null ? 3 : 0;
@@ -111,7 +129,7 @@ public static class PublicationFigureGeometry
             for (int j = i + 1; j < text.Length; j++)
                 if (text[i].Bounds.Overlaps(text[j].Bounds))
                     issues.Add(new("text-text", Family(text[i], text[j]), text[i].Name, text[j].Name));
-        return new(figure.Title, figure.WidthMm, issues);
+        return new(figure.Title, figure.WidthMm, issues) { TextContrasts = contrasts };
     }
 
     private static string Family(Item a, Item b) => a.Family == b.Family ? a.Family

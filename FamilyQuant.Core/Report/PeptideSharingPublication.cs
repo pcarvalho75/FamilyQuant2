@@ -132,7 +132,7 @@ public static class PeptideSharingPublication
         const double bTop = 132;
         double rowTop = bTop + (wide ? 32 : 42), chartBottom = rowTop + rowHeights.Sum();
         var figure = new PublicationFigure(size, (chartBottom + 41) * 25.4 / 72, PeptideSharingReport.Title);
-        string muted = FamilyColours.Neutral("others"), accent = FamilyColours.Palette[0], additional = Tint(accent);
+        string muted = FamilyColours.PublicationMuted, accent = FamilyColours.Palette[0], additional = Tint(accent);
         void Rect(double x, double y, double w, double h, string fill, string stroke = "none", double line = .5)
         {
             if (w <= 0) return;
@@ -190,7 +190,7 @@ public static class PeptideSharingPublication
         {
             double y = 53 + rule * 32, x = overallX;
             const double height = 24;
-            figure.Text(margin, y + height / 2 + font / 3, rule == 0 ? "Protein-unique" : "Family-unique", font);
+            figure.Text(margin, y - 3, rule == 0 ? "Protein-unique" : "Family-unique", font);
             for (int i = 0; i < segments.Length; i++)
             {
                 var segment = segments[i]; double w = segment.Item1 / 100 * overallWidth;
@@ -210,7 +210,7 @@ public static class PeptideSharingPublication
                     string label = i == 0 ? Whole(segment.Item1) : "+" + Whole(segment.Item1) + " family-only";
                     if (w < label.Length * 3.7 + 4 && i == 1) label = "+" + Whole(segment.Item1);
                     if (w >= label.Length * 3.7 + 4) figure.Text(x + w / 2, y + height / 2 + 2.5, label, 7.5, "middle",
-                        i == 0 ? "white" : "#222222");
+                        i == 0 ? PublicationPalette.OnColour : PublicationPalette.Ink);
                 }
                 x += w;
             }
@@ -287,7 +287,7 @@ public static class PeptideSharingPublication
     {
         int n = Overall(study, "Family-unique").Runs.Count(r => r.Fraction.HasValue);
         return "Protein-unique against family-unique signal. PSM-only base: the measured isotope-envelope ion current of identified peptide representatives, "
-            + "one representative per run, peptidoform and charge. Protein-unique credit requires exact containment in one database protein with I/L folded and Reverse_ decoys excluded. "
+            + "one representative per run, peptidoform and charge. Protein-unique credit requires exact containment in one database protein with I/L folded and " + SequenceLabels.DecoyPrefix + " decoys excluded. "
             + "Family-unique is FamilyQuant's credited rule: the peptide reaches one noncontaminant, nonconflicted family. Contaminant-only families remain separate. Singleton assignment-conflict credit is reported as assignment conflicts, never as an ordinary family or Others and never as protein-unique or family-unique credit. Multiple-family candidates remain shared, including candidates reaching a conflict slot. "
             + "A: the two 100% bars compare the rules. Protein-unique signal is solid; the family-only increment is hatched grey as discarded under protein-unique and filled under family-unique. "
             + "Shared-between-families, unattributed, contaminant and any assignment-conflict signal use fixed neutral colours and direct leader labels above the top bar. Segment labels use whole percentages. "

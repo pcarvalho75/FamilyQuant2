@@ -89,7 +89,7 @@ internal static partial class Program
         var method = typeof(EvidenceApply).GetMethod("ValidateSearch", BindingFlags.NonPublic | BindingFlags.Static)!;
         bool Validate(NeighbourSearch candidate, IReadOnlyList<NeighbourReference>? references, bool allowPanel = true)
         {
-            try { method.Invoke(null, new object?[] { file, candidate, references, options, null, false, allowPanel }); return true; }
+            try { method.Invoke(null, new object?[] { file, candidate, references, options, null, false, allowPanel, null }); return true; }
             catch (TargetInvocationException ex) when (ex.InnerException is InvalidOperationException) { return false; }
         }
         Check("J42 the saved panel search is rediscovered without an explicit reference list", Validate(search, null));
