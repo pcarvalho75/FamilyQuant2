@@ -87,12 +87,43 @@ public static class PanelAssignmentEvidenceStore
         // A full check also yields the same state in digest form, which a later family change can compare instead.
         string[] prints = digest ? Fingerprints(file, file.EvidenceRecipe!, file.EvidenceSource, true, false, (rows, family, true))
             : Fingerprints(file, file.EvidenceRecipe!, file.EvidenceSource, true, false, (rows, family, false), (rows, family, true));
-        // XP2: written before 2.1.19, a fingerprint also hashed the stored UniProt family world.
+        // POS2 (D168): written before stored positions were left out, a fingerprint also hashed them.
+        if (prints[0] != stored && EvidenceClassifier.AnyPositions(file.MyExtendedFastaItems))
+            prints[0] = StampFingerprints(file, file.EvidenceRecipe!, file.EvidenceSource, true, false, true, (rows, family, digest))[0];
+        // XP2: written before 2.1.19, a fingerprint also hashed the stored UniProt family world (and any positions).
         if (prints[0] != stored && file.EvidenceSource?.FamilyWorld != null)
             prints[0] = Fingerprints(file, file.EvidenceRecipe!, file.EvidenceSource, true, true, (rows, family, digest))[0];
         if (prints[0] != stored) return null;
         if (!digest) verified.AddOrUpdate(file, new(stored, prints[1]));
         return rows;
+    }
+
+    /// <summary>POS2 (D168): before stored positions change, every grouping stamp that is current stays current: confirmed
+    /// tasks are bound to the source without positions, and facts and subclass labels stamped with positions are re-stamped
+    /// without them. Nothing grouping reads changes. Label currency is read before the facts are re-stamped, since the
+    /// label stamp includes the facts fingerprint.</summary>
+    public static (bool Facts, bool SubclassLabels, bool Tasks) PrepareForPositions(FamilyClusterFile file)
+    {
+        ArgumentNullException.ThrowIfNull(file);
+        bool labels = file.ProteinSubclassLabels != null && SubclassAssignment.IsCurrent(file);
+        bool tasks = EvidenceTaskDiscovery.BindWithoutPositions(file);
+        bool facts = RestampWithoutPositions(file);
+        bool relabelled = labels && SubclassAssignment.RestampWithoutPositions(file);
+        return (facts, relabelled, tasks);
+    }
+
+    /// <summary>POS2 (D168): current facts whose fingerprint still hashes stored positions (written before POS2) are given the
+    /// fingerprint that leaves positions out, so storing positions later keeps them current. The facts are unchanged; true
+    /// when the fingerprint changed. Call before positions are stored.</summary>
+    public static bool RestampWithoutPositions(FamilyClusterFile file)
+    {
+        if (Current(file) is not { } rows) return false;
+        string stored = file.PanelProteinAssignmentsFingerprint!;
+        string now = Fingerprints(file, file.EvidenceRecipe!, file.EvidenceSource, true, false,
+            (rows, index => file.MyExtendedFastaItems[index].UserID, stored.StartsWith(DigestPrefix, StringComparison.Ordinal)))[0];
+        if (now == stored) return false;
+        file.PanelProteinAssignmentsFingerprint = file.EvidenceRecipe!.PanelProteinAssignmentsFingerprint = now;
+        return true;
     }
 
     /// <summary>XP3 (D131): facts that look out of date, say after a later fetch, are checked against the proposal computed
@@ -206,6 +237,12 @@ public static class PanelAssignmentEvidenceStore
     // world, which only Quantify's Database gap reads; world keeps it, to verify a fingerprint written before 2.1.19.
     internal static string[] Fingerprints(FamilyClusterFile file, EvidenceRecipe recipe, EvidenceProvenance? source, bool stored, bool world,
         params (IReadOnlyList<PanelProteinAssignment> Rows, Func<int, int> FamilyId, bool Digest)[] states)
+        => StampFingerprints(file, recipe, source, stored, world, world, states);
+
+    // POS2 (D168): grouping reads no stored positions (Rule A, localization and coverage do), so the facts hash each
+    // protein's evidence without them; positions keeps them, to verify a fingerprint written before POS2.
+    private static string[] StampFingerprints(FamilyClusterFile file, EvidenceRecipe recipe, EvidenceProvenance? source, bool stored, bool world,
+        bool positions, params (IReadOnlyList<PanelProteinAssignment> Rows, Func<int, int> FamilyId, bool Digest)[] states)
     {
         var hashed = world ? source : EvidenceApply.CurationSource(source);
         object?[] parts = source == null ? Array.Empty<object?>() : sourceParts.Select(part => part.GetValue(source)).ToArray();
@@ -235,7 +272,7 @@ public static class PanelAssignmentEvidenceStore
                     if (NearestReviewed.IsDecoy(protein)) continue;
                     Append(index.ToString(CultureInfo.InvariantCulture)); Append(protein.SequenceIdentifier ?? ""); Append(protein.Sequence ?? "");
                     for (int state = 0; state < hashes.Length; state++) hashes[state].Append(states[state].FamilyId(index).ToString(CultureInfo.InvariantCulture));
-                    Append(JsonSerializer.Serialize(protein.Evidence));
+                    Append(positions ? JsonSerializer.Serialize(protein.Evidence) : EvidenceClassifier.GroupingJson(protein.Evidence));
                 }
                 if (digest == null || states.Any(state => !state.Digest))
                 {

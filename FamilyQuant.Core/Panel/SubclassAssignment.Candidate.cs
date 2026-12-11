@@ -229,9 +229,16 @@ public static partial class SubclassAssignment
     public static bool HasExecutableDefinitions(FamilyPanelFamily family) => family.Subclasses.Any(s =>
         s.RequiredPfam.Count > 0 || s.AbsentPfam.Count > 0 || s.UniProtSubfamilies.Any(t => !string.IsNullOrWhiteSpace(t)));
 
+    // POS2 (D168): the labels hash what grouping reads, so stored positions are left out; PositionsSourceFingerprint keeps
+    // them, to verify a label stamp written before POS2.
     private static string SourceFingerprint(FamilyClusterFile file, EvidenceClassificationOptions options, string panelFingerprint) =>
+        SourceFingerprintCore(file, options, panelFingerprint, positions: false);
+    private static string PositionsSourceFingerprint(FamilyClusterFile file, EvidenceClassificationOptions options, string panelFingerprint) =>
+        SourceFingerprintCore(file, options, panelFingerprint, positions: true);
+
+    private static string SourceFingerprintCore(FamilyClusterFile file, EvidenceClassificationOptions options, string panelFingerprint, bool positions) =>
         HashJson(new { Algorithm = "Panel subclass assignment v2", NearestReviewed.Method, NearestReviewed.QueryCoverageMethod, NearestReviewed.ReferenceTieMethod,
-            Panel = panelFingerprint, Proteins = EvidenceClassifier.Fingerprint(file.MyExtendedFastaItems),
+            Panel = panelFingerprint, Proteins = EvidenceClassifier.Fingerprint(file.MyExtendedFastaItems, positions),
             file.PanelProteinAssignments, file.PanelProteinAssignmentsFingerprint, Options = options,
             ReferencePanel = file.EvidenceSource?.ReferencePanel });
 

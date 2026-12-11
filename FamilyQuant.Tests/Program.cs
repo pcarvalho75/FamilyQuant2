@@ -350,6 +350,7 @@ namespace FamilyQuant.Tests
             suite.Add(() => EvidenceStorageTests(workDir));
             suite.Add(() => DomainPositionTests(Path.Combine(workDir, "domain-positions")));
             suite.Add(() => DomainPositionFetchTests());
+            suite.Add(() => PositionsGroupingTests());
             suite.Add(() => WorldRulesTests());
             suite.Add(() => PanelSpreadsheetTests(Path.Combine(workDir, "panel-spreadsheet")));
             suite.Add(() => PanelImportGracefulTests(Path.Combine(workDir, "panel-import-graceful")));

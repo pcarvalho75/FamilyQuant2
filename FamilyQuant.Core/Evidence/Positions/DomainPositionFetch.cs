@@ -24,6 +24,8 @@ public sealed class DomainPositionFetchResult
     public DateTimeOffset FinishedUtc { get; init; }
     /// <summary>Requests sent again after a busy reply (HTTP 429 or 5xx), a timeout or a network failure.</summary>
     public int Retries { get; init; }
+    /// <summary>POS2: which grouping stamps were carried to the form without positions before positions were stored.</summary>
+    public string GroupingStamps { get; init; } = string.Empty;
     public IReadOnlyList<DomainPositionOutcome> Outcomes { get; init; } = Array.Empty<DomainPositionOutcome>();
 }
 
@@ -142,6 +144,11 @@ public static class DomainPositionFetch
             throw new InvalidDataException("The InterPro release changed between proteins (" + string.Join(", ", releases) + ")."
                 + (reuse != null ? " Reused positions may come from an older release; fetch without reuse." : string.Empty) + " No positions were applied.");
 
+        // POS2 (D168): positions feed no grouping decision, so the stamps over what grouping reads stay current.
+        var stamps = PanelAssignmentEvidenceStore.PrepareForPositions(file);
+        string grouping = string.Join("; ", new[] { stamps.Facts ? "assignment facts re-stamped" : "", stamps.SubclassLabels ? "subclass labels re-stamped" : "",
+            stamps.Tasks ? "confirmed task bound" : "" }.Where(text => text.Length > 0));
+
         for (int i = 0; i < groups.Count; i++)
         {
             var (positions, status) = fetched[i];
@@ -171,6 +178,7 @@ public static class DomainPositionFetch
         {
             Release = sources.All(s => !string.IsNullOrWhiteSpace(s.Release)) ? releases.SingleOrDefault() ?? string.Empty : string.Empty,
             StartedUtc = started, FinishedUtc = DateTimeOffset.UtcNow, Retries = retries,
+            GroupingStamps = grouping.Length > 0 ? grouping : "already without positions",
             Outcomes = outcomes.OrderBy(o => o.Protein, StringComparer.Ordinal).ToList(),
         };
     }
