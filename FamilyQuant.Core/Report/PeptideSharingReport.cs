@@ -12,8 +12,9 @@ public static class PeptideSharingReport
 {
     public const string Id = "peptide-sharing";
     public const string CsvFile = "peptide_sharing.csv";
+    public const string ProvenanceFile = "peptide_sharing_provenance.csv";
     public const string Title = "Protein-unique against family-unique signal";
-    public static readonly string[] Columns = { "basis", "scope", "rule", "statistic", "run", "numerator", "base", "value", "unit", "sample_sd", "available_runs", "value_fraction", "sample_sd_fraction", "definition", "homology_source", "attribution_source" };
+    public static readonly string[] Columns = { "basis", "scope", "rule", "statistic", "run", "numerator", "base", "value", "unit", "sample_sd", "available_runs", "value_fraction", "sample_sd_fraction" };
 
     public static IReadOnlyDictionary<int, string> Labels(PeptideSharingResult study, FamilyClusterFile project)
     {
@@ -62,7 +63,6 @@ public static class PeptideSharingReport
                 series.Basis, scope, series.Metric, statistic, run, Number(numerator), Number(denominator),
                 Display(statistic, run, value), series.Unit, Format(sd),
                 series.Runs.Count(r => r.Fraction.HasValue).ToString(CultureInfo.InvariantCulture), Number(value), Number(sd),
-                study.Method, study.DeNovoHitSource, study.FamilyAttributionSource,
             });
             if (series.AcrossRuns)
             {
@@ -75,6 +75,18 @@ public static class PeptideSharingReport
                 foreach (var reading in series.Runs) Emit("Per run", reading.Run, reading.Numerator, reading.Base, reading.Fraction, null);
             }
         }
+        return text.ToString();
+    }
+
+    /// <summary>Study-constant texts, once per export. Field keys keep the former column names.</summary>
+    public static string ProvenanceCsv(PeptideSharingResult study)
+    {
+        var text = new StringBuilder();
+        void Row(string field, string value) => text.Append(CsvFormatting.AlwaysQuoted(field)).Append(',').Append(CsvFormatting.AlwaysQuoted(value)).Append('\n');
+        Row("field", "value");
+        Row("definition", study.Method);
+        Row("homology_source", study.DeNovoHitSource);
+        Row("attribution_source", study.FamilyAttributionSource);
         return text.ToString();
     }
 
@@ -117,7 +129,7 @@ public static class PeptideSharingReport
     {
         var table = ReportCsvTable.Build(Id, Title, csv,
             "PSM only is the headline. PSM and de novo is supplementary. Percentage values use each run's measured envelope base; their sample SD is in percentage points. " +
-            "Family ratios are protein-unique / family-unique, with dimensionless ratio SD. Contaminant-only families and singleton assignment-conflict credit are separate. Assignment conflicts never appear as ordinary family credit or Others; multiple-family candidates remain shared. Per-run numerators, bases and exact fractions are in peptide_sharing.csv and its native workbook sheet. " +
+            "Family ratios are protein-unique / family-unique, with dimensionless ratio SD. Contaminant-only families and singleton assignment-conflict credit are separate. Assignment conflicts never appear as ordinary family credit or Others; multiple-family candidates remain shared. Per-run numerators, bases and exact fractions are in peptide_sharing.csv and its native workbook sheet. Study definition, de novo source and family source are written once in peptide_sharing_provenance.csv. " +
             "For the supplementary base, " + PeptideSharingStudy.DeNovoDefinition + ". Percentages print six decimal places; the largest residual bucket absorbs display rounding so the five closure rows sum to 100.000000%. Exact fractions are unchanged. Empty values are unavailable, including SD with fewer than two available runs.",
             "basis", "scope", "rule", "statistic", "value", "unit", "sample_sd", "available_runs");
         return table with
@@ -131,7 +143,11 @@ public static class PeptideSharingReport
     public static ReportResultPacket Apply(ReportResultPacket original, PeptideSharingResult study, IReadOnlyDictionary<int, string> labels)
     {
         string csv = Csv(study, labels);
-        var exports = new Dictionary<string, string>(original.CsvExports, StringComparer.Ordinal) { [CsvFile] = csv };
+        var exports = new Dictionary<string, string>(original.CsvExports, StringComparer.Ordinal)
+        {
+            [CsvFile] = csv,
+            [ProvenanceFile] = ProvenanceCsv(study),
+        };
         return new(original.Sections.Select(s => s.Id == ReportSectionIds.Results
             ? s with { Blocks = s.Blocks.Concat(new ReportBlock[] { Summary(csv), new ReportParagraph("peptide-sharing-method", study.Method + " " + study.DeNovoHitSource + " " + study.FamilyAttributionSource) }).ToArray() }
             : s).ToArray(), exports);
@@ -149,7 +165,9 @@ public static class PeptideSharingReport
         string word = Path.Combine(outputDirectory, "peptide_sharing.docx");
         var layout = ReportSupplementLayout.Apply(new ReportDocument { Title = Title, Sections = packet.Sections }, packet.CsvExports);
         var sheets = ReportTableSupplements.Complete(layout.Document, layout.Sheets);
-        File.WriteAllText(Path.Combine(outputDirectory, CsvFile), packet.CsvExports[CsvFile], new UTF8Encoding(false));
+        var utf8 = new UTF8Encoding(false);
+        File.WriteAllText(Path.Combine(outputDirectory, CsvFile), packet.CsvExports[CsvFile], utf8);
+        File.WriteAllText(Path.Combine(outputDirectory, ProvenanceFile), packet.CsvExports[ProvenanceFile], utf8);
         WordReportWriter.Write(word, layout.Document);
         ReportSupplementWorkbook.Write(ReportSupplementWorkbook.PathForReport(word), layout.Document, sheets);
         var html = HtmlReportPayloadBuilder.Build(layout.Document, sheets, wordFileName: Path.GetFileName(word));
