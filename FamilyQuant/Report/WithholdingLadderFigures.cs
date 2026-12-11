@@ -10,7 +10,8 @@ namespace FamilyQuant.Report;
 /// values go to the captions (<see cref="WithholdingLadder.RecoveryCaption"/>, <see cref="WithholdingLadder.LeakCaption"/>).
 /// Family, neutral and leak colours come from <see cref="FamilyColours"/>: the families' stored colours, its neutral greys
 /// for the other families, secondary text, rules and the neutral scale, and one warm palette accent for signal that moved
-/// to another family. Panel C's route colours are figure route colours, not family colours (<see cref="LadderRouteColours"/>).
+/// to another family. Panel C's route colours are figure route colours, not family colours (<see cref="LadderRouteColours"/>),
+/// with a hatch on the homology route.
 /// Text is the writer's default ink, regular weight except the panel letters, never below 7 pt.
 /// </summary>
 public static class WithholdingLadderFigures
@@ -25,7 +26,7 @@ public static class WithholdingLadderFigures
     private static readonly string WarmAccent = FamilyColours.Palette[1];
     private const string Minus = "−", Arrow = "→";
 
-    // KO1's one colour seam for panel C: figure route colours, not family colours (a gold ramp, see LadderRouteColours).
+    // KO1's one colour seam for panel C: figure route colours, not family colours (see LadderRouteColours).
     public static IReadOnlyList<string> RouteColours { get; } = new[] { LadderRouteColours.Exact, LadderRouteColours.Homology, LadderRouteColours.DeNovo };
     private static readonly string RouteExact = RouteColours[0], RouteHomology = RouteColours[1], RouteDeNovo = RouteColours[2];
 
@@ -33,6 +34,21 @@ public static class WithholdingLadderFigures
         byte.Parse(hex.Substring(1, 2), NumberStyles.HexNumber, CultureInfo.InvariantCulture),
         byte.Parse(hex.Substring(3, 2), NumberStyles.HexNumber, CultureInfo.InvariantCulture),
         byte.Parse(hex.Substring(5, 2), NumberStyles.HexNumber, CultureInfo.InvariantCulture)));
+
+    /// <summary>Panel C's route names, in the order of <see cref="RouteColours"/>, then the outlined rest of the bar.</summary>
+    public static IReadOnlyList<string> RouteLabels { get; } = new[] { "identified, target kept", "homology", "de novo", "not recovered" };
+
+    private const double HatchStep = 3, HatchWidth = .4;
+
+    /// <summary>The homology route's fine diagonal hatch over a filled box: lines rising to the right, clipped to it.</summary>
+    private static void Hatch(PublicationFigure figure, double x, double y, double width, double height)
+    {
+        for (double c = -height + HatchStep / 2; c < width; c += HatchStep)
+        {
+            double from = Math.Max(0, c), to = Math.Min(width, height + c);
+            if (to > from) figure.Line(x + from, y + height - (from - c), x + to, y + height - (to - c), LadderRouteColours.HomologyHatch, HatchWidth);
+        }
+    }
 
     /// <summary>The colour of a number printed on a route fill: white where it keeps 4.5:1, else the ink.</summary>
     public static string RouteNumberColour(string fill) =>
@@ -124,7 +140,7 @@ public static class WithholdingLadderFigures
     /// Panel A, recovery per family against the ladder step: the other families' interquartile band and median drawn
     /// first, then one line per drawn family in its colour (run means, SD whiskers), labelled at its end with its
     /// abbreviation and last-step value (stacked with leader lines). Panel C, under the same steps: all families' pooled
-    /// signal still credited to the same family, split into exact containment, homology and de novo.
+    /// signal still credited to the same family, split into identified with a target kept, homology and de novo.
     /// </summary>
     public static PublicationFigure Recovery(WithholdingLadderResult result, WithholdingFigureUnits units, PublicationSize size,
         string? panel = "A", string? routePanel = "C")
@@ -136,7 +152,18 @@ public static class WithholdingLadderFigures
         var (left, right) = Plot(units, size);
         double top = 30, bottom = top + (narrow ? 150 : 170);
         double routeTop = bottom + 54, routeBottom = routeTop + (narrow ? 72 : 90);
-        double heightMm = ((routePanel == null ? bottom + 30 : routeBottom) + 44) * 25.4 / 72;
+        // Panel C's key: swatches in a row from the plot's left edge, wrapped when the row is wider than the figure.
+        var keys = new List<(double X, int Row)>();
+        double keyAt = left - 18;
+        foreach (string label in RouteLabels)
+        {
+            int row = keys.Count == 0 ? 0 : keys[^1].Row;
+            if (keys.Count > 0 && keyAt + 11 + Width(label) > WidthPoints(size) - 4) { row++; keyAt = left - 18; }
+            keys.Add((keyAt, row));
+            keyAt += 11 + Width(label) + 10;
+        }
+        double keyRows = routePanel == null ? 0 : (keys[^1].Row + 1) * 11;
+        double heightMm = ((routePanel == null ? bottom + 30 : routeBottom + keyRows - 11) + 44) * 25.4 / 72;
         var figure = new PublicationFigure(size, heightMm, "Recovery per family across the withholding ladder");
         double X(int i) => steps.Count == 1 ? (left + right) / 2 : left + (right - left) * i / (steps.Count - 1);
         double Y(double fraction) => bottom - (bottom - top) * Math.Clamp(fraction, 0, 1);
@@ -220,7 +247,7 @@ public static class WithholdingLadderFigures
             for (int i = 0; i < steps.Count; i++)
             {
                 var split = WithholdingLadder.RouteSplit(result, steps[i].Index, families);
-                double[] parts = { split.Exact.Mean ?? 0, split.Homology.Mean ?? 0, split.DeNovo.Mean ?? 0 };
+                double[] parts = { split.Kept.Mean ?? 0, split.Homology.Mean ?? 0, split.DeNovo.Mean ?? 0 };
                 double from = 0, beside = double.PositiveInfinity;
                 double barLeft = X(i) - barWidth / 2;
                 figure.Path(Rect(barLeft, R(1), barWidth, R(0) - R(1)), Paper, RuleColour, .35);
@@ -229,8 +256,15 @@ public static class WithholdingLadderFigures
                     if (parts[k] <= 0) continue;
                     double low = R(from), high = R(from + parts[k]);
                     figure.Path(Rect(barLeft, high, barWidth, low - high), shades[k]);
+                    if (shades[k] == RouteHomology) Hatch(figure, barLeft, high, barWidth, low - high);
                     string value = WithholdingLadder.CellPercent(parts[k]);
-                    if (low - high >= Points + 1) Write(figure, barLeft + barWidth / 2, (low + high) / 2 + 2.5, value, "middle", RouteNumberColour(shades[k]));
+                    if (low - high >= Points + 1)
+                    {
+                        // On the hatch the number sits on a knockout of the fill.
+                        if (shades[k] == RouteHomology)
+                            figure.Path(Rect(barLeft + barWidth / 2 - Width(value) / 2 - 1.5, (low + high) / 2 + 2.5 - Points * .8, Width(value) + 3, Points), shades[k]);
+                        Write(figure, barLeft + barWidth / 2, (low + high) / 2 + 2.5, value, "middle", RouteNumberColour(shades[k]));
+                    }
                     else
                     {
                         double y = Math.Min((low + high) / 2 + 2.5, beside - Points - 1);
@@ -240,18 +274,19 @@ public static class WithholdingLadderFigures
                     from += parts[k];
                 }
             }
-            double keyY = routeBottom + 14, keyX = left - 18;
-            foreach (var (shade, label) in new[] { (shades[0], "exact containment"), (shades[1], "homology"), (shades[2], "de novo"), (Paper, "not recovered") })
+            string[] keyShades = { shades[0], shades[1], shades[2], Paper };
+            for (int k = 0; k < keys.Count; k++)
             {
-                figure.Path(Rect(keyX, keyY - 6, 8, 7), shade, RuleColour, .35);
-                figure.Text(keyX + 11, keyY, label, Points, fill: Secondary);
-                keyX += 11 + Width(label) + 10;
+                double keyX = keys[k].X, keyY = routeBottom + 14 + 11 * keys[k].Row;
+                figure.Path(Rect(keyX, keyY - 6, 8, 7), keyShades[k], RuleColour, .35);
+                if (keyShades[k] == RouteHomology) Hatch(figure, keyX, keyY - 6, 8, 7);
+                figure.Text(keyX + 11, keyY, RouteLabels[k], Points, fill: Secondary);
             }
         }
 
         if (units.Others.Count > 0)
         {
-            double y = routePanel == null ? bottom + 42 : routeBottom + 27;
+            double y = routePanel == null ? bottom + 42 : routeBottom + 16 + keyRows;
             Dashed(figure, left - 18, y - 2.5, left - 4, y - 2.5, Other, 1);
             figure.Text(left, y, Fit("other families (n = " + Count(units.Others.Count) + "), pooled", WidthPoints(size) - left - 4), Points, fill: Secondary);
         }

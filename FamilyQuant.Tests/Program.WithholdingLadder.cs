@@ -304,55 +304,51 @@ internal static partial class Program
         return rows;
     }
 
-    // Machado, Oliveira and Fernandes (2009) full-severity matrices on linear sRGB, encoded again: the simulation the
-    // RC1a-3 palette test uses, with its floors (CIE76 30 in normal vision, 25 under each simulation).
-    private static System.Windows.Media.SolidColorBrush LadderSimulated(string hex, bool? protanopia)
+    /// <summary>CIE L* of an sRGB colour under D65, the lightness ChartPalette's CIE76 distance uses.</summary>
+    private static double LadderLightness(string hex)
     {
-        byte Hex(int at) => byte.Parse(hex.Substring(at, 2), NumberStyles.HexNumber, CultureInfo.InvariantCulture);
-        if (protanopia == null) return new(System.Windows.Media.Color.FromRgb(Hex(1), Hex(3), Hex(5)));
-        double[,] matrix = protanopia.Value ? new double[,] { { .152286, 1.052583, -.204868 }, { .114503, .786281, .099216 }, { -.003882, -.048116, 1.051998 } }
-            : new double[,] { { .367322, .860646, -.227968 }, { .280085, .672501, .047413 }, { -.011820, .042940, .968881 } };
-        double[] rgb = new[] { 1, 3, 5 }.Select(i => Hex(i) / 255d).Select(v => v <= .04045 ? v / 12.92 : Math.Pow((v + .055) / 1.055, 2.4)).ToArray();
-        byte Channel(int channel)
+        double Linear(int at)
         {
-            double linear = Math.Clamp(Enumerable.Range(0, 3).Sum(i => matrix[channel, i] * rgb[i]), 0, 1);
-            double encoded = linear <= .0031308 ? 12.92 * linear : 1.055 * Math.Pow(linear, 1 / 2.4) - .055;
-            return (byte)Math.Round(encoded * 255);
+            double v = byte.Parse(hex.Substring(at, 2), NumberStyles.HexNumber, CultureInfo.InvariantCulture) / 255d;
+            return v <= .04045 ? v / 12.92 : Math.Pow((v + .055) / 1.055, 2.4);
         }
-        return new(System.Windows.Media.Color.FromRgb(Channel(0), Channel(1), Channel(2)));
+        double y = .2126729 * Linear(1) + .7151522 * Linear(3) + .0721750 * Linear(5);
+        return 116 * (y > 216.0 / 24389 ? Math.Cbrt(y) : 841.0 / 108 * y + 4.0 / 29) - 16;
     }
 
-    /// <summary>M8: panel C's gold route colours against every family colour the figure can draw (RC1a-3 values and this
-    /// branch's palette), in normal vision and under simulated protanopia and deuteranopia; numbers on fills at 4.5:1.</summary>
-    private static void LadderRouteColourTests()
+    /// <summary>M10: panel C's route encodings. Decision (desk M10, from the manuscript session, option b): for route
+    /// encodings the redundant cue is the hatch, not the family dE floor, so routes are not held to the family floor; the
+    /// floor stays in force for family colours. Numbers keep 4.5:1 on every fill (ink on homology), the homology hatch is
+    /// drawn in the bar and in the key, and homology, de novo and the white "not recovered" box stay apart in lightness.</summary>
+    private static void LadderRouteColourTests(string routeSvg)
     {
-        string[] families = new[] { "#0072B2", "#EE6C2B", "#573CDD", "#22C38E", "#882255", "#1CB6C4", "#763E19" }
-            .Concat(FamilyColours.Palette.Take(8)).Distinct().ToArray();
         IReadOnlyList<string> routes = FamilyQuant.Report.WithholdingLadderFigures.RouteColours;
-        string[] names = { "exact containment", "homology", "de novo" };
-        double Distance(string a, string b, bool? protanopia) => ChartPalette.PerceptualDistance(LadderSimulated(a, protanopia), LadderSimulated(b, protanopia));
-        var contrast = routes.Select(r => ChartPalette.ContrastRatio(LadderSimulated(FamilyQuant.Report.WithholdingLadderFigures.RouteNumberColour(r), null),
-            LadderSimulated(r, null))).ToArray();
-        Check("KO1 panel C numbers keep at least 4.5:1 on every route fill", contrast.All(c => c >= 4.5),
-            string.Join("; ", names.Select((n, i) => n + " " + contrast[i].ToString("F2", CultureInfo.InvariantCulture))));
-        var report = new List<string>();
-        bool clear = true;
-        foreach (var (mode, simulation, floor) in new[] { ("normal", (bool?)null, 30.0), ("protanopia", true, 25.0), ("deuteranopia", false, 25.0) })
-            for (int r = 0; r < routes.Count; r++)
-            {
-                var nearest = families.Select(f => (Family: f, Distance: Distance(routes[r], f, simulation))).OrderBy(x => x.Distance).First();
-                clear &= nearest.Distance >= floor;
-                report.Add(names[r] + " " + mode + " " + nearest.Distance.ToString("F1", CultureInfo.InvariantCulture) + " to " + nearest.Family);
-            }
-        Check("KO1 panel C route colours clear CIE76 30 against every family colour, and 25 under simulated protanopia and deuteranopia", clear, string.Join("; ", report));
-        double[] apart = new bool?[] { null, true, false }.Select(m => Distance(routes[1], routes[2], m)).ToArray();
-        Check("KO1 homology and de novo stay apart: CIE76 30 in normal vision, 25 under both simulations",
-            apart[0] >= 30 && apart[1] >= 25 && apart[2] >= 25, string.Join("; ", apart.Select(a => a.ToString("F1", CultureInfo.InvariantCulture))));
-        Console.WriteLine("KO1 route colours " + string.Join(", ", names.Select((n, i) => n + " " + routes[i] + " (numbers "
-            + FamilyQuant.Report.WithholdingLadderFigures.RouteNumberColour(routes[i]) + ", " + contrast[i].ToString("F2", CultureInfo.InvariantCulture) + ":1)")));
-        Console.WriteLine("KO1 route nearest family colour: " + string.Join("; ", report));
-        Console.WriteLine("KO1 homology vs de novo: normal " + apart[0].ToString("F1", CultureInfo.InvariantCulture) + ", protanopia "
-            + apart[1].ToString("F1", CultureInfo.InvariantCulture) + ", deuteranopia " + apart[2].ToString("F1", CultureInfo.InvariantCulture));
+        IReadOnlyList<string> names = FamilyQuant.Report.WithholdingLadderFigures.RouteLabels;
+        System.Windows.Media.SolidColorBrush Brush(string hex) => new(System.Windows.Media.Color.FromRgb(
+            byte.Parse(hex.Substring(1, 2), NumberStyles.HexNumber, CultureInfo.InvariantCulture),
+            byte.Parse(hex.Substring(3, 2), NumberStyles.HexNumber, CultureInfo.InvariantCulture),
+            byte.Parse(hex.Substring(5, 2), NumberStyles.HexNumber, CultureInfo.InvariantCulture)));
+        string Number(string fill) => FamilyQuant.Report.WithholdingLadderFigures.RouteNumberColour(fill);
+        double[] contrast = routes.Select(r => ChartPalette.ContrastRatio(Brush(Number(r)), Brush(r))).ToArray();
+        string F(double v, string format = "F1") => v.ToString(format, CultureInfo.InvariantCulture);
+        Check("KO1 panel C numbers keep at least 4.5:1 on every route fill, ink on the homology gold",
+            contrast.All(c => c >= 4.5) && Number(LadderRouteColours.Homology) == LadderRouteColours.Exact && Number(LadderRouteColours.Exact) == "#FFFFFF",
+            string.Join("; ", routes.Select((r, i) => names[i] + " " + r + " numbers " + Number(r) + " " + F(contrast[i], "F2") + ":1")));
+        int hatches = System.Text.RegularExpressions.Regex.Matches(routeSvg, "<line [^>]*stroke=\"" + LadderRouteColours.HomologyHatch + "\" stroke-width=\"0.4\"").Count;
+        Check("KO1 the homology route carries a fine low-contrast diagonal hatch, in the bars and in the key",
+            hatches >= 3 && ChartPalette.ContrastRatio(Brush(LadderRouteColours.HomologyHatch), Brush(LadderRouteColours.Homology)) < 2,
+            hatches + " hatch lines; hatch to fill " + F(ChartPalette.ContrastRatio(Brush(LadderRouteColours.HomologyHatch), Brush(LadderRouteColours.Homology)), "F2") + ":1");
+        const string White = "#FFFFFF";
+        var pairs = new[] { ("homology", LadderRouteColours.Homology, "de novo", LadderRouteColours.DeNovo), ("de novo", LadderRouteColours.DeNovo, "not recovered", White),
+            ("homology", LadderRouteColours.Homology, "not recovered", White), ("target kept", LadderRouteColours.Exact, "homology", LadderRouteColours.Homology) };
+        var measured = pairs.Select(p => (Text: p.Item1 + " vs " + p.Item3, DeltaE: ChartPalette.PerceptualDistance(Brush(p.Item2), Brush(p.Item4)),
+            DeltaL: Math.Abs(LadderLightness(p.Item2) - LadderLightness(p.Item4)))).ToArray();
+        Check("KO1 homology, de novo and the white box stay apart in normal vision: CIE76 at least 30 and L* at least 20 apart",
+            measured.All(m => m.DeltaE >= 30 && m.DeltaL >= 20),
+            string.Join("; ", measured.Select(m => m.Text + " CIE76 " + F(m.DeltaE) + ", dL* " + F(m.DeltaL))));
+        Console.WriteLine("KO1 route colours " + string.Join(", ", routes.Select((r, i) => names[i] + " " + r + " (L* " + F(LadderLightness(r)) + ", numbers "
+            + Number(r) + " " + F(contrast[i], "F2") + ":1)")) + "; hatch " + LadderRouteColours.HomologyHatch + " (L* " + F(LadderLightness(LadderRouteColours.HomologyHatch)) + ")");
+        Console.WriteLine("KO1 route separation: " + string.Join("; ", measured.Select(m => m.Text + " CIE76 " + F(m.DeltaE) + ", dL* " + F(m.DeltaL))));
     }
 
     private static string SvgTexts(string svg) =>
@@ -453,18 +449,18 @@ internal static partial class Program
             result.Counts.All(c => c.IdentifiedContainedInFullDatabase == 10 && c.IdentifiedSequences == 12)
             && result.Leak.Where(c => c.Step == 1 && c.FromFamily == 1).All(c => c.IdentifiedContained + c.IdentifiedNotContained == 0),
             string.Join(",", result.Counts.Select(c => c.IdentifiedContainedInFullDatabase + "/" + c.IdentifiedSequences)));
-        // KO1-fig5: the identified rule credits the variant to A1 through its best homologous window while A1 remains, so
-        // its signal is identified on the rule but not contained; panel C folds it into homology and the table gives it apart.
+        // KO1-fig5: the identified rule credits the variant to A1 through its best homologous window while A1 remains, so its
+        // signal is on the target-kept route but not contained; the route keeps it (desk M10 rename branch) and measures it apart.
         WithholdingLeakCell FullCell(int run) => result.Leak.Single(c => c.Step == 0 && c.FromFamily == 1 && c.Run == result.Runs[run]);
         double PooledBase(int step, int run) => result.Leak.Where(c => c.Step == step && c.Run == result.Runs[run]).GroupBy(c => c.FromFamily).Sum(g => g.First().BaseSignal);
         var fullSplit = WithholdingLadder.RouteSplit(result, 0, result.Families.Select(f => f.FamilyUserId).ToHashSet());
-        Check("KO1 an identified peptide no remaining protein contains is not exact containment: kept on the rule, credited through a homolog, folded into homology",
+        Check("KO1 an identified peptide no remaining protein contains stays on the target-kept route and is measured apart as not contained",
             FullCell(0).IdentifiedContained == 100 && FullCell(0).IdentifiedNotContained == 10 && FullCell(0).DeNovo == 40
             && FullCell(1).IdentifiedContained == 120 && FullCell(1).IdentifiedNotContained == 20 && FullCell(1).DeNovo == 60
             && result.Counts.Single(c => c.Step == 0).IdentifiedKeptNotContainedSequences == 1 && result.Counts.Single(c => c.Step == 1).IdentifiedKeptNotContainedSequences == 0
             && KoNear(fullSplit.KeptNotContained.Mean!.Value, (10 / PooledBase(0, 0) + 20 / PooledBase(0, 1)) / 2)
-            && fullSplit.AllWithheld.Mean == 0 && KoNear(fullSplit.Homology.Mean!.Value, fullSplit.KeptNotContained.Mean!.Value)
-            && KoNear(fullSplit.Exact.Mean!.Value + fullSplit.Homology.Mean!.Value + fullSplit.DeNovo.Mean!.Value, 1),
+            && fullSplit.Homology.Mean == 0 && fullSplit.Kept.Mean > fullSplit.KeptNotContained.Mean
+            && KoNear(fullSplit.Kept.Mean!.Value + fullSplit.DeNovo.Mean!.Value, 1),
             FullCell(0).IdentifiedContained + "/" + FullCell(0).IdentifiedNotContained + "/" + FullCell(0).DeNovo + "; "
             + string.Join(",", result.Counts.Select(c => c.IdentifiedKeptNotContainedSequences)));
         WithholdingRecallSummary? recall = result.RecallSummary.SingleOrDefault(r => r.Step == 1 && r.FamilyUserId == 1);
@@ -540,13 +536,13 @@ internal static partial class Program
             SvgTexts(bandSvg) + " || " + SvgTexts(pooledSvg));
         Check("KO1 panel A names the entries each step withholds; panel C splits the recovered signal by route",
             bandSvg.Contains(">\u22125 entries<", StringComparison.Ordinal) && bandSvg.Contains(">\u22127 of 15<", StringComparison.Ordinal)
-            && bandSvg.Contains(">C</text>", StringComparison.Ordinal) && bandSvg.Contains(">exact containment<", StringComparison.Ordinal)
+            && bandSvg.Contains(">C</text>", StringComparison.Ordinal) && bandSvg.Contains(">identified, target kept<", StringComparison.Ordinal)
             && bandSvg.Contains(">homology<", StringComparison.Ordinal));
         var split = WithholdingLadder.RouteSplit(result, 1, result.Families.Select(f => f.FamilyUserId).ToHashSet());
         double SameFamily(int run) => result.Leak.Where(c => c.Step == 1 && c.Run == result.Runs[run] && c.ToFamily == c.FromFamily).Sum(c => c.Signal)
             / result.Leak.Where(c => c.Step == 1 && c.Run == result.Runs[run]).GroupBy(c => c.FromFamily).Sum(g => g.First().BaseSignal);
         Check("KO1 panel C's route split adds up to every family's signal kept in its own family, pooled per run",
-            KoNear(split.Exact.Mean!.Value + split.Homology.Mean!.Value + split.DeNovo.Mean!.Value, (SameFamily(0) + SameFamily(1)) / 2)
+            KoNear(split.Kept.Mean!.Value + split.Homology.Mean!.Value + split.DeNovo.Mean!.Value, (SameFamily(0) + SameFamily(1)) / 2)
             && split.Homology.Mean > 0);
         Check("KO1 panel B: one map per step, the leak of 1% or more lettered and its destination named, contaminants left out when empty",
             new[] { ">Species", ">Genus", ">Subfamily", ">100 a<", "CCC \u2192 F3 100%" }.All(t => pooledSvg.Contains(t, StringComparison.Ordinal))
@@ -569,7 +565,7 @@ internal static partial class Program
             WithholdingLadder.FamilyFigureName(curation, manifest, 3) == "Receiving toxin" && WithholdingLadder.FamilyFigureName(curation, manifest, 1) == "Recovered toxin"
             && WithholdingLadder.FamilyFigureName(twins, new QuantManifest(), 22) == "Twin toxin (P0DTW2)",
             WithholdingLadder.FamilyFigureName(curation, manifest, 3) + " / " + WithholdingLadder.FamilyFigureName(twins, new QuantManifest(), 22));
-        LadderRouteColourTests();
+        LadderRouteColourTests(bandSvg);
         // KO1-fig5: a column is left out only when every cell of its map is exactly 0, the same rule for shared and contaminants.
         var oneUnit = new WithholdingFigureUnits(new[]
         {
@@ -592,18 +588,18 @@ internal static partial class Program
             Columns(1, 0) + " | " + Columns(0, 1) + " | " + Columns(1e-9, 1e-9) + " | " + Columns(0, 0));
         string unitRecoveryCaption = WithholdingLadder.RecoveryCaption(result, twoUnits);
         string unitLeakCaption = WithholdingLadder.LeakCaption(result, threeUnits, step => FamilyQuant.Report.WithholdingLadderFigures.LeakColumns(result, threeUnits, step), f => "F" + f);
-        Check("KO1 captions state the rounding, that printed values may not add up to 100, and the homology route's two parts; no 0.5% column rule",
+        Check("KO1 captions state the rounding, that printed values may not add up to 100, and the target-kept route with its uncontained part; no 0.5% column rule",
             unitRecoveryCaption.Contains("halves rounded away from zero", StringComparison.Ordinal) && unitRecoveryCaption.Contains("may not add up to 100", StringComparison.Ordinal)
-            && unitRecoveryCaption.Contains("  target kept, not contained", StringComparison.Ordinal) && unitRecoveryCaption.Contains("  every target withheld", StringComparison.Ordinal)
-            && !unitRecoveryCaption.Contains("still contained in a remaining protein", StringComparison.Ordinal)
+            && unitRecoveryCaption.Contains("\r\nidentified, target kept ", StringComparison.Ordinal) && unitRecoveryCaption.Contains("\r\n  of which not contained ", StringComparison.Ordinal)
+            && !unitRecoveryCaption.Contains("exact containment", StringComparison.Ordinal)
             && unitLeakCaption.Contains("may not add up to 100", StringComparison.Ordinal) && !unitLeakCaption.Contains("below 0.5% in every cell", StringComparison.Ordinal),
             unitRecoveryCaption + "\n" + unitLeakCaption);
         // Without the uncontained variant that part is exactly 0 at every step: the caption says so and drops its rows.
         string containedCaption = WithholdingLadder.RecoveryCaption(WithholdingLadder.Run(rows.Where(r => r.Sequence != KoP12Variant).ToList(),
             manifest, curation, plan), twoUnits);
         Check("KO1 when no kept identified signal is uncontained at any step, the caption says it is exactly 0 and gives no rows for it",
-            containedCaption.Contains("the first is exactly 0 at every step here", StringComparison.Ordinal)
-            && !containedCaption.Contains("target kept, not contained", StringComparison.Ordinal) && containedCaption.Contains("\r\nhomology ", StringComparison.Ordinal),
+            containedCaption.Contains("is exactly 0 at every step here", StringComparison.Ordinal)
+            && !containedCaption.Contains("of which not contained", StringComparison.Ordinal) && containedCaption.Contains("\r\nidentified, target kept ", StringComparison.Ordinal),
             containedCaption);
         Check("KO1 heat map rows add up to one with other families pooled",
             WithholdingLadder.LeakHeatMap(result, 2).Rows.All(r => KoNear(r.Means.Sum(m => m ?? 0), 1)));

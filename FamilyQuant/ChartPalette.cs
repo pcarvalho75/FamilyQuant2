@@ -396,18 +396,19 @@ namespace FamilyQuant
     }
 
     /// <summary>
-    /// The withholding ladder's panel C route colours: figure route colours, not family colours. A gold ramp, the one hue
-    /// family kept out of the family colours ("rescue = gold"): exact containment in ink, homology a saturated gold, de
-    /// novo a pale gold; "not recovered" is an outlined white box. Against every family colour the ladder figure can draw
-    /// (RC1a and RC1a-3 values) each clears CIE76 30 in normal vision and 25 under the Machado 2009 protanopia and
-    /// deuteranopia simulations, and homology and de novo clear the same floors against each other. A darker gold cannot:
-    /// under both simulations it meets the orange and brown family colours. Ink is #111111 because #1A1A1A falls to 23 against
-    /// the wine family colour under protanopia. Numbers are white on ink and ink on the golds (contrast at least 4.5:1).
+    /// The withholding ladder's panel C route colours: figure route colours, not family colours. Decision (desk M10, from
+    /// the manuscript session, option b): for route encodings the redundant cue is the hatch, not the family dE floor,
+    /// which stays in force for family colours. Identified, target kept in ink with white numbers; homology a dark gold
+    /// with a fine, low-contrast diagonal hatch and ink numbers (5.20:1) on a knockout of the fill; de novo a pale gold of
+    /// the same hue with ink numbers (10.5:1), at L* 78.1 between the homology gold (L* 56.0; CIE76 37.1) and the white
+    /// "not recovered" box (CIE76 37.0).
     /// </summary>
     public static class LadderRouteColours
     {
         public const string Exact = "#111111";
-        public const string Homology = "#FDCC01";
-        public const string DeNovo = "#FDE88F";
+        public const string Homology = "#B07D12";
+        /// <summary>The homology hatch: the gold darkened (L* 45.4, CIE76 14.2 from the fill, contrast 1.46:1).</summary>
+        public const string HomologyHatch = "#8D640E";
+        public const string DeNovo = "#DEBC8B";
     }
 }
