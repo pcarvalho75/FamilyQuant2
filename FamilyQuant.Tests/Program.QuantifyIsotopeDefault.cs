@@ -48,6 +48,12 @@ internal static partial class Program
         Check("T6 an older three-isotope manifest does not restore three into the next Quantify request",
             reopened.IsotopeCeiling == 6 && reopened.IsotopeCount == 6 && reopened.MinPointsForQuant == 3
             && before == JsonSerializer.Serialize(stored));
+        var recorded = new QuantManifest { IsotopeCount = 6, MinPointsForQuant = 5 };
+        string recordedBefore = JsonSerializer.Serialize(recorded);
+        var restored = new ComputeXicViewModel("fixture", recorded);
+        Check("a recorded six and five restores as six and five",
+            restored.IsotopeCeiling == 6 && restored.IsotopeCount == 6 && restored.MinPointsForQuant == 5
+            && recordedBefore == JsonSerializer.Serialize(recorded));
         var host = OffscreenProofWindow(new ComputeXicWindow("fixture", stored));
         host.Show();
         try
