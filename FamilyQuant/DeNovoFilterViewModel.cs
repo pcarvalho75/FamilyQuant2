@@ -59,18 +59,23 @@ public sealed class DeNovoFilterViewModel : ScreenViewModel
     public DeNovoFilterViewModel(QuantManifest? manifest = null)
     {
         var inputs = manifest?.DeNovoInputs ?? new();
-        bool only = inputs.Any(i => i.SourceId == DeNovoSource.DenovoOnly.Id);
-        bool all = inputs.Any(i => i.SourceId == DeNovoSource.DeNovoAll.Id);
-        bool dn = inputs.Any(i => i.SourceId == DeNovoSource.DeepNovo.Id);
+        var sourceScores = manifest?.DeNovoSourceScoreDistributions ?? new();
+        var sourceIds = inputs.Select(input => input.SourceId).Concat(sourceScores.Select(source => source.SourceId)).ToHashSet();
+        bool only = sourceIds.Contains(DeNovoSource.DenovoOnly.Id);
+        bool all = sourceIds.Contains(DeNovoSource.DeNovoAll.Id);
+        bool dn = sourceIds.Contains(DeNovoSource.DeepNovo.Id);
         applyingProposal = true;
         ModeTag = dn ? only ? "union-only-deepnovo" : all ? "union-all-deepnovo" : "deepnovo"
             : all ? "peaks-all" : "peaks-only";
         applyingProposal = false;
-        sourceChosen = inputs.Count > 0;
+        sourceChosen = sourceIds.Count > 0 || manifest?.DeNovoScoreDistribution != null;
         var p = inputs.FirstOrDefault(i => i.SourceId == DeNovoSource.DenovoOnly.Id || i.SourceId == DeNovoSource.DeNovoAll.Id);
         var d = inputs.FirstOrDefault(i => i.SourceId == DeNovoSource.DeepNovo.Id);
-        if (p != null) PeaksMinimumAlc = p.MinimumConfidence.ToString("0.###", CultureInfo.InvariantCulture);
-        if (d != null) DeepNovoMinimumScore = d.MinimumConfidence.ToString("0.###", CultureInfo.InvariantCulture);
+        double? peaksConfidence = p?.MinimumConfidence ?? sourceScores.FirstOrDefault(source => source.SourceId == DeNovoSource.DenovoOnly.Id
+            || source.SourceId == DeNovoSource.DeNovoAll.Id)?.MinimumConfidence ?? (!dn ? manifest?.DeNovoScoreDistribution?.MinAverageLocalConfidence : null);
+        double? deepConfidence = d?.MinimumConfidence ?? sourceScores.FirstOrDefault(source => source.SourceId == DeNovoSource.DeepNovo.Id)?.MinimumConfidence;
+        if (peaksConfidence.HasValue) PeaksMinimumAlc = peaksConfidence.Value.ToString("0.###", CultureInfo.InvariantCulture);
+        if (deepConfidence.HasValue) DeepNovoMinimumScore = deepConfidence.Value.ToString("0.###", CultureInfo.InvariantCulture);
         var saved = manifest?.DeNovoSourceScoreDistributions.FirstOrDefault();
         if (saved != null)
         {
