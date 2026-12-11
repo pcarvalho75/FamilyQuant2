@@ -194,7 +194,7 @@ public static class ShortWindowSensitivityFigure
         else
         {
             string[] missing = points.GroupBy(p => (p.Series, p.Group)).Where(g => g.All(p => !p.Value.HasValue))
-                .Select(g => g.Key.Group + " unavailable").ToArray();
+                .Select(g => g.Key.Series + " " + g.Key.Group + " unavailable").ToArray();
             for (int i = 0; i < missing.Length; i++)
                 figure.Text(left + width / 2, top + height / 2 + i * (font + 2), missing[i], font, "middle", FamilyColours.PublicationMuted);
         }
@@ -207,6 +207,11 @@ public static class ShortWindowSensitivityFigure
         string NA(double? value) => value is null ? "NA" : value < 0 ? "'" + value.Value.ToString("R", CultureInfo.InvariantCulture) : value.Value.ToString("R", CultureInfo.InvariantCulture);
         string D(decimal value) => value.ToString("G29", CultureInfo.InvariantCulture);
         string I(int value) => value.ToString(CultureInfo.InvariantCulture);
+        string G(string? value)
+        {
+            string text = value ?? "";
+            return text.Length > 0 && "=+-@".IndexOf(text[0]) >= 0 ? "'" + text : text;
+        }
         static IReadOnlyList<IReadOnlyDictionary<string, string>> Read(string path) => PublicationFigureSourceData.Read(File.ReadAllText(path));
         static void Equal(IReadOnlyDictionary<string, string> row, string field, string expected, string path, int index)
         {
@@ -248,9 +253,9 @@ public static class ShortWindowSensitivityFigure
             Equal(row, "genus_wrong_family_percent", NA(p.GenusWrongPercent), projectCurvePath, i);
             Equal(row, "genus_runs", I(p.GenusRuns), projectCurvePath, i);
             Equal(row, "largest_family_change_pp", NA(p.LargestFamilyChangePoints), projectCurvePath, i);
-            Equal(row, "largest_family_key", p.LargestFamilyKey, projectCurvePath, i);
+            Equal(row, "largest_family_key", G(p.LargestFamilyKey), projectCurvePath, i);
             Equal(row, "largest_measured_family_change_pp", NA(p.LargestMeasuredFamilyChangePoints), projectCurvePath, i);
-            Equal(row, "genus_status", p.GenusStatus, projectCurvePath, i);
+            Equal(row, "genus_status", G(p.GenusStatus), projectCurvePath, i);
         }
         int familyCount = project.Points.Sum(p => p.Families.Count);
         var familyRows = Read(familyMeanPath);
@@ -260,11 +265,11 @@ public static class ShortWindowSensitivityFigure
             foreach (var family in point.Families)
             {
                 var row = familyRows[index]; CheckProjectRow(row, point.Cut, familyMeanPath, index);
-                Equal(row, "family_key", family.Key, familyMeanPath, index);
-                Equal(row, "label", family.Label, familyMeanPath, index);
+                Equal(row, "family_key", G(family.Key), familyMeanPath, index);
+                Equal(row, "label", G(family.Label), familyMeanPath, index);
                 Equal(row, "study_family_id", I(family.FamilyId), familyMeanPath, index);
-                Equal(row, "source_user_ids", string.Join(";", family.SourceUserIds), familyMeanPath, index);
-                Equal(row, "kind", family.Kind, familyMeanPath, index);
+                Equal(row, "source_user_ids", G(string.Join(";", family.SourceUserIds)), familyMeanPath, index);
+                Equal(row, "kind", G(family.Kind), familyMeanPath, index);
                 Equal(row, "stored_assigned_mean_percent", NA(100 * family.StoredMean), familyMeanPath, index);
                 Equal(row, "assigned_mean_percent", NA(100 * family.Mean), familyMeanPath, index);
                 Equal(row, "assigned_sample_sd_percent", NA(100 * family.SampleSd), familyMeanPath, index);

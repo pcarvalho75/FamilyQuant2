@@ -186,7 +186,7 @@ public static class ShortWindowProjectSensitivity
         return result;
     }
 
-    private static bool Same(double? a, double? b) => a.HasValue == b.HasValue && (!a.HasValue || Math.Abs(a.Value - b!.Value) <= 1e-12);
+    private static bool Same(double? a, double? b) => a.HasValue == b.HasValue && (!a.HasValue || a.Value == b!.Value);
 
     private static List<ShortWindowSensitivityFamily> FamilyRows(ReportCompositionBasis stored, ReportCompositionBasis current)
     {

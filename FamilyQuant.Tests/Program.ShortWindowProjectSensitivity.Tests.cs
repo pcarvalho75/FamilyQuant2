@@ -64,11 +64,15 @@ internal static partial class Program
         legacy.Manifest.FamilyMapping = FamilyEnvelopeQuant.ProvenanceForScience(legacy.Project, .8, null, null,
             SwRule(HomologyShortWindowEvidenceForm.ShortWindowIdentity, .89).WithScope(HomologyShortWindowEvidenceScope.IdentifiedOnly));
         var legacyResult = ShortWindowProjectSensitivity.Run(legacy.Project, legacy.Rows, legacy.Manifest, plan, panel);
-        Check("SB2 a legacy mapping keeps the native minimum-length fallback and frozen genus result",
+        Check("SB2 a legacy mapping uses the program-default minimum-length fallback and frozen genus result",
             legacyResult.Points.Single(p => p.Cut is { Series: "stored_gate", Control: "identity", Minimum: .89 }).Options.MinimumHomologyLength
                 == new DeNovoFilterCriteria().MinLength
             && legacyResult.Points.Single(p => p.Cut is { Series: "stored_gate", Control: "identity", Minimum: .89 }).GenusRecoveryPercent == selected.GenusRecoveryPercent
             && legacyResult.Points.Single(p => p.Cut is { Series: "stored_gate", Control: "identity", Minimum: .89 }).GenusWrongPercent == selected.GenusWrongPercent);
+        var perturbed = SensitivityProjectFixture();
+        perturbed.Manifest.FamilyRunShares!.Families[0].Runs[0].ShareOfAssignedSignal += 5e-13;
+        var perturbedResult = ShortWindowProjectSensitivity.Run(perturbed.Project, perturbed.Rows, perturbed.Manifest, plan, panel);
+        Check("SB2 frozen reproduction rejects a sub-tolerance stored-share difference", perturbedResult.FrozenRowReproducesStored == false);
         var keys = CompositionFigureData.Build(fixture.Project, fixture.Manifest).AllFamilies.Select(f => f.Key).Order().ToArray();
         Check("SB2 all cuts retain the native composition family keys and run means", result.Points.Count == ShortWindowProjectSensitivity.Cuts(panel, .8).Count
             && result.Points.All(p => p.Families.Select(f => f.Key).Order().SequenceEqual(keys) && p.Families.All(f => f.Runs.Count == 2)));
