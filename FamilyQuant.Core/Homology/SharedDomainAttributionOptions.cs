@@ -25,7 +25,8 @@ public sealed record SharedDomainAttributionOptions
 
 public static class SharedDomainAttributionDefaults
 {
-    // pending Paulo's confirmation for Rule A (follows D160)
-    public const HomologyShortWindowEvidenceScope DefaultScope = HomologyShortWindowEvidenceScope.IdentifiedOnly;
-    public static SharedDomainAttributionOptions Create() => new() { Scope = DefaultScope };
+    // D170: Rule A is Off for new computations. Stored rules retain their recorded scope.
+    public const SharedDomainAttributionScope DefaultScope = SharedDomainAttributionScope.Off;
+    public static SharedDomainAttributionOptions? Create() => SharedDomainAttributionScopes.RuleScope(DefaultScope) is { } scope
+        ? new() { Scope = scope } : null;
 }

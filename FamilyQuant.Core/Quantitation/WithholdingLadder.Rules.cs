@@ -60,7 +60,7 @@ public static partial class WithholdingLadder
         var evidence = stored.ShortWindowEvidence?.Clone() ?? HomologyShortWindowEvidenceDefaults.Create();
         var selectedScope = scopeOverride ?? stored.ShortWindowEvidence?.Scope ?? HomologyShortWindowEvidenceDefaults.DefaultScope;
         var selectedDomainScope = domainScopeOverride ?? SharedDomainAttributionScopes.Recorded(stored)
-            ?? SharedDomainAttributionScopes.FromRuleScope(SharedDomainAttributionDefaults.DefaultScope);
+            ?? SharedDomainAttributionDefaults.DefaultScope;
         if (!Enum.IsDefined(selectedScope)) throw new ArgumentOutOfRangeException(nameof(scopeOverride));
         if (!Enum.IsDefined(selectedDomainScope)) throw new ArgumentOutOfRangeException(nameof(domainScopeOverride));
         var rules = new List<(string Key, HomologyOptions Options)> { ("old", old) };

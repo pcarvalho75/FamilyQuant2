@@ -229,11 +229,23 @@ internal static partial class Program
         else Check("LXA-off saved project records Off and reopens with no Rule A", false);
         config = config with { Output = Path.Combine(root, "unconfigured"), SharedDomainAttributionScope = null };
         File.WriteAllText(json, JsonSerializer.Serialize(config));
-        int plainExit = QuantifyScreenRun(json, options =>
+        bool defaultOff = false; int plainExit;
+        var plainPrinted = new StringWriter(CultureInfo.InvariantCulture);
+        try
         {
-            SyntheticOptions(options);
-            options.FamilyMappingOptions!.SharedDomainAttribution = null;
-        });
+            Console.SetOut(plainPrinted);
+            plainExit = QuantifyScreenRun(json, options =>
+            {
+                SyntheticOptions(options);
+                defaultOff = options.FamilyMappingOptions?.SharedDomainAttribution == null
+                    && options.FamilyMappingOptions?.SharedDomainAttributionScope == Homology.SharedDomainAttributionScope.Off;
+                options.FamilyMappingOptions!.SharedDomainAttribution = null;
+                options.FamilyMappingOptions.SharedDomainAttributionScope = null;
+            });
+        }
+        finally { Console.SetOut(console); }
+        Check("RA-DEF D170 absent config scope requests Off and prints Off through native Quantify", plainExit == 0 && defaultOff
+            && plainPrinted.ToString().Contains("\"SharedDomainAttributionScope\":\"Off\"", StringComparison.Ordinal));
         bool sameMapping = false, sameRows = false;
         if (offExit == 0 && plainExit == 0)
         {

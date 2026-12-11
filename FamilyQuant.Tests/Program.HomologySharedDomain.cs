@@ -185,9 +185,10 @@ internal static partial class Program
             _ => new[] { 0, 1, 2, 3 }, f => "F" + f);
         var fullByRule = WithholdingLadder.Tables(combinedLadder).Single(t => t.FileName == "rule_full_database_by_rule.csv");
         var sensitivity = WithholdingLadder.Tables(combinedLadder).Single(t => t.FileName == "rule_sensitivity.csv");
-        Check("LX1 captions name the primary rule and actual minimum while S7 retains every named rule",
-            combinedCaption.Contains(combinedLadder.RuleKey, StringComparison.Ordinal) && combinedCaption.Contains("Rule B", StringComparison.Ordinal)
-            && combinedCaption.Contains("0.95", StringComparison.Ordinal) && combinedCaption.Contains("50%", StringComparison.Ordinal)
+        Check("RA-DEF Off primary caption states B's actual minimum while S7 retains every named alternative",
+            combinedCaption.Contains(combinedLadder.RuleKey, StringComparison.Ordinal)
+            && combinedCaption.Contains("HR1+B identified-only", StringComparison.Ordinal) && combinedCaption.Contains("Rule B", StringComparison.Ordinal)
+            && combinedCaption.Contains("0.95", StringComparison.Ordinal) && combinedCaption.Contains("Rule A is off", StringComparison.Ordinal)
             && scopeRules.All(rule => fullByRule.Rows.Any(r => r[0] == "HR1" && r[1] == rule) && sensitivity.Rows.Any(r => r[2] == rule)), combinedCaption);
         var strongBManifest = new QuantManifest { FamilyMapping = FamilyEnvelopeQuant.ProvenanceForScience(withheld, .8, null, 7,
             new HomologyShortWindowEvidenceOptions { Form = HomologyShortWindowEvidenceForm.ShortWindowIdentity, Minimum = .89 }) };
@@ -204,7 +205,7 @@ internal static partial class Program
         var selectedScope = WithholdingLadder.Run(rows.Take(1).ToArray(), combinedManifest, withheld, plan,
             shortWindowEvidenceScope: HomologyShortWindowEvidenceScope.IdentifiedOnly);
         Check("LX1 a ladder scope override selects its named primary while preserving all scope controls",
-            selectedScope.RuleKey == "HR1+A+B identified-only" && WithholdingLadder.RuleResults(selectedScope).Count == 10);
+            selectedScope.RuleKey == "HR1+B identified-only" && WithholdingLadder.RuleResults(selectedScope).Count == 10);
         var frozenTables = WithholdingLadder.Tables(ladder);
         Check("LX1 frozen calibration exports complete curve rows and provenance without overflowing workbook cells",
             frozenTables.Single(t => t.FileName == "rule_calibration_curve.csv").Rows.Count == 6 * HomologyShortWindowEvidenceDefaults.Create()!.Calibration!.Curve.Count
@@ -306,17 +307,18 @@ internal static partial class Program
 
     private static void HomologyDomainScopeTests(string folder, FamilyClusterFile file, QuantRow[] rows)
     {
-        var options = new HomologyOptions { MinimumHomologyLength = 7, SharedDomainAttribution = SharedDomainAttributionDefaults.Create() };
+        var options = new HomologyOptions { MinimumHomologyLength = 7, SharedDomainAttribution = new() { Scope = HomologyShortWindowEvidenceScope.IdentifiedOnly } };
         var identified = FamilyEnvelopeQuant.BuildAttributionFromCuration(rows, file, options);
         var allOptions = options.Clone(); allOptions.SharedDomainAttribution = options.SharedDomainAttribution.WithScope(HomologyShortWindowEvidenceScope.AllRoutes);
         var all = FamilyEnvelopeQuant.BuildAttributionFromCuration(rows, file, allOptions);
-        Check("LX1 Rule A defaults to identified-only pending confirmation", SharedDomainAttributionDefaults.DefaultScope == HomologyShortWindowEvidenceScope.IdentifiedOnly
-            && HomologyDefaults.ForNewCompute().SharedDomainAttribution?.Scope == HomologyShortWindowEvidenceScope.IdentifiedOnly);
+        Check("RA-DEF D170 new Compute records Rule A Off with no active rule", SharedDomainAttributionDefaults.DefaultScope.ToString() == "Off"
+            && SharedDomainAttributionDefaults.Create() == null && HomologyDefaults.ForNewCompute().SharedDomainAttribution == null
+            && HomologyDefaults.ForNewCompute().SharedDomainAttributionScope == SharedDomainAttributionScope.Off);
         Check("LX1 Rule A scope switches exactly the de novo shared-domain credit", identified.IdentifiedBySequence[LxQuery].Count == 2
             && identified.DeNovoBySequence[LxQuery].SequenceEqual(new[] { 1 }) && all.IdentifiedBySequence[LxQuery].Count == 2 && all.DeNovoBySequence[LxQuery].Count == 2);
         var current = FamilyEnvelopeQuant.BuildAttributionFromCuration(rows, file, HomologyDefaults.ForNewCompute());
-        Check("LX1 actual new-Compute defaults keep de novo out of both curation guards", current.IdentifiedBySequence[LxQuery].Count == 2
-            && current.DeNovoBySequence[LxQuery].SequenceEqual(new[] { 1 }));
+        Check("RA-DEF D170 actual default leaves both routes outside Rule A", current.IdentifiedBySequence[LxQuery].SequenceEqual(new[] { 1 })
+            && current.DeNovoBySequence[LxQuery].SequenceEqual(new[] { 1 }) && current.SharedDomainAudit == null);
         var missing = FamilyEnvelopeQuant.BuildAttributionFromCuration(rows, LxDomainFixture(positions: false), options);
         Check("LX1 A position coverage counts only routes where its scope is active", missing.SharedDomainAudit is { HomologyTargetHits: 1, NoPositionsTargetHits: 1 }
             && identified.SharedDomainAudit?.HomologyTargetHits == 1 && all.SharedDomainAudit?.HomologyTargetHits == 2);
@@ -335,6 +337,11 @@ internal static partial class Program
         var historical = JsonSerializer.Deserialize<SharedDomainAttributionOptions>("{}")!;
         Check("LX1 historical unscoped A retains all-routes while absent A remains off", historical.Scope == HomologyShortWindowEvidenceScope.AllRoutes
             && HomologyDefaults.ForStoredMapping(new FamilyMappingProvenance()).SharedDomainAttribution == null);
+        var defaultGrid = WithholdingLadder.RuleGrid(new QuantManifest());
+        Check("RA-DEF D170 default grid selects Off while keeping all recorded alternatives", defaultGrid.PrimaryKey == "HR1+B identified-only"
+            && defaultGrid.Rules.Single(r => r.Key == defaultGrid.PrimaryKey).Options.SharedDomainAttribution == null
+            && defaultGrid.Rules.Single(r => r.Key == defaultGrid.PrimaryKey).Options.SharedDomainAttributionScope == SharedDomainAttributionScope.Off
+            && defaultGrid.Rules.Count == 10);
         var offOptions = options.Clone(); SharedDomainAttributionScopes.Apply(offOptions, SharedDomainAttributionScope.Off);
         var unconfigured = options.Clone(); unconfigured.SharedDomainAttribution = null;
         var off = FamilyEnvelopeQuant.BuildAttributionFromCuration(rows, file, offOptions);
