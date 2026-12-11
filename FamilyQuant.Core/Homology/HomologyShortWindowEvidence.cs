@@ -39,7 +39,21 @@ public sealed class HomologyShortWindowEvidenceOptions
         if (ExactWindow(query, hit.MatchedSubsequence)) return true;
         return Form == HomologyShortWindowEvidenceForm.Pam30MsPerResidue
             ? hit.Score / (double)hit.MatchedSubsequence.Length >= Minimum
-            : hit.MatchedSubsequence.Length > ShortWindowMaximumLength || hit.IdentityFraction >= Minimum;
+            : hit.MatchedSubsequence.Length > ShortWindowMaximumLength || WindowIdentity(query, hit.MatchedSubsequence) >= Minimum;
+    }
+
+    private static double WindowIdentity(string query, string window)
+    {
+        if (query.Length == 0 || query.Length != window.Length) return 0;
+        int identical = 0;
+        for (int i = 0; i < query.Length; i++)
+        {
+            char a = char.ToUpperInvariant(query[i]), b = char.ToUpperInvariant(window[i]);
+            if ((a == 'I' ? 'L' : a) == (b == 'I' ? 'L' : b)) identical++;
+        }
+        // The identity prefilter may use K/Q equivalence or a different best-identity offset.
+        // D154's evidence floor describes this reported PAM-selected aligned window instead.
+        return identical / (double)query.Length;
     }
 
     internal static bool ExactWindow(string query, string window)

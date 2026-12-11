@@ -160,6 +160,11 @@ internal static partial class Program
         Check("LX1 both recorded rules survive replay and method validation", HomologyDefaults.ForStoredMapping(both) is
             { SharedDomainAttribution: not null, ShortWindowEvidence.Minimum: .95 }
             && both.Method == FamilyEnvelopeQuant.AttributionMethodForMapping(both));
+        var kqDatabase = HomologyDatabase.Build(new[] { ("target", "TTTACDEQGHLMNTTT") });
+        var kq = new HomologyOptions { KQEquivalent = true, ShortWindowEvidence = new()
+            { Form = HomologyShortWindowEvidenceForm.ShortWindowIdentity, Minimum = 1 } };
+        var kqHit = HomologySearch.Search(new[] { "ACDEKGHLMN" }, kqDatabase, kq).Single();
+        Check("LX1 B identity floor reads the actual reported window rather than the broader gate identity", kqHit.Hits.Count == 0);
         var units = new WithholdingFigureUnits(new[] { new WithholdingFigureUnit("user:1", "F1", "Fixture family", FamilyColours.Palette[0], new HashSet<int> { 1 }) },
             new HashSet<int>(), "synthetic");
         foreach (var size in new[] { Report.PublicationSize.SingleColumn, Report.PublicationSize.DoubleColumn })
