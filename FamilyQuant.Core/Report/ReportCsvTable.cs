@@ -23,7 +23,7 @@ public static class ReportCsvTable
         return new(id, title, selected, rows, caption) { ListColumns = ReportListSheets.Describe(id, selected, rows) };
     }
 
-    private static List<List<string>> Parse(string csv)
+    internal static List<List<string>> Parse(string csv)
     {
         var rows = new List<List<string>>(); var row = new List<string>(); var cell = new StringBuilder();
         bool quoted = false, closed = false, started = false;

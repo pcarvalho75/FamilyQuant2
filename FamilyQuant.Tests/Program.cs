@@ -449,6 +449,7 @@ namespace FamilyQuant.Tests
             suite.AddWithApplication(() => ExportAfterWorldFetchTests(Path.Combine(workDir, "export-after-world-fetch")));
             suite.Add(() => ResolvePanelConflictTests(Path.Combine(workDir, "resolve-panel-conflicts")));
             suite.Add(() => CurationSisterAuditTests(Path.Combine(workDir, "curation-sister-audit")));
+            suite.Add(() => DisplayLabelTests(Path.Combine(workDir, "display-labels")));
             suite.Add(() => ResultsCascadeTests());
             suite.AddWithApplication(() => ChecklistUnconfirmTests(Path.Combine(workDir, "checklist-unconfirm")));
             suite.Add(() => PanelLinkRoundtripTests(Path.Combine(workDir, "panel-link-roundtrip")));
