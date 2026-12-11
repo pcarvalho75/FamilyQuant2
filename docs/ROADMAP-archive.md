@@ -1626,3 +1626,41 @@ The desk's check of the live site on 11-13: downloads point to the latest releas
 | Ana, 11-13 screenshot and message | Export HTML still refuses on 2.1.18 | XP1, XP2, XP3, XP4 | Desk: W41 points 1 to 4 |
 | Ana, 11-13 voice note | Only the HTML error remains; tabs that never show anything (Architecture and others) could go; the session on grouping tomorrow | XP1 to XP4, RG11, Paulo's session | P0 (RG11) |
 | Paulo, 11-12 | The website update in this iteration | SI1, SI2, SI3 | Desk: W42 |
+
+## Version 23 (2026-11-14 14:53 to 2026-12-10), finished: 2.1.20 published
+
+2.1.20 published 2026-11-14 18:31 (Pacific), release commit 79b7f1e1, master ea4913f1. AP5 carried to version 24.
+
+Every row is a small step with its own done-check. A step is done when FQRev approves it (rule 6). Ids never change.
+
+### W45 Contaminant families out of the ranking (FQHtml, Orchestrator)
+
+| ID | Step | Diff | Hrs | Blocked by | Opens | Done-check | Worker | Status | Prog | Cred | ETA |
+|---|---|---|---:|---|---|---|---|---|---:|---:|---:|
+| CT1 | A family whose target members are all contaminants (`SequenceLabels.IsContaminant`) is not ranked as a family: its signal goes to one row "contaminants", beside "shared between families" and "unattributed", in the Results family chart (bars and Pie), the HTML report (bars, Pie, ring) and the Word and workbook family tables; the total still closes to 100% and no other family's value changes (D133). A family mixing contaminants and other proteins stays a family. Help says so in one sentence. A failing synthetic test first | M | 1.2 |  | CT2, CT3, RL11 | The test fails on master and passes on the branch; the contaminants row equals the sum of the contaminant-only families; every other row is unchanged | HT | FQHtml | 0 | 0 |  |
+| CT2 | The desk's check on her data: the 2.1.19 walk's project (v22/xp4) quantified and exported with the candidate | L | 0.5 | CT1 | RL12, AQ5 | The trypsin family is gone from the ranking; the contaminants row is 0.19%; the venom families' shares equal 2.1.19's | Orchestrator | Orchestrator | 0 | 0 |  |
+| CT3 | Found by CT2 on her copy: the database-protein diversity study ("Proteins needed to explain", its CSV, the Word table, the HTML log-log chart and the Results chart) still listed the 47 contaminant-only families one by one (59 rows; 2.1.19 had the 13 ranked families). It keeps exactly the families the report ranks. A failing synthetic test first | L | 0.5 | CT1 | RL11 | The test fails on 1f2850e5 and passes on the branch; on her copy the table holds the 12 ranked venom families with their 2.1.19 numbers and no contaminant-only family | HT | FQHtml | 0 | 0 |  |
+| CT4 | Seen by FQGroup on her data: the HTML family bar part label prints the contaminants row's de novo part as "9.76E-06 %". Percent part labels never print E notation (three significant digits in plain decimal); payload numbers unchanged. A failing synthetic test first | L | 0.3 | CT3 | RL11 | The test fails on 809dbd48 and passes on the branch; on her copy the label reads 0.00000976 % | HT | FQHtml | 0 | 0 |  |
+
+### W47 Ana's V19 deck (FQGroup, FQSimple, FQDeNovo, FQHtml, Orchestrator)
+
+Ana's deck `FamilyQuant_V19.pptx` (11-14, 10 slides on 2.1.19). Slide 3 is the trypsin (CT1). Paulo, 11-14: "there are some other stuff, can you pack it in this version and then prepare a reposnse to her like you always did with powerpoint".
+
+| ID | Step | Diff | Hrs | Blocked by | Opens | Done-check | Worker | Status | Prog | Cred | ETA |
+|---|---|---|---:|---|---|---|---|---|---:|---:|---:|
+| FS1 | Slide 1: two saved files. File gets "Save families as (.fcf)...": the curated and grouped families with their evidence and her list, without any sample's quantitation, so the curated tool and the results project are separate files and Quantify never overwrites the curated one (D134). The .fqproj stays the results project. P0: what the existing Families (.fcf) export already writes | M | 1.0 |  | RL11, AQ6 | A synthetic test: the saved .fcf reopens with the same families and evidence and no quantitation; a render of the File menu | DN | FQDeNovo | 0 | 0 |  |
+| RS1 | Slides 4 and 5: the Results screen shows, from the program's own numbers, the cascade she built by hand: TIC 100%; isotope envelopes measured (% of TIC); PSM and de novo (% of measured envelopes and % of TIC, with the PSM and de novo parts); credited to families (% of PSM and de novo and % of TIC, with the PSM and de novo parts); and the counts (peptide representatives, per injection, non-redundant, families reached) (D138). P0: where each number comes from | M | 1.5 |  | RL11, AQ6 | A synthetic test that each line equals its source value; on her data (desk copy) the lines match her slide 5 (59.6, 51.4 = 44.6 + 6.8, 47.0, 86.3, 91.3) or the READY says why one differs | OJ | FQGroup | 0 | 0 |  |
+| TM1 | Slides 7, 8 and 9: one name per base everywhere (Normalize to, ring centre, captions, Signal recovery cards, Results, Help): "PSM only", "PSM and de novo", "Isotope envelopes (measured)" (was Detector envelopes, Detector isotope envelopes), "Isotope envelopes (measured and identified)" for the measured envelope of the PSM and de novo peptides, and "TIC"; "peptide-feature signal" is no longer used as a base name (D135). Labels only; no value changes | M | 1.0 |  | WD1, RL11 | A test that the old names are gone from the report and the screens and every base shows one name; renders | SM | FQSimple | 0 | 0 |  |
+| WD1 | Slide 6: under a base that holds signal that is not peptide signal (TIC, isotope envelopes measured), "Outside the shown families" splits into "other families, shared and unattributed" (peptide signal) and "not explained by PSM and de novo" (the rest of the base), both in the ring legend and its caption; under PSM only and PSM and de novo it keeps one line (D136) | M | 0.8 | TM1 | RL11 | A test of both splits summing to the old remainder; renders under TIC and PSM and de novo | SM | FQSimple | 0 | 0 |  |
+| LG1 | Slide 10: the "Abundance against database-protein diversity" chart uses log-log axes; points with a zero value sit on the axis floor with a mark and their value on hover (D137) | L | 0.6 | CT1 | RL11 | A test of the axis transform and the zero-value placement; a render | HT | FQHtml | 0 | 0 |  |
+| SC1 | Slide 2, an answer: where "Subclass not resolved" goes, and whether the lectin subclasses rest on UniProt annotation alone (no differential domain), so whether she can trust more snaclecs than true lectins. Decoded in the code and counted on her data (desk copy) | L | 0.5 |  | AQ6 | A RESULT with the code lines and the counts (how many CTL proteins carry a subclass family name, how many are unresolved, how much signal each holds) | OJ | FQGroup | 0 | 0 |  |
+| AQ6 | The deck for Ana in Portuguese, as before: one slide per point of her V19 deck, her words, what changed, her screen and the 2.1.20 screen on her data; screens rendered by FQGroup on the desk's copies | M | 1.5 | RL12, SC1 |  | The .pptx staged for Paulo with the WhatsApp text | Orchestrator | Orchestrator | 0 | 0 |  |
+
+### W46 Release 2.1.20 and the answer (Orchestrator, FQDeNovo)
+
+| ID | Step | Diff | Hrs | Blocked by | Opens | Done-check | Worker | Status | Prog | Cred | ETA |
+|---|---|---|---:|---|---|---|---|---|---:|---:|---:|
+| RL11 | The candidate: CT1, CT3, CT4, FS1, RS1, TM1, WD1 and LG1 merged after their reviews, version bump on the 31 lines of the 2.1.19 bump (0d670131), notes, ledger refresh, the full suite once (shards that crash in the browser helper rerun alone) | M | 1.0 | CT1, CT3, CT4, FS1, RS1, TM1, WD1, LG1 | RL12 | Suite line: 0 failed | Orchestrator | Orchestrator | 0 | 0 |  |
+| RL12 | Package (FQDeNovo, P10), publish as Latest, README, merge into master and push | M | 0.8 | RL11, CT2 | AQ5 | Published; digests match; offline 2.1.19 -> 2.1.20 | Orchestrator | Orchestrator | 0 | 0 |  |
+| SI4 | The staged website folder (familyquant-2.1.19, not yet uploaded) names 2.1.20 and, in one line, the contaminants row; the upload list follows | L | 0.2 | CT1, TM1 |  | Folder and list checked by the desk | SM | FQSimple | 0 | 0 |  |
+| AQ5 | Folded into AQ6 (the deck answers the trypsin too) | L | 0.1 | AQ6 |  | AQ6 done | Orchestrator | Orchestrator | 0 | 0 |  |
