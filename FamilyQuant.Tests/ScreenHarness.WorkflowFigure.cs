@@ -73,6 +73,10 @@ internal static partial class ScreenHarness
                 region.Intersect(new Rect(0, 0, width, FigureClientHeight));
                 return new Rect(Math.Floor(region.X), Math.Floor(region.Y), Math.Ceiling(region.Width), Math.Ceiling(region.Height));
             }).ToArray();
+            // No shown text may be cut with an ellipsis (PF2): a cut name reads as a different name.
+            var cut = regions.SelectMany(region => Trimmed(content, region)).ToArray();
+            if (cut.Length > 0)
+                throw new InvalidOperationException("Panel " + name + " shows text cut with an ellipsis: \"" + cut[0].Text.Text + "\".");
             double smallest = Math.Min(regions.Min(region => SmallestText(content, region)), drawnTextUnits ?? double.PositiveInfinity);
             double[] left = regions.Select((_, i) => stacked ? 0 : regions.Take(i).Sum(r => r.Width + CropGap)).ToArray();
             double[] top = regions.Select((_, i) => stacked ? regions.Take(i).Sum(r => r.Height + CropGap) : 0).ToArray();
@@ -111,6 +115,7 @@ internal static partial class ScreenHarness
         bool chartPercent = false;
         var settings = new List<(string Name, string Value)>();
         var shownBars = new List<FamilyContributionBar>();
+        var chartCut = new List<string>();
         var main = new MainWindow();
         ShowOffScreen(main);
         try
@@ -141,30 +146,40 @@ internal static partial class ScreenHarness
             // A: about nine rows of the family list, from the ID column to the protein count, around the selected family. The
             // table's Full XIC share column is not shown: it is empty for a project quantified by the measured envelope.
             int selectedIndex = row == null ? 0 : Math.Max(0, familyGrid.Items.IndexOf(row));
-            FirstRow(familyGrid, Math.Max(0, selectedIndex - 2));
+            int firstFamily = Math.Max(0, selectedIndex - 2);
+            FirstRow(familyGrid, firstFamily);
             var columnId = (DataGridColumn)curation.FindName("ColumnFamilyId");
             var columnName = (DataGridColumn)curation.FindName("ColumnFamilyName");
             var columnProteins = (DataGridColumn)curation.FindName("ColumnFamilyProteins");
+            // The pane is widened further, as a user drags its splitter, until no shown family name is cut with an ellipsis.
+            Untrim(main, FamiliesClientWidth, familyGrid, firstFamily, familyPane, content => TableCrop(content, familyGrid, columnId, columnProteins, 9));
             Capture("families", main, FamiliesClientWidth,
                 content => new[] { TableCrop(content, familyGrid, columnId, columnProteins, 9) },
                 content => new[] { columnName, columnProteins }.Select(c => AfterText(content, HeaderOf(familyGrid, c))).ToArray());
 
-            // B: the selected family's members, their accession beside their Pfam domains (the two columns moved side by side
-            // and the domains widened, as a user drags them), and beside it the Group by evidence steps: family list, evidence,
-            // grouping. The two crops of the one screen sit side by side.
+            // B: the selected family's members, their accession beside their Pfam domains (the two columns moved side by side,
+            // as a user drags them), and beside it the Group by evidence steps: family list, evidence, grouping. The two crops of
+            // the one screen sit side by side.
             var proteinGrid = (DataGrid)curation.FindName("DataGridResultGrid");
             var columnLocus = (DataGridColumn)curation.FindName("ColumnLocus");
             var columnDomains = (DataGridColumn)curation.FindName("ColumnDomains");
             columnLocus.DisplayIndex = 0;
             columnDomains.DisplayIndex = 1;
-            columnDomains.Width = new DataGridLength(300);
             familyPane.Width = new GridLength(NarrowFamilyPaneWidth);
             LayoutClient(main, FamiliesClientWidth, FigureClientHeight);
             FirstRow(proteinGrid, 0);
-            var steps = new[] { "TextBlockPartGroupByEvidence", "ButtonImportFamilyList", "TextBlockFamilyListStatus", "ButtonFetchDomains",
-                "ButtonEvidenceGrouping", "TextBlockEvidenceGroupingStatus" }.Select(n => (FrameworkElement)curation.FindName(n)).ToArray();
-            var fetch = steps[3];
-            var group = steps[4];
+            // The domain column is widened, as a user drags its edge, until no shown domain list is cut with an ellipsis.
+            Untrim(main, FamiliesClientWidth, proteinGrid, 0, null, content => TableCrop(content, proteinGrid, columnLocus, columnDomains, 9));
+            // The steps from the family list to the grouping, each with its number and status. The part's own heading ("a Group
+            // by evidence", part a of Curate families) is left out: its letter would read as a panel letter in the figure.
+            var import = (FrameworkElement)curation.FindName("ButtonImportFamilyList");
+            var fetch = (FrameworkElement)curation.FindName("ButtonFetchDomains");
+            var group = (FrameworkElement)curation.FindName("ButtonEvidenceGrouping");
+            var heading = (FrameworkElement)curation.FindName("TextBlockPartGroupByEvidence");
+            var lastStatus = (FrameworkElement)curation.FindName("TextBlockEvidenceGroupingStatus");
+            FrameworkElement[] steps = ((Panel)VisualTreeHelper.GetParent(VisualTreeHelper.GetParent(import))).Children.OfType<FrameworkElement>()
+                .SkipWhile(e => e != heading).Skip(1).TakeWhile(e => e != lastStatus).Append(lastStatus).Where(e => e.IsVisible)
+                .SelectMany(e => e is Grid step ? step.Children.OfType<FrameworkElement>() : new[] { e }).ToArray();
             Capture("family-evidence", main, FamiliesClientWidth,
                 content => new[] { TableCrop(content, proteinGrid, columnLocus, columnDomains, 9),
                     Rect.Inflate(steps.Select(e => ContentBounds(content, e)).Aggregate(Rect.Union), 6, 6) },
@@ -245,6 +260,10 @@ internal static partial class ScreenHarness
             chartHeading = chart.Heading;
             measuredEnvelope = chart.MeasuredEnvelope;
             chartPercent = chart.PercentApplies;
+            // The chart draws its own names, shortened to 34 characters and cut at a name gutter of fixed width; the harness
+            // cannot change the app's chart, so the names and descriptions D shows cut are recorded rather than hidden.
+            chartCut.AddRange(ChartCuts(chart));
+            foreach (string text in chartCut) Console.WriteLine("    D cut by the chart: " + text);
         }
         finally { main.Close(); }
         if (FileHash(projectPath) != before) throw new InvalidOperationException("The project changed during the workflow figure.");
@@ -257,20 +276,23 @@ internal static partial class ScreenHarness
             .Select(Path.GetFileName).OfType<string>().Where(name => name.Length > 0).Distinct(StringComparer.OrdinalIgnoreCase)
             .Order(StringComparer.OrdinalIgnoreCase).ToArray();
         double? selectedShare = manifest.FamilyRunShares?.Families.FirstOrDefault(f => f.FamilyUserId.ToString(CultureInfo.InvariantCulture) == selectedFamily)?.MeanShare;
+        // The caption is a legend (PF2: under about 1,200 characters); the recorded settings, the family mapping, the input
+        // files and D's readings are registered as source data, and the screen sizes and printed text sizes go to the JSON.
         var panels = new[]
         {
             new WorkflowPanel("A", "families", "Families from sequence clustering",
-                "the family table: families built by sequence clustering and grouped with the user's family list, shown with the names the curation holds (the family list's own names)",
-                new[] { "family name", "member proteins" }),
+                "the family table: clustered families grouped with the user's family list", new[] { "family name", "member proteins" }),
             new WorkflowPanel("B", "family-evidence", "Domain evidence places proteins in list families",
-                "the selected family's member proteins (accession) with their Pfam domains, beside the Group by evidence steps",
-                new[] { "Pfam domains of the fetched evidence", "fetch evidence", "group by evidence" }),
+                "the selected family's proteins with their Pfam domains, beside the evidence steps",
+                new[] { "Pfam domains", "fetch evidence", "group by evidence" }),
             new WorkflowPanel("C", "quantify", "Quantify with the recorded settings",
-                "the Quantify screen's settings recorded in the project, its settings card shown as four crops stacked in reading order (its input fields, above them, are left out; the input files are named below)",
-                new[] { "de novo source and confidence cutoffs", "length and local confidence filters", "isotope ceiling and minimum points per peak" }),
-            new WorkflowPanel("D", "results", "Family shares of the measured signal",
-                "the Results family chart with the ten largest families and the rows that close the measured signal (other families, contaminants, shared and unattributed), each with its identified (blue) and de novo (green) share in the value column",
-                new[] { "a family's identified and de novo signal", "the rows that close the measured signal" }),
+                "the Quantify settings recorded in the project, its settings card in four crops",
+                new[] { "de novo source and confidence cutoffs", "length and local-confidence filters", "isotope ceiling and minimum points per peak" }),
+            // D's order is the chart's: largest total (identified + de novo) first, while the number inside a bar is the
+            // segment's own share. The title states the order and callout 1 the number, as the app's chart cannot be changed.
+            new WorkflowPanel("D", "results", "Family shares of the measured signal, largest total first",
+                "the Results family chart: the ten largest families, then the rows that close the measured signal",
+                new[] { "identified signal in blue, de novo in green; each segment number is its own share", "the rows that close the measured signal" }),
         };
 
         // 2 x 2 at 175 mm. Each panel has its own scale (points per screen unit): a row's two crops fill the width at equal
@@ -303,41 +325,29 @@ internal static partial class ScreenHarness
         static double? Number(string text) => double.TryParse(text, NumberStyles.Float, CultureInfo.InvariantCulture, out double value) ? value : null;
         double? Share(double value) => chartPercent ? value / measuredEnvelope : null;
 
-        static string Pt(double value) => value.ToString("0.0", CultureInfo.InvariantCulture);
         var caption = new StringBuilder();
-        caption.Append("Figure 1. The FamilyQuant workflow, shown in the program's own screens on one project.\n\n");
-        caption.Append("Each panel is FamilyQuant 2's window rendered from the saved project ").Append(Path.GetFileName(projectPath))
-            .Append(" (").Append(proteins.ToString("N0", CultureInfo.InvariantCulture)).Append(" target proteins in ")
-            .Append(families.ToString("N0", CultureInfo.InvariantCulture)).Append(" families; ").Append(runs.ToString(CultureInfo.InvariantCulture))
-            .Append(" runs); nothing is drawn by hand. ");
+        caption.Append("Figure 1. The FamilyQuant workflow in the program's own screens, rendered from one saved project (")
+            .Append(proteins.ToString("N0", CultureInfo.InvariantCulture)).Append(" target proteins, ").Append(families.ToString("N0", CultureInfo.InvariantCulture))
+            .Append(" families, ").Append(runs.ToString(CultureInfo.InvariantCulture)).Append(" runs); nothing is drawn by hand. ");
         foreach (WorkflowPanel panel in panels)
-        {
-            caption.Append(panel.Letter).Append(", ").Append(panel.Caption).Append("; ");
-            caption.Append(string.Join("; ", panel.Callouts.Select((text, c) => (c + 1).ToString(CultureInfo.InvariantCulture) + ", " + text))).Append(". ");
-        }
-        caption.Append("Recorded Quantify settings: ").Append(string.Join("; ", settings.Select(s => s.Name + " " + s.Value)));
-        if (manifest.FamilyMapping is { } mapping)
-            caption.Append("; family attribution at ").Append((100 * mapping.MinIdentity).ToString("0", CultureInfo.InvariantCulture)).Append("% identity")
-                .Append(mapping.MinimumHomologyLength is int minimum ? ", homology credits of at least " + minimum.ToString(CultureInfo.InvariantCulture) + " residues" : "")
-                .Append(mapping.SharedDomainAttribution != null ? ", shared-domain windows kept shared (Rule A)" : "")
-                .Append(mapping.ShortWindowEvidence is { } rule ? ", " + rule.Method : "");
-        caption.Append(". Input files: ").Append(inputFiles.Length == 0 ? "none recorded" : string.Join(", ", inputFiles)).Append(". ");
-        caption.Append("Panel D's chart reads the stored family-unique quantitation (").Append(chartHeading).Append("); its readings are in the source data. ");
+            caption.Append(panel.Letter).Append(", ").Append(panel.Caption).Append(" (")
+                .Append(string.Join("; ", panel.Callouts.Select((text, c) => (c + 1).ToString(CultureInfo.InvariantCulture) + ", " + text))).Append("). ");
+        // State D's own base. Pooled and mean-of-run aggregations need not order a family's values the same way.
+        caption.Append("D's base is the whole measured signal (PSM and de novo). ");
         if (fcf.ReportFamilyNames == ReportFamilyNameChoice.OtherLanguageName)
-            caption.Append("D names the families by the display labels chosen for reports, so A and D can name one family differently. ");
-        caption.Append("The smallest screen text prints at ").Append(string.Join(", ", panels.Select((panel, i) =>
-            Pt(rendered[panel.File].SmallestTextUnits * scale[i]) + " pt in " + panel.Letter))).Append(". The screens are the light theme at an ")
-            .Append(FigureClientHeight.ToString(CultureInfo.InvariantCulture)).Append("-unit-high client view (")
-            .Append(FamiliesClientWidth.ToString(CultureInfo.InvariantCulture)).Append(", ").Append(rendered["quantify"].ClientWidth.ToString(CultureInfo.InvariantCulture))
-            .Append(" and ").Append(rendered["results"].ClientWidth.ToString(CultureInfo.InvariantCulture))
-            .Append(" units wide for Curate families, Quantify and Results), rendered at twice the pixel density and cropped to the controls each panel shows.");
+            caption.Append("A shows the curation's names, D the display labels chosen for reports. ");
+        caption.Append("Settings, input files and D's readings are in the source data.");
         figure.Caption = caption.ToString();
+        Console.WriteLine("  caption " + figure.Caption.Length.ToString(CultureInfo.InvariantCulture) + " characters");
 
         // FIGD source data: the recorded settings, the selected family and D's shown readings, each panel image tied to its
         // study, each callout to its text. The label key lists the abbreviation of each family D shows, from the project's
         // display labels, as the other figures print them in tight space.
         figure.RegisterStudy("project", new { File = Path.GetFileName(projectPath), Sha256 = before, TargetProteins = proteins, Families = families, Runs = runs, InputFiles = inputFiles });
         figure.RegisterStudy("recorded_settings", settings.ToDictionary(s => s.Name, s => s.Value));
+        if (manifest.FamilyMapping is { } mapping)
+            figure.RegisterStudy("family_mapping", new { IdentityPercent = 100 * mapping.MinIdentity, mapping.MinimumHomologyLength,
+                SharedDomainAttribution = mapping.SharedDomainAttribution != null, ShortWindowEvidence = mapping.ShortWindowEvidence?.Method });
         figure.RegisterStudy("selected_family", new { FamilyUserId = selectedFamily, CurationName = selectedName, Proteins = selectedProteins, StoredMeanShare = selectedShare });
         figure.RegisterStudy("results_chart", new
         {
@@ -394,7 +404,8 @@ internal static partial class ScreenHarness
         {
             Project = projectPath, ProjectSha256 = before, ProjectUnchanged = true, SelectedFamilyUserId = selectedFamily,
             ScreenTextScalePointsPerUnit = scale, ClientHeight = FigureClientHeight, PixelScale = FigureScale, Theme = "light",
-            WindowsOnDesktop = 0, RecordedSettings = settings.ToDictionary(s => s.Name, s => s.Value),
+            WindowsOnDesktop = 0, RecordedSettings = settings.ToDictionary(s => s.Name, s => s.Value), ChartTextCut = chartCut,
+            ChartHeading = chartHeading, CaptionCharacters = figure.Caption.Length,
             Panels = panels.Select((p, i) => new { p.Letter, p.Title, p.Callouts, Png = "panels/" + p.File + ".png", Window = "panels/" + p.File + "-window.png",
                 rendered[p.File].ClientWidth, rendered[p.File].PixelWidth, rendered[p.File].PixelHeight,
                 Crops = rendered[p.File].Crops.Select(c => new[] { c.X, c.Y, c.Width, c.Height }),
@@ -452,6 +463,100 @@ internal static partial class ScreenHarness
         var crop = new Rect(header.Left + 1, header.Top - 2, header.Width - 1, bottom - header.Top + 3);
         crop.Intersect(table);
         return crop;
+    }
+
+    /// <summary>Widens what cuts the crop's text with an ellipsis, as a user drags a column edge or the pane splitter: a column
+    /// of fixed width by its missing width, a star column (or a header) through <paramref name="pane"/>. The table is scrolled
+    /// back to <paramref name="first"/> after each pass, so the same rows are measured.</summary>
+    private static void Untrim(Window window, int width, DataGrid grid, int first, ColumnDefinition? pane, Func<Visual, Rect> crop)
+    {
+        for (int pass = 0; ; pass++)
+        {
+            var cut = Trimmed((Visual)window.Content, crop((Visual)window.Content)).ToArray();
+            if (cut.Length == 0) return;
+            if (pass == 6) throw new InvalidOperationException("Text stays cut with an ellipsis: \"" + cut[0].Text.Text + "\".");
+            var honoured = new List<Func<bool>>();
+            foreach (var column in cut.GroupBy(t => Ancestor<DataGridCell>(t.Text)?.Column))
+            {
+                double missing = Math.Ceiling(column.Max(t => t.Missing)) + 2;
+                Console.WriteLine("    widen " + (column.Key?.Header ?? "pane") + " by " + missing.ToString("0", CultureInfo.InvariantCulture) + " units");
+                if (column.Key is { Width.IsStar: false } fixedWidth)
+                {
+                    // A star column takes back width given to a fixed one, so the table's star columns are first fixed at their
+                    // shown width, as dragging their edges would fix them.
+                    foreach (DataGridColumn star in grid.Columns.Where(c => c.Width.IsStar)) star.Width = new DataGridLength(star.ActualWidth);
+                    double target = fixedWidth.ActualWidth + missing;
+                    fixedWidth.Width = new DataGridLength(target);
+                    honoured.Add(() => fixedWidth.ActualWidth >= target - .5);
+                }
+                else if (pane != null)
+                {
+                    double target = pane.ActualWidth + missing;
+                    pane.Width = new GridLength(target);
+                    honoured.Add(() => pane.ActualWidth >= target - .5);
+                }
+                else throw new InvalidOperationException("No column or pane to widen for \"" + column.First().Text.Text + "\" at "
+                    + BoundsIn((Visual)window.Content, column.First().Text).ToString(CultureInfo.InvariantCulture) + ".");
+            }
+            LayoutClient(window, width, FigureClientHeight);
+            // The layout takes a few frames to honour a new width.
+            for (int frame = 0; frame < 40 && !honoured.All(done => done()); frame++) { Pump(); System.Threading.Thread.Sleep(25); }
+            FirstRow(grid, first);
+        }
+    }
+
+    /// <summary>The shown one-line text blocks inside <paramref name="region"/> (at least half their height visible in it) whose
+    /// text is wider than the block, which the layout cuts with an ellipsis, with the width each is missing.</summary>
+    private static IEnumerable<(TextBlock Text, double Missing)> Trimmed(Visual content, Rect region) => Walk(content).OfType<TextBlock>()
+        .Where(t => t.IsVisible && t.ActualWidth > 0 && t.TextTrimming != TextTrimming.None && t.TextWrapping == TextWrapping.NoWrap && Readable(t.Text))
+        .Where(t => Rect.Intersect(region, VisibleBounds(content, t)) is { IsEmpty: false, Width: > 1 } shown && shown.Height >= t.ActualHeight / 2)
+        .Select(t => (t, new FormattedText(t.Text, CultureInfo.CurrentCulture, t.FlowDirection, new Typeface(t.FontFamily, t.FontStyle, t.FontWeight, t.FontStretch),
+            t.FontSize, Brushes.Black, VisualTreeHelper.GetDpi(t).PixelsPerDip).WidthIncludingTrailingWhitespace - (t.ActualWidth - t.Padding.Left - t.Padding.Right)))
+        .Where(t => t.Item2 > .5);
+
+    /// <summary>An element's bounds as far as they are shown: clipped by every scrolling or clipping ancestor, so a cell under
+    /// a narrow pane's edge is not read as text beside it.</summary>
+    private static Rect VisibleBounds(Visual content, FrameworkElement element)
+    {
+        Rect shown = BoundsIn(content, element);
+        for (DependencyObject? node = VisualTreeHelper.GetParent(element); node != null && !ReferenceEquals(node, content); node = VisualTreeHelper.GetParent(node))
+            if (node is FrameworkElement clip && (clip is ScrollContentPresenter || clip.ClipToBounds))
+                shown.Intersect(BoundsIn(content, clip));
+        return shown;
+    }
+
+    private static T? Ancestor<T>(DependencyObject element) where T : DependencyObject
+    {
+        for (DependencyObject? node = element; node != null; node = VisualTreeHelper.GetParent(node))
+            if (node is T found) return found;
+        return null;
+    }
+
+    /// <summary>The names and row descriptions the chart cuts with an ellipsis at its height, measured as it draws them: the
+    /// fold shortens a family name to 34 characters, and the name gutter is 300 units wide (42% of a narrower chart), so a
+    /// longer name or description is cut whatever the window's width.</summary>
+    private static string[] ChartCuts(FamilyContributionChart chart)
+    {
+        double barLeft = Math.Min(300, chart.ActualWidth * 0.42), gutter = Math.Max(20, barLeft - 10);
+        var drawn = FamilyContributionPlot.FitToHeight(chart.Bars, FamilyContributionPlot.BarCapacity(chart.ActualHeight));
+        double area = Math.Max(1, chart.ActualHeight - FamilyContributionPlot.TopBand - FamilyContributionPlot.LegendBand);
+        double step = (area + FamilyContributionPlot.BarGap) / drawn.Count;
+        double gap = step < 1 + FamilyContributionPlot.BarGap ? Math.Max(0, step - 1) : FamilyContributionPlot.BarGap;
+        double barHeight = Math.Min(FamilyContributionPlot.MaxBarHeight, Math.Max(1, step - gap));
+        static double Width(string text, double size, bool bold) => new FormattedText(text, CultureInfo.CurrentCulture, FlowDirection.LeftToRight,
+            new Typeface(new FontFamily("Segoe UI"), FontStyles.Normal, bold ? FontWeights.Bold : FontWeights.Normal, FontStretches.Normal), size, Brushes.Black, 96).Width;
+        var cut = new List<string>();
+        foreach (FamilyContributionBar bar in drawn)
+        {
+            // The fold itself shortens a family name to 34 characters; its full name stays in FullLabel.
+            if (bar.FullLabel.Length > 0 && bar.FullLabel != bar.Label) cut.Add(bar.FullLabel + " (shown as \"" + bar.Label + "\")");
+            double name = Width(bar.Label, 11, bar.Kind != FamilyContributionBarKind.Family);
+            if (name > gutter - 6) { cut.Add(bar.Label); name = gutter - 6; }
+            double room = barLeft - 10 - (4 + name + 8);
+            if (bar.Kind != FamilyContributionBarKind.Contaminants && bar.Description.Length > 0 && room > 30 && barHeight >= 11 && Width(bar.Description, 10, false) > room)
+                cut.Add(bar.Label + ": " + bar.Description);
+        }
+        return cut.ToArray();
     }
 
     /// <summary>The chart's rows below its heading: names, full bar tracks and the value column to the end of its longest label
