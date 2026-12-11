@@ -83,6 +83,11 @@ internal static partial class Program
         Check("COMP1 optional C keeps the explicit pooled50/30/20partition", data.Subclasses?.Parts.Select(part => part.Fraction).SequenceEqual(new[] { .5, .3, .2 }) == true);
         var wide = CompositionPublication.Build(data, PublicationSize.DoubleColumn);
         var narrow = CompositionPublication.Build(data, PublicationSize.SingleColumn);
+        var orange = data.Rows.First(row => row.Kind == "Family" && row.Colour == FamilyColours.Palette[1]);
+        var orangeGeometry = PublicationFigureGeometry.Check(wide);
+        string orangeLabel = PublicationFigure.AbbreviationOf(orange.Label);
+        Check("PF3-FIG3 a fitting orange family label stays inside its strip with readable ink", orangeGeometry.TextContrasts.Any(text =>
+            text.Text.Contains(orangeLabel, StringComparison.Ordinal) && text.Background == orange.Colour && text.Ratio >= 4.5));
         Check("COMP1 both publication widths preserve the required de novo definition", wide.WidthMm == 175 && narrow.WidthMm == 85
             && wide.Caption.Contains(PeptideSharingStudy.DeNovoDefinition, StringComparison.Ordinal));
         Check("COMP1 shared85mm label rule gives abbreviation and full key", narrow.BuildSvg().Contains(">ALP</text>", StringComparison.Ordinal)

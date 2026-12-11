@@ -52,6 +52,15 @@ internal static partial class Program
             return rows;
         }
 
+        var styled = new PublicationFigure(PublicationSize.SingleColumn, 18, "Synthetic run styles");
+        styled.TextRuns(4, 14, new[] { new PublicationTextRun("Genus: "), new PublicationTextRun("Syntheticus", true), new PublicationTextRun(" label") }, 7);
+        var styledXml = XElement.Parse(styled.BuildSvg());
+        var styleRuns = styledXml.Descendants().Where(e => e.Name.LocalName == "tspan").ToArray();
+        Check("PF3 shared text runs retain upright prefix and italic content without name inference", styleRuns.Length == 1
+            && styleRuns[0].Attribute("font-style")?.Value == "italic" && styleRuns[0].Value == "Syntheticus"
+            && styledXml.Elements().Single(e => e.Name.LocalName == "text").Attribute("font-style")?.Value == "normal"
+            && styledXml.Value.Contains("Genus: Syntheticus label", StringComparison.Ordinal));
+        _ = Export("styled-runs-85", styled);
         var reference = ReferenceFixture();
         var comparison = ReferenceComparisonStudy.Compare(reference.Reference, reference.Headline);
         var colours = new FamilyColours(); colours.Ensure(reference.Headline.Select(family => new FamilyColourRank(family.Key, family.HeadlinePercent)));
