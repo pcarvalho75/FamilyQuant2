@@ -13,7 +13,10 @@ namespace FamilyQuant;
 /// world pass credits from the first pass's residual with the decoy share of it.</summary>
 public sealed record FamilyWorldRuleRow(string Rule, bool Primary, int? MinimumHomologyLength, string RuleA, string RuleB,
     int KnownPairs, int KnownLanded, int KnownRight, double? RightRate, double ResidualEnvelope, double CreditedEnvelope,
-    double DecoyEnvelope, double? DecoyRate, string KnownOutcomes);
+    double DecoyEnvelope, double? DecoyRate, string KnownOutcomes)
+{
+    public string DecoyRateStatus => FamilyWorldDecoyRates.Status(CreditedEnvelope, DecoyEnvelope, DecoyRate);
+}
 
 /// <summary>
 /// WORLD-RULES: the family-world analysis (database gap, B4) of one project under every named rule set of the rule
@@ -44,7 +47,7 @@ public static class FamilyWorldRuleStudy
             operation?.CancellationToken.ThrowIfCancellationRequested();
             log?.Invoke("World rules: " + key);
             FamilyWorldAnalysisResult analysis = FamilyWorldAnalysis.Run(rows, curation, spectra, world, worldRelease,
-                operation: operation, homology: options);
+                options: new FamilyWorldOptions { Science = options.Science?.Clone() }, operation: operation, homology: options);
             var known = analysis.KnownAnswers.Where(a => a.IsKnown).ToList();
             int landed = known.Count(a => a.Landed), right = known.Count(a => a.Landed && a.Right);
             double Envelope(FamilyWorldOutcome outcome) => analysis.Summary.Outcomes.Where(o => o.Outcome == outcome.ToString()).Sum(o => o.Envelope);
@@ -55,7 +58,7 @@ public static class FamilyWorldRuleStudy
                 options.SharedDomainAttribution?.Scope.ToString() ?? nameof(SharedDomainAttributionScope.Off),
                 options.ShortWindowEvidence?.Scope.ToString() ?? "Off", known.Count, landed, right,
                 landed > 0 ? right / (double)landed : null, analysis.Summary.ResidualEnvelope, credited, decoy,
-                credited > 0 ? decoy / credited : null, outcomes), analysis));
+                FamilyWorldDecoyRates.Calculate(credited, decoy), outcomes), analysis));
         }
         return results;
     }
@@ -65,12 +68,12 @@ public static class FamilyWorldRuleStudy
         ArgumentNullException.ThrowIfNull(rows);
         string N(double? value) => value?.ToString("R", CultureInfo.InvariantCulture) ?? string.Empty;
         var csv = new StringBuilder("rule,primary,minimum_homology_length,rule_a,rule_b,known_pairs,known_landed,known_right,right_rate,"
-            + "residual_envelope,credited_envelope,decoy_envelope,decoy_rate_of_credited,known_outcomes\r\n");
+            + "residual_envelope,credited_envelope,decoy_envelope,decoy_rate_of_credited,known_outcomes,decoy_rate_status\r\n");
         foreach (var r in rows)
             csv.Append(string.Join(",", Csv(r.Rule), r.Primary ? "yes" : "no", r.MinimumHomologyLength?.ToString(CultureInfo.InvariantCulture) ?? string.Empty,
                 r.RuleA, r.RuleB, r.KnownPairs.ToString(CultureInfo.InvariantCulture), r.KnownLanded.ToString(CultureInfo.InvariantCulture),
                 r.KnownRight.ToString(CultureInfo.InvariantCulture), N(r.RightRate), N(r.ResidualEnvelope), N(r.CreditedEnvelope),
-                N(r.DecoyEnvelope), N(r.DecoyRate), r.KnownOutcomes)).Append("\r\n");
+                N(r.DecoyEnvelope), N(FamilyWorldDecoyRates.Recorded(r.DecoyRate, r.CreditedEnvelope, r.DecoyEnvelope)), r.KnownOutcomes, Csv(r.DecoyRateStatus))).Append("\r\n");
         return csv.ToString();
     }
 

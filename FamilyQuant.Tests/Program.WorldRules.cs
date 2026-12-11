@@ -67,12 +67,15 @@ internal static partial class Program
             "Project " + project, "SHA-256 " + before,
             "World " + (worldPath ?? "stored in the project") + ", UniProt " + snapshot.Release + ", content " + snapshot.ContentSha256,
             "HR1 minimum homology length " + grid.MinimumHomologyLength.ToString(CultureInfo.InvariantCulture) + " (" + grid.MinimumHomologyLengthSource + ")",
+            "World minimum tag length " + results[0].Analysis.Pass.MinimumTagLength.ToString(CultureInfo.InvariantCulture),
+            "World minimum identity " + results[0].Analysis.Pass.MinIdentity.ToString("R", CultureInfo.InvariantCulture),
+            "World search Science " + System.Text.Json.JsonSerializer.Serialize(results[0].Analysis.Pass.Science),
             "Primary rule set " + grid.PrimaryKey, FamilyWorldRuleStudy.Note,
         }) + "\r\n", utf8);
         foreach (var (row, _) in results)
             Console.WriteLine((row.Primary ? "* " : "  ") + row.Rule + ": known pairs " + row.KnownPairs.ToString(CultureInfo.InvariantCulture)
                 + ", landed " + row.KnownLanded.ToString(CultureInfo.InvariantCulture) + ", right " + row.KnownRight.ToString(CultureInfo.InvariantCulture)
-                + ", right rate " + N(row.RightRate) + "; decoy " + N(row.DecoyEnvelope) + " of credited " + N(row.CreditedEnvelope) + " (" + N(row.DecoyRate) + ")");
+                + ", right rate " + N(row.RightRate) + "; decoy " + N(row.DecoyEnvelope) + " of credited " + N(row.CreditedEnvelope) + " (" + N(row.DecoyRate) + "; " + row.DecoyRateStatus + ")");
         FamilyWorldRuleRow hr1 = results.Single(r => r.Row.Rule == "HR1").Row, primary = results.Single(r => r.Row.Primary).Row;
         Console.WriteLine("KA_BEFORE (HR1) right rate " + N(hr1.RightRate) + "; KA_AFTER (" + primary.Rule + ") right rate " + N(primary.RightRate));
         Console.WriteLine(FamilyWorldRuleStudy.Note);
@@ -128,6 +131,7 @@ internal static partial class Program
         };
 
         var grid = WithholdingLadder.RuleGrid(new QuantManifest(), HomologyShortWindowEvidenceScope.IdentifiedOnly, SharedDomainAttributionScope.Off);
+        string unchanged = System.Text.Json.JsonSerializer.Serialize(new { rows, spectra, Curation = curation.ToJsonText() });
         var results = FamilyWorldRuleStudy.Run(rows, curation, spectra, world, "fixture", grid);
         FamilyWorldRuleRow R(string rule) => results.Single(r => r.Row.Rule == rule).Row;
         string[] keys = { "old", "HR1", "HR1+A", "HR1+A identified-only", "HR1+B identified-only", "HR1+B all-routes", "HR1+A+B identified-only",
@@ -171,5 +175,21 @@ internal static partial class Program
             Throws<ArgumentException>(() => WorldRulesCommand(new[] { "--world-rules", "project.fqproj" }))
             && Throws<ArgumentException>(() => WorldRulesCommand(new[] { "--world-rules", "p.fqproj", "out", "--scope" }))
             && Throws<ArgumentException>(() => WorldRulesCommand(new[] { "--world-rules", "p.fqproj", "out", "--shared-domain-attribution-scope", "Sometimes" })));
+        var decoyRows = rows.Append(Row(NativeQuantFractions.SideDeNovo, new string(worldTag.Reverse().ToArray()), 1000, 1000)).ToArray();
+        var decoyResults = FamilyWorldRuleStudy.Run(decoyRows, curation, spectra, world, "fixture", grid);
+        var unsupported = decoyResults.Where(r => r.Row.CreditedEnvelope > 0 && r.Row.DecoyEnvelope > r.Row.CreditedEnvelope).ToArray();
+        Check("WORLD-RULES decoy signal above credited signal is unavailable as in the product", unsupported.Length > 0
+            && unsupported.All(r => r.Row.DecoyRate == null && r.Row.DecoyRateStatus == FamilyWorldDecoyRates.DecoyExceedsCredited),
+            string.Join("; ", unsupported.Select(r => r.Row.Rule + "=" + r.Row.DecoyRate)));
+        Check("WORLD-RULES CSV retains raw decoy signal and states why its rate is unavailable", FamilyWorldRuleStudy.BuildCsv(unsupported.Select(r => r.Row))
+            .Contains("\"" + FamilyWorldDecoyRates.DecoyExceedsCredited + "\"", StringComparison.Ordinal));
+        var science = new HomologyScienceOptions { QueryRole = HomologyQueryRole.DeNovo, ScoreTier = new() { Enabled = true, MaximumPamScoreDrop = 0 } };
+        var stored = new QuantManifest { FamilyMapping = FamilyEnvelopeQuant.ProvenanceForScience(curation, .8, science) };
+        var scienceGrid = WithholdingLadder.RuleGrid(stored, domainScopeOverride: SharedDomainAttributionScope.Off);
+        var scienceResults = FamilyWorldRuleStudy.Run(rows, curation, spectra, world, "fixture", scienceGrid);
+        Check("WORLD-RULES world pass retains the project's constant Science options as Compute does", scienceResults.All(r =>
+            r.Analysis.Pass.Science?.ScoreTier is { Enabled: true, MaximumPamScoreDrop: 0 }));
+        Check("WORLD-RULES all named runs leave source rows, spectra and curation unchanged", unchanged
+            == System.Text.Json.JsonSerializer.Serialize(new { rows, spectra, Curation = curation.ToJsonText() }));
     }
 }
