@@ -1,4 +1,5 @@
 using System;
+using System.Collections.Generic;
 using System.Globalization;
 using System.Linq;
 
@@ -23,6 +24,9 @@ public static partial class WithholdingLadderFigures
         double rowHeight = narrow ? 12 : 14, panelHeight = 36 + rows.Count * rowHeight;
         double height = 22 + (narrow ? 2 * panelHeight + 18 : panelHeight) + 26;
         var figure = new PublicationFigure(size, height * 25.4 / 72, "Homology leak maps: before and after");
+        figure.RegisterStudy("comparison_context", new { BeforeRule = before.RuleKey, AfterRule = after.RuleKey, Units = units, Step = step });
+        var sourceRows = new List<object>();
+        foreach (var unit in units.Units) _ = figure.FamilyLabel(unit.FullName, unit.Abbreviation, labelWidth, font, tight: true);
         figure.Text(4, 11, "Homology rules: before | after", narrow ? 8 : 9, bold: true);
         var selected = before.Plan.Steps.Single(s => s.Index == step);
         figure.Text(4, 22, selected.Label + " withheld; mean per-run shares (%)", font, fill: FamilyColours.PublicationMuted);
@@ -39,9 +43,14 @@ public static partial class WithholdingLadderFigures
                 if (narrow || index == 0) figure.Text(left - 5, y + .72 * rowHeight, row.Label, font, "end",
                     row.Pooled ? FamilyColours.PublicationMuted : FamilyColours.TextVariant(row.Colour));
                 var values = WithholdingLadder.UnitLeak(result, step, row.Members, row.Pooled);
+                int sourceRow = sourceRows.Count;
+                sourceRows.Add(new { Rule = result.RuleKey, Step = step, Family = row.Key, Cells = values });
                 for (int c = 0; c < columns.Length; c++)
                 {
                     double? value = values[c].Mean;
+                    using var source = figure.Source(new(index == 0 ? "before" : "after", row.Label,
+                        selected.Label + " / " + columns[c], 100 * value, "%", "rule_grid",
+                        "[" + sourceRow + "].Cells[" + c + "].Mean * 100", N: values[c].RunCount, Cell: index + "/" + r + "/" + c));
                     // Panel B's scales and numbers: other-family leak on the warm accent, full at 25%; every other
                     // column on the neutral scale, 0 to 100%; whole percents with "< 1" only above 0 and below 0.5%.
                     bool leak = c == 1;
@@ -56,9 +65,12 @@ public static partial class WithholdingLadderFigures
                 }
             }
         }
+        figure.RegisterStudy("rule_grid", sourceRows);
         double footer = height - 15;
         figure.Text(4, footer, "Each rule uses its full-database family-unique base; n/a = no base.", font, fill: FamilyColours.PublicationMuted);
         figure.Text(4, footer + font + 3, "Other-family leak: warm, full at 25%; other cells: neutral, 0 to 100%.", font, fill: FamilyColours.PublicationMuted);
+        figure.Caption = "Homology leak maps before " + before.RuleKey + " and after " + after.RuleKey
+            + ". The same family units and selected step are used. Each rule uses its own full-database family-unique base. Values are mean per-run percentages; unavailable bases remain n/a.";
         return figure;
     }
 }

@@ -71,6 +71,10 @@ public static class ReferenceComparisonFigure
             "Published composition comparison: " + string.Join(" / ", comparisons.Select(comparison => comparison.Reference.Name)));
         double panelABottom = 0;
         string id = Prefix + string.Join("+", comparisons.Select(r => r.Reference.Id));
+        var sourceProfiles = profiles.Concat(variantPlots.Select(plot => plot.Profiles[plot.ReplacedProfileIndex])).ToArray();
+        scene.RegisterStudy("profiles", sourceProfiles);
+        scene.RegisterStudy("pairwise", comparisons);
+        IReadOnlyDictionary<string, ReferencePlotSpread> sourceSpreads = new Dictionary<string, ReferencePlotSpread>();
         string N(double value) => PublicationFigure.N(value);
         string Colour(string key) => colours.Get(key);
         string OneDecimal(double value) => value.ToString("F1", CultureInfo.InvariantCulture);
@@ -79,11 +83,18 @@ public static class ReferenceComparisonFigure
         string RoundedRho(ReferenceComparisonResult result) => result.Rho.HasValue
             ? "ρ = " + result.Rho.Value.ToString("F2", CultureInfo.InvariantCulture) + ", n = " + result.N.ToString(CultureInfo.InvariantCulture)
             : "ρ " + result.RhoStatus + ", n = " + result.N.ToString(CultureInfo.InvariantCulture);
-        void Tag(ReferencePlotValue value, int profile, string role, double? y = null)
+        void Tag(ReferencePlotValue value, int profile, string role, double? y = null, string panel = "B")
         {
             scene.TagLast(value.Key, value.Label, value.Percent.ToString("R", CultureInfo.InvariantCulture), profile.ToString(CultureInfo.InvariantCulture));
-            scene.TagLastAttribute("data-plot-role", role);
+            if (panel == "B" && role != "family-label") scene.TagLastAttribute("data-plot-role", role);
             if (y.HasValue) scene.TagLastAttribute("data-plot-y", N(y.Value));
+            sourceSpreads.TryGetValue(value.Key, out var sourceSpread);
+            scene.SourceLast(new(panel, sourceProfiles[profile].Name, value.Key, value.Percent, "%", "profiles",
+                "[" + profile + "].Values[Key=" + value.Key + "].Percent",
+                Error: profile == 0 ? sourceSpread?.SampleSdPercent : null, N: profile == 0 ? sourceSpread?.Runs : null,
+                ErrorKind: profile == 0 && sourceSpread != null ? "sample SD" : "",
+                ErrorLow: profile == 0 && sourceSpread != null ? Math.Max(0, value.Percent - sourceSpread.SampleSdPercent) : null,
+                ErrorHigh: profile == 0 && sourceSpread != null ? value.Percent + sourceSpread.SampleSdPercent : null));
         }
         void Marker(ReferencePlotValue value, int profile, string role, double x, double y, double extent)
         {
@@ -140,6 +151,8 @@ public static class ReferenceComparisonFigure
             ? ReferenceComparisonStudy.RunSpread(project, manifest, common, comparisons[0].Reference.NormalizeTo)
             : new Dictionary<string, ReferencePlotSpread>(StringComparer.Ordinal);
         int runCount = spreads.Values.FirstOrDefault()?.Runs ?? 0;
+        sourceSpreads = spreads;
+        scene.RegisterStudy("run_spread", spreads);
         var sourceRows = new List<IReadOnlyList<string>>();
         var header = new[] { "Profile index", "Profile", "Basis", "Family key", "Family", "Percent", "Colour",
             "Whisker low", "Whisker high", "Whisker SD", "Run count", "Status", "Whisker lower plotted" };
@@ -198,7 +211,7 @@ public static class ReferenceComparisonFigure
                     + " A " + N(inner) + " " + N(inner) + " 0 0 0 " + Point(inner, mid)
                     + " A " + N(inner) + " " + N(inner) + " 0 0 0 " + Point(inner, angle) + " Z";
                 scene.Path(path, Colour(value.Key), Paper, 1.5);
-                scene.TagLast(value.Key, value.Label, N(value.Percent), p.ToString(CultureInfo.InvariantCulture));
+                Tag(value, p, "donut", panel: "A");
                 if (value.Percent >= 5) callouts.Add((value, mid, Math.Cos(mid) < 0 ? -1 : 1, cy + (radius + 1) * Math.Sin(mid)));
                 angle = end;
             }
@@ -206,8 +219,9 @@ public static class ReferenceComparisonFigure
             {
                 var labels = callouts.Where(label => label.Side == side).OrderBy(label => label.Natural).ToArray();
                 if (labels.Length == 0) continue;
-                var names = labels.Select(label => Wrap(label.Value.Key.StartsWith("panel:", StringComparison.Ordinal)
-                    ? label.Value.Key[6..] : label.Value.Label, narrow ? 13 : 8)).ToArray();
+                var names = labels.Select(label => Wrap(scene.FamilyLabel(label.Value.Label,
+                    label.Value.Key.StartsWith("panel:", StringComparison.Ordinal) ? label.Value.Key[6..] : "",
+                    narrow ? 68 : 38, narrow ? 6 : 7, tight: true), narrow ? 13 : 8)).ToArray();
                 double minTop = cy - radius + (narrow ? 4 : -6), maxBottom = cy + radius + (narrow ? 38 : 45);
                 var tops = new double[labels.Length]; double cursor = minTop;
                 for (int label = 0; label < labels.Length; label++)
@@ -230,12 +244,12 @@ public static class ReferenceComparisonFigure
                     double fromY = cy + (radius + 1) * Math.Sin(item.Angle);
                     double endX = cx + side * (radius + 2);
                     scene.Line(fromX, fromY, endX, top + height / 2, Muted, .35);
-                    scene.TagLast(item.Value.Key, item.Value.Label, N(item.Value.Percent), p.ToString(CultureInfo.InvariantCulture));
+                    Tag(item.Value, p, "leader", panel: "A");
                     scene.TagLastAttribute("data-leader", "1");
                     for (int line = 0; line < names[label].Length; line++)
                     {
                         scene.Text(labelX, top + 7 + line * 8, names[label][line], narrow ? 6 : 7, anchor, Ink);
-                        scene.TagLast(item.Value.Key, item.Value.Label, N(item.Value.Percent), p.ToString(CultureInfo.InvariantCulture));
+                        Tag(item.Value, p, "family-label", panel: "A");
                         if (line == 0)
                         {
                             scene.TagLastAttribute("data-callout", "1");
@@ -245,7 +259,7 @@ public static class ReferenceComparisonFigure
                         }
                     }
                     scene.Text(labelX, top + 7 + names[label].Length * 8, OneDecimal(item.Value.Percent) + "%", narrow ? 6 : 7, anchor, Muted);
-                    scene.TagLast(item.Value.Key, item.Value.Label, N(item.Value.Percent), p.ToString(CultureInfo.InvariantCulture));
+                    Tag(item.Value, p, "value-label", panel: "A");
                 }
             }
             double knockout = inner - 1;
@@ -258,6 +272,7 @@ public static class ReferenceComparisonFigure
                 {
                     scene.Text(cx, cy + 3, runCount.ToString(CultureInfo.InvariantCulture) + (runCount == 1 ? " run" : " runs"), narrow ? 8 : 9, "middle", Ink);
                     scene.TagLast("", "centre-runs", runCount.ToString(CultureInfo.InvariantCulture), "0");
+                    scene.SourceLast(new("A", "FamilyQuant", "runs", runCount, "runs", "run_spread", "Runs", N: runCount));
                 }
             }
             else
@@ -265,11 +280,13 @@ public static class ReferenceComparisonFigure
                 var comparison = comparisons[p - 1];
                 scene.Text(cx, cy - 13, RoundedOverlap(comparison.Overlap), narrow ? 12 : 14, "middle", Ink, bold: true);
                 scene.TagLast("", "centre-overlap", comparison.Overlap?.ToString("R", CultureInfo.InvariantCulture) ?? "", comparison.Reference.Id);
+                scene.SourceLast(new("A", comparison.Reference.Name, "profile overlap", comparison.Overlap, "%", "pairwise", "[" + (p - 1) + "].Overlap", N: comparison.N));
                 scene.TagLastAttribute("data-plot-profile", p.ToString(CultureInfo.InvariantCulture));
                 scene.Text(cx, cy - 1, "overlap with", narrow ? 6 : 7, "middle", Muted);
                 scene.Text(cx, cy + 8, "FamilyQuant", narrow ? 6 : 7, "middle", Muted);
                 scene.Text(cx, cy + 23, RoundedRho(comparison), narrow ? 6 : 7, "middle", Ink);
                 scene.TagLast("", "centre-rho", comparison.Rho?.ToString("R", CultureInfo.InvariantCulture) ?? "", comparison.Reference.Id);
+                scene.SourceLast(new("A", comparison.Reference.Name, "Spearman rho", comparison.Rho, "rho", "pairwise", "[" + (p - 1) + "].Rho", N: comparison.N));
                 scene.TagLastAttribute("data-plot-profile", p.ToString(CultureInfo.InvariantCulture));
             }
         }
@@ -283,6 +300,7 @@ public static class ReferenceComparisonFigure
             if (spreads.TryGetValue(value.Key, out var spread)) max = Math.Max(max, value.Percent + spread.SampleSdPercent);
         double sourceAxisMax = (Math.Floor(max / 10) + 1) * 10;
         double axisMax = Math.Max(10, Math.Ceiling(max / 10) * 10);
+        scene.RegisterStudy("axis", new { Maximum = axisMax, TickStep = 10 });
         double X(double value) => x0 + value / axisMax * (x1 - x0);
         double Extent(int p) => p == 0 ? 3.4 : p == 1 ? 4.55 : 3.95;
         var rowLayout = new List<(double Top, double Bottom, double Baseline, double[] Ys, double[] VariantYs)>();
@@ -362,6 +380,7 @@ public static class ReferenceComparisonFigure
             scene.Line(x, plotTop - 11, x, plotBottom + 4, FamilyColours.PublicationGrid, .45);
             scene.Text(x, plotBottom + 18, value.ToString("F0", CultureInfo.InvariantCulture), narrow ? 6 : 7, "middle", Muted);
             scene.TagLastAttribute("data-axis-value", N(value));
+            scene.SourceLast(new("B", "axis", "tick", value, "%", "axis", "TickStep * " + tick));
         }
         // Retain the existing native source export verbatim. The layout can omit an unused
         // outer tick without changing the reviewed source or comparison tables.
@@ -396,12 +415,13 @@ public static class ReferenceComparisonFigure
             var family = defaultMaps[0].TryGetValue(key, out var nativeFamily) ? nativeFamily
                 : variantMaps.First(map => map.ContainsKey(key))[key];
             int labelProfile = nativeFamily != null ? 0 : profiles.Count + Array.FindIndex(variantMaps, map => map.ContainsKey(key));
-            string label = nativeLabels[key].Label;
+            string label = scene.FamilyLabel(nativeLabels[key].Label, key.StartsWith("panel:", StringComparison.Ordinal) ? key[6..] : "",
+                x0 - 18, narrow ? 6 : 8, tight: true);
             int limit = narrow ? 12 : 28;
             if (label.Length > limit) label = key.StartsWith("panel:", StringComparison.Ordinal)
                 ? key[6..] : label[..(limit - 1)] + "…";
             scene.Text(x0 - 3, y + 2.5, label + (marked.Contains(key) ? "†" : ""), narrow ? 6 : 8, "end", Ink);
-            scene.TagLast(family.Key, family.Label, N(family.Percent), labelProfile.ToString(CultureInfo.InvariantCulture));
+            Tag(family, labelProfile, "family-label");
             scene.TagLastAttribute("data-band-family", key);
             var defaults = defaultMaps.Select(map => map.GetValueOrDefault(key)).ToArray();
             int[] present = Enumerable.Range(0, profiles.Count).Where(p => defaults[p] != null).ToArray();
@@ -539,6 +559,7 @@ public static class ReferenceComparisonFigure
         var threeTable = new ReportTable(ThreeProfilePrefix + id, "Three-profile comparison",
             new[] { "View", "Profile", "Family key", "Family", "Exact share (%)", "Figure share (%, 1 decimal)", "Status", "Common n" },
             threeRows, "Each Default row uses the positive intersection of all displayed default profiles; each variant row uses a new intersection with that variant substituted. Exact and printed values are both retained. Pairwise overlap and rho are in the separate reference comparison tables.");
+        scene.Caption = caption;
         return new(id, scene, new ReportTable(id, "Comparison figure native profiles", header, sourceRows, reportCaption)
             { SupplementOnly = true }, threeTable, profiles, comparisons, variants, caption);
     }
@@ -548,8 +569,7 @@ public static class ReferenceComparisonFigure
         var files = PublicationFigureWriter.Write(drawing.Scene, basename, dpi);
         string folder = Path.GetDirectoryName(files.Svg)!;
         string caption = Path.Combine(folder, "caption.txt");
-        if (File.Exists(caption)) caption = basename + ".caption.txt";
-        File.WriteAllText(caption, drawing.Caption, new UTF8Encoding(false));
+        if (!File.Exists(caption)) File.WriteAllText(caption, File.ReadAllText(files.Caption), new UTF8Encoding(false));
         return files;
     }
 }
