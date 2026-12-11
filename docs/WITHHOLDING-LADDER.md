@@ -39,8 +39,7 @@ with itself, so ionization cancels. It does not cover the PSM route under a redu
 - D150 (HR1): a credit by homology needs at least the minimum homology length, the one the project's
   mapping recorded, else its de novo minimum length (7 on the benchmark copy); a shorter peptide is
   credited only by exact containment. Every step is also run without that minimum, the rule before
-  D150: `rule_sensitivity.csv`, `rule_full_database.csv`, two workbook sheets and the leak caption's
-  last table give both; the figures show the rule with the minimum.
+  D150: `rule_sensitivity.csv`, `rule_full_database.csv` and two workbook sheets give both; the figures show the rule with the minimum.
 - Credit is family-unique, as the family table: one family, shared (two or more), unattributed, or
   contaminants (a family whose targets are all contaminants).
 
@@ -61,15 +60,15 @@ with itself, so ionization cancels. It does not cover the PSM route under a redu
 
 ## Outputs
 
-CSV tables, a workbook (one sheet per readout and step), `summary.json`, and two figures at 175 and
+CSV tables, a workbook (one sheet per readout and step), `summary.json`, and three figures at 175 and
 85 mm (SVG, PNG, PDF; RC1a PublicationFigureWriter) with a `.caption.txt` beside each: the figures
-carry graphics and a compact key, the captions the title, definitions and values.
+carry graphics and a compact key; concise captions hold definitions and point to the values in S7.
 
 - `recovery_by_step` (panels A and C): A, the top seven families the report ranks, in their
   FamilyColours, labelled with the panel abbreviation (or leading words) and the last-step value
   (stacked with leader lines); every other family as one dashed grey line of their pooled recovery
   (the base of B's other-families row and of C), drawn first, with their median and interquartile
-  range in the caption; the entries each step withholds under its label. C, under the
+  range in other_recovery_summary.csv; the entries each step withholds under its label. C, under the
   same steps and without an axis: all families' pooled signal still credited to its own family,
   split into identified with a target kept (ink), homology (dark gold with a fine diagonal hatch, the
   numbers on a knockout of the fill) and de novo (pale gold): figure route colours, not family colours,
@@ -84,6 +83,8 @@ carry graphics and a compact key, the captions the title, definitions and values
   out). Same family and unattributed on a neutral scale, other families on the
   palette's warm accent; whole percents and "< 1"; a leak of 1% or more to one family is lettered
   and its destinations named in full (a UniProt accession only when a name is shared).
+- `leak_rules_before_after` and `leak_rules_before_after_85mm` (panel D): the old rule beside the
+  featured rule with plain before/after titles and the same cells and scales at 175 and 85 mm.
 
 - `leak_detail.csv` and the workbook's Leak detail sheet (KO1-leak): every family whose leak to
   other families reaches 1% at a step under either homology rule. Per rule and step a source row

@@ -134,6 +134,8 @@ internal static partial class Program
         files.Add("withholding_ladder.xlsx");
         // Figures at 175 and 85 mm, each with its caption beside it; graphics and a compact key only.
         WithholdingFigureUnits units = WithholdingLadder.FigureUnits(result, curation, manifest);
+        File.WriteAllText(Path.Combine(output, "other_recovery_summary.csv"), WithholdingLadder.OtherRecoverySummaryCsv(result, units), new UTF8Encoding(false));
+        files.Add("other_recovery_summary.csv");
         var figures = new List<FamilyQuant.Report.PublicationFigureFiles>();
         foreach (var (size, millimetres) in new[] { (FamilyQuant.Report.PublicationSize.DoubleColumn, "175mm"), (FamilyQuant.Report.PublicationSize.SingleColumn, "85mm") })
             figures.Add(FamilyQuant.Report.PublicationFigureWriter.Write(FamilyQuant.Report.WithholdingLadderFigures.Recovery(result, units, size),
@@ -152,15 +154,17 @@ internal static partial class Program
                 step => FamilyQuant.Report.WithholdingLadderFigures.LeakColumns(result, units, step), Abbreviation), new UTF8Encoding(false));
             files.Add("leak_by_step.caption.txt");
         }
-        var beforeRules = WithholdingLadder.RuleResults(result).FirstOrDefault(r => r.RuleKey == "HR1");
+        var beforeRules = WithholdingLadder.RuleResults(result).FirstOrDefault(r => r.RuleKey == "old")
+            ?? WithholdingLadder.RuleResults(result).FirstOrDefault(r => r.RuleKey == "HR1");
         var compareStep = result.Plan.Steps.FirstOrDefault(s => s.Rank == "genus") ?? result.Plan.Steps.FirstOrDefault(s => s.Index > 0);
         if (beforeRules != null && compareStep != null)
         {
-            var compareUnits = WithholdingLadder.FigureUnits(beforeRules, curation, manifest);
+            var compareUnits = units;
             if (compareUnits.Units.Count > 0)
             {
-                figures.Add(FamilyQuant.Report.PublicationFigureWriter.Write(FamilyQuant.Report.WithholdingLadderFigures.RuleComparison(
-                    beforeRules, result, compareUnits, compareStep.Index, FamilyQuant.Report.PublicationSize.DoubleColumn), Path.Combine(output, "leak_rules_before_after")));
+                foreach (var (size, millimetres) in new[] { (FamilyQuant.Report.PublicationSize.DoubleColumn, ""), (FamilyQuant.Report.PublicationSize.SingleColumn, "_85mm") })
+                    figures.Add(FamilyQuant.Report.PublicationFigureWriter.Write(FamilyQuant.Report.WithholdingLadderFigures.RuleComparison(
+                        beforeRules, result, compareUnits, compareStep.Index, size), Path.Combine(output, "leak_rules_before_after" + millimetres)));
                 File.WriteAllText(Path.Combine(output, "leak_rules_before_after.caption.txt"), WithholdingLadder.RuleComparisonCaption(beforeRules, result, compareStep.Index), new UTF8Encoding(false));
                 files.Add("leak_rules_before_after.caption.txt");
             }
@@ -171,7 +175,7 @@ internal static partial class Program
             SourceProject = project, SourceSha256 = original, ProjectCopy = copy, SampleTaxon = taxon, plan.SampleName,
             Lineages = lineages == null ? "unavailable: " + unavailable : lineageOrigin, plan.LineageSource, plan.UniProtRelease,
             plan.UsedFallback, plan.Notes, Labels = basisNote, ColoursStoredInCopy = coloured, FigureFamilies = units.Basis,
-            FigureUnits = units.Units.Select(u => u.Abbreviation + " (" + u.Members.Count.ToString(CultureInfo.InvariantCulture) + ")").ToArray(), FigureNotes = units.Skipped, OtherFamilies = units.Others.Count, result.Method, result.IdentityThreshold,
+            FigureUnits = units.Units.Select(u => u.Abbreviation + " (" + u.Members.Count.ToString(CultureInfo.InvariantCulture) + ")").ToArray(), FigureNotes = units.Skipped, NotRanked = units.NotRanked, OtherFamilies = units.Others.Count, result.Method, result.IdentityThreshold,
             Runs = result.Runs.Count, Families = result.Families.Count,
             result.RuleKey, SelectedShortWindowEvidenceScope = result.AppliedOptions?.ShortWindowEvidence?.Scope.ToString(),
             SelectedSharedDomainAttributionScope = Homology.SharedDomainAttributionScopes.Recorded(result.AppliedOptions)?.ToString(),
@@ -603,14 +607,14 @@ internal static partial class Program
             Others = new HashSet<int> { 3, 4, 8, 9, 6 },
         };
         string pooledSvg = FamilyQuant.Report.WithholdingLadderFigures.LeakSteps(result, threeUnits, FamilyQuant.Report.PublicationSize.SingleColumn, f => "F" + f).BuildSvg();
-        Check("KO1 figures: abbreviations with last-step values, the other families as one key and one pooled row, whole percents and \"< 1\"",
-            bandSvg.Contains(">AAA 100%<", StringComparison.Ordinal) && bandSvg.Contains(">BBB 100%<", StringComparison.Ordinal)
+        Check("KO1 figures: abbreviations with last-step values at one decimal, consistent pooled labels, whole percents and \"< 1\"",
+            bandSvg.Contains(">AAA 100.0%<", StringComparison.Ordinal) && bandSvg.Contains(">BBB 100.0%<", StringComparison.Ordinal)
             && bandSvg.Contains(">other families (n = 6), pooled<", StringComparison.Ordinal)
-            && pooledSvg.Contains(">other (n = 5)<", StringComparison.Ordinal)
+            && pooledSvg.Contains(">other families (n = 5), pooled<", StringComparison.Ordinal)
             && pooledSvg.Contains(">70<", StringComparison.Ordinal) && WithholdingLadder.CellPercent(.004) == "< 1" && WithholdingLadder.CellPercent(0) == "0",
             SvgTexts(bandSvg) + " || " + SvgTexts(pooledSvg));
-        Check("KO1 panel A names the entries each step withholds; panel C splits the recovered signal by route",
-            bandSvg.Contains(">\u22125 entries<", StringComparison.Ordinal) && bandSvg.Contains(">\u22127 of 15<", StringComparison.Ordinal)
+        Check("KO1 panel A names the entries each step withholds with units; panel C splits the recovered signal by route",
+            bandSvg.Contains(">\u22125 entries<", StringComparison.Ordinal) && bandSvg.Contains(">\u22127 entries of 15<", StringComparison.Ordinal)
             && bandSvg.Contains(">C</text>", StringComparison.Ordinal) && bandSvg.Contains(">identified, target kept<", StringComparison.Ordinal)
             && bandSvg.Contains(">homology<", StringComparison.Ordinal));
         var split = WithholdingLadder.RouteSplit(result, 1, result.Families.Select(f => f.FamilyUserId).ToHashSet());
@@ -670,6 +674,26 @@ internal static partial class Program
             && !unitRecoveryCaption.Contains("exact containment", StringComparison.Ordinal)
             && unitLeakCaption.Contains("may not add up to 100", StringComparison.Ordinal) && !unitLeakCaption.Contains("below 0.5% in every cell", StringComparison.Ordinal),
             unitRecoveryCaption + "\n" + unitLeakCaption);
+        Check("PF2 FIG4 captions stay within 1200 characters and retain S7 references",
+            unitRecoveryCaption.Length <= 1200 && unitLeakCaption.Length <= 1200
+            && unitRecoveryCaption.Contains("recovery.csv", StringComparison.Ordinal)
+            && unitLeakCaption.Contains("rule_sensitivity.csv", StringComparison.Ordinal)
+            && unitLeakCaption.Contains("leak_detail.csv", StringComparison.Ordinal),
+            unitRecoveryCaption.Length + " / " + unitLeakCaption.Length);
+        var crowdedUnits = twoUnits with { NotRanked = Enumerable.Range(0, 20).Select(i => new WithholdingNotRanked(
+            "Conflicted family " + i + " " + new string('x', 180), new HashSet<int> { 1 }, "panel conflict " + new string('y', 180))).ToArray() };
+        Check("PF2 captions bound crowded conflicts and leak notes while retaining detail in S7",
+            WithholdingLadder.RecoveryCaption(result, crowdedUnits).Length <= 1200
+            && unitLeakCaption.Contains("Further leaks", StringComparison.Ordinal),
+            WithholdingLadder.RecoveryCaption(result, crowdedUnits).Length + " / " + unitLeakCaption);
+        var crowdedResult = Tiny(0, 0);
+        crowdedResult.Plan.Steps.Add(new WithholdingStep { Index = 0, Label = "Full database" });
+        crowdedResult.Plan.Steps.Add(new WithholdingStep { Index = 1, Label = "Species" });
+        for (int family = 2; family <= 10; family++)
+            crowdedResult.Leak.Add(new() { Step = 1, Run = "r1", FromFamily = 1, ToFamily = family, To = WithholdingDestination.Family(family), BaseSignal = 1000, IdentifiedHomology = 100 });
+        string crowdedLeakCaption = WithholdingLadder.LeakCaption(crowdedResult, oneUnit, _ => new[] { 0, 1, 2, 3 }, _ => new string('z', 200));
+        Check("PF2 crowded leak captions bound destinations and names",
+            crowdedLeakCaption.Length <= 1200 && crowdedLeakCaption.Contains("more destinations", StringComparison.Ordinal), crowdedLeakCaption.Length + " / " + crowdedLeakCaption);
         // KO1-fig6 (desk M11): without the uncontained variant that part is exactly 0 at every step; the row stays, with its
         // measured 0.0 at each step, and the caption says it is exactly 0.
         string containedCaption = WithholdingLadder.RecoveryCaption(WithholdingLadder.Run(rows.Where(r => r.Sequence != KoP12Variant).ToList(),
@@ -679,8 +703,19 @@ internal static partial class Program
         Check("KO1 the not-contained row is printed with its value at every step even when the slice is 0, and the caption says it is exactly 0",
             zeroRow != null && zeroRow.Length == plan.Steps.Count && zeroRow.All(v => v == "0.0")
             && containedCaption.Contains("and is exactly 0 at every step here", StringComparison.Ordinal)
+            && containedCaption.Contains("protein\" and is exactly 0 at every step here", StringComparison.Ordinal)
             && containedCaption.Contains("\r\nidentified, target kept ", StringComparison.Ordinal),
             containedCaption);
+        var expectedBand = WithholdingLadder.OthersBand(result, twoUnits.Others);
+        string[] bandRows = WithholdingLadder.OtherRecoverySummaryCsv(result, twoUnits).Split("\r\n", StringSplitOptions.RemoveEmptyEntries).Skip(1).ToArray();
+        bool SameNullable(double? value, string text) => value.HasValue ? double.Parse(text, CultureInfo.InvariantCulture) == value.Value : text.Length == 0;
+        Check("PF2 other recovery CSV retains exact count, median and quartiles",
+            bandRows.Length == expectedBand.Count && expectedBand.All(band =>
+            {
+                string[] cells = bandRows[band.Step].Split(',');
+                return int.Parse(cells[0], CultureInfo.InvariantCulture) == band.Step && int.Parse(cells[2], CultureInfo.InvariantCulture) == band.Count
+                    && SameNullable(band.Median, cells[3]) && SameNullable(band.Lower, cells[4]) && SameNullable(band.Upper, cells[5]);
+            }));
         Check("KO1 heat map rows add up to one with other families pooled",
             WithholdingLadder.LeakHeatMap(result, 2).Rows.All(r => KoNear(r.Means.Sum(m => m ?? 0), 1)));
 
@@ -716,22 +751,42 @@ internal static partial class Program
             // The writer marks bold as weight 500 since RC1a-3 (e08f7fd3).
             && new[] { recoverySvg, recoveryNarrow }.All(svg => svg.Split("font-weight=\"500\"").Length == 3) && leakSvg.Split("font-weight=\"500\"").Length == 2
             && recoveryNarrow.Contains("width=\"85mm\"", StringComparison.Ordinal));
-        Check("KO1 captions hold the title, the definitions, what is not tested and the per-step table",
+        Check("PF2 captions hold concise definitions and S7 references rather than a per-step table",
             recoveryCaption.StartsWith("Recovery per protein family across the withholding ladder (sample Genusa speciesa, taxon 1001)", StringComparison.Ordinal)
             && recoveryCaption.Contains("The PSM route under a reduced database is not tested", StringComparison.Ordinal)
-            && recoveryCaption.Contains("Recovered toxin", StringComparison.Ordinal) && recoveryCaption.Contains("Subfamily", StringComparison.Ordinal)
+            && recoveryCaption.Contains("recovery.csv", StringComparison.Ordinal) && !recoveryCaption.Contains("A. Recovery, %", StringComparison.Ordinal)
             && File.ReadAllText(Path.Combine(output, "leak_by_step.caption.txt")).Contains("\"< 1\" is above 0 and below 0.5%", StringComparison.Ordinal));
+        Check("PF2 per-width captions including the label key stay within 1200 characters",
+            recoveryCaption.Length <= 1200 && File.ReadAllText(Path.Combine(output, "recovery_by_step_175mm.caption.txt")).Length <= 1200
+            && File.ReadAllText(Path.Combine(output, "leak_by_step_175mm.caption.txt")).Length <= 1200,
+            recoveryCaption.Length + " / " + File.ReadAllText(Path.Combine(output, "recovery_by_step_175mm.caption.txt")).Length
+                + " / " + File.ReadAllText(Path.Combine(output, "leak_by_step_175mm.caption.txt")).Length);
         Check("KO1 command writes the CSVs, the workbook, the recovery figure and the genus heat map",
             new[] { "ladder_steps.csv", "leak_matrix.csv", "recovery.csv", "composition.csv", "coherence.csv", "withholding_ladder.xlsx",
                 "recovery_by_step_175mm.svg", "recovery_by_step_175mm.png", "recovery_by_step_175mm.pdf", "recovery_by_step_85mm.svg",
                 "recovery_by_step_85mm.png", "recovery_by_step_85mm.pdf", "recovery_by_step.caption.txt", "leak_by_step_175mm.svg",
                 "leak_by_step_175mm.png", "leak_by_step_175mm.pdf", "leak_by_step_85mm.svg", "leak_by_step_85mm.png",
-                "leak_by_step_85mm.pdf", "leak_by_step.caption.txt", "summary.json" }.All(f => File.Exists(Path.Combine(output, f))));
+                "leak_by_step_85mm.pdf", "leak_by_step.caption.txt", "other_recovery_summary.csv", "summary.json" }.All(f => File.Exists(Path.Combine(output, f))));
+        using var comparisonStudy = JsonDocument.Parse(File.ReadAllText(Path.Combine(output, "leak_rules_before_after.source_study.json")));
+        string[] comparedUnits = comparisonStudy.RootElement.GetProperty("studies").GetProperty("comparison_context").GetProperty("Units")
+            .GetProperty("Units").EnumerateArray().Select(unit => unit.GetProperty("Abbreviation").GetString() ?? string.Empty).ToArray();
+        using var recoveryStudy = JsonDocument.Parse(File.ReadAllText(Path.Combine(output, "recovery_by_step_175mm.source_study.json")));
+        string[] featuredUnits = recoveryStudy.RootElement.GetProperty("studies").GetProperty("units").GetProperty("Units")
+            .EnumerateArray().Select(unit => unit.GetProperty("Abbreviation").GetString() ?? string.Empty).ToArray();
+        Check("PF2 the before map uses old and has an 85 mm companion with featured units",
+            File.ReadAllText(Path.Combine(output, "leak_rules_before_after.source_study.json")).Contains("\"BeforeRule\": \"old\"", StringComparison.Ordinal)
+            && comparedUnits.SequenceEqual(featuredUnits)
+            && new[] { "leak_rules_before_after.svg", "leak_rules_before_after_85mm.svg", "leak_rules_before_after_85mm.png",
+                "leak_rules_before_after_85mm.pdf", "leak_rules_before_after.caption.txt" }.All(f => File.Exists(Path.Combine(output, f))),
+            string.Join(" | ", comparedUnits) + " expected " + string.Join(" | ", featuredUnits));
+        Check("PF2 summary retains every not-ranked conflict for the short caption",
+            JsonDocument.Parse(File.ReadAllText(Path.Combine(output, "summary.json"))).RootElement.GetProperty("NotRanked").ValueKind == JsonValueKind.Array);
         string again = Path.Combine(folder, "ladder-again");
         RunWithholdingLadder(new[] { "--withholding-ladder", copy, "1001", again, "--no-fetch" });
         Check("KO1 a second run reads the stored lineages without fetching and repeats every CSV byte for byte",
             File.ReadAllText(Path.Combine(again, "summary.json")).Contains("read from the project", StringComparison.Ordinal)
-            && tables.All(t => File.ReadAllText(Path.Combine(again, t.FileName)) == File.ReadAllText(Path.Combine(output, t.FileName))));
+            && tables.All(t => File.ReadAllText(Path.Combine(again, t.FileName)) == File.ReadAllText(Path.Combine(output, t.FileName)))
+            && File.ReadAllText(Path.Combine(again, "other_recovery_summary.csv")) == File.ReadAllText(Path.Combine(output, "other_recovery_summary.csv")));
         string offline = Path.Combine(folder, "ladder-offline");
         RunWithholdingLadder(new[] { "--withholding-ladder", project, "1001", offline, "--no-fetch", "--short-window-evidence-scope", "AllRoutes",
             "--shared-domain-attribution-scope", "AllRoutes" });

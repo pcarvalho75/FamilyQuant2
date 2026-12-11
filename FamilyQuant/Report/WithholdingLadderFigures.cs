@@ -6,8 +6,8 @@ using System.Linq;
 namespace FamilyQuant.Report;
 
 /// <summary>
-/// The withholding ladder's publication figures, graphics and a compact key only: titles, definitions and the
-/// values go to the captions (<see cref="WithholdingLadder.RecoveryCaption"/>, <see cref="WithholdingLadder.LeakCaption"/>).
+/// The withholding ladder's publication figures, graphics and a compact key only: titles and definitions go to the
+/// captions; detailed values remain in the CSVs and workbook (<see cref="WithholdingLadder.RecoveryCaption"/>, <see cref="WithholdingLadder.LeakCaption"/>).
 /// Family, neutral and leak colours come from <see cref="FamilyColours"/>: the families' stored colours, its neutral greys
 /// for the other families, secondary text, rules and the neutral scale, and one warm palette accent for signal that moved
 /// to another family. Panel C's route colours are figure route colours, not family colours (<see cref="LadderRouteColours"/>),
@@ -130,13 +130,12 @@ public static partial class WithholdingLadderFigures
         return (26, WidthPoints(size) - Math.Max(narrow ? 44 : 56, labelRoom) - 4);
     }
 
-    /// <summary>Entries withheld at a step, under its label: the first with its unit, the last with the database size.</summary>
+    /// <summary>Entries withheld at a step, under its label: every step with its unit, the last with the database size.</summary>
     private static string Withheld(WithholdingLadderResult result, int index)
     {
         if (index == 0) return string.Empty;
         WithholdingStep step = result.Plan.Steps[index];
-        string text = Minus + Count(step.WithheldTargets);
-        if (index == 1) text += " entries";
+        string text = Minus + Count(step.WithheldTargets) + " entries";
         if (index == result.Plan.Steps.Count - 1 && index > 1) text += " of " + Count(result.Plan.Steps[0].RemainingTargets);
         return text;
     }
@@ -198,8 +197,8 @@ public static partial class WithholdingLadderFigures
         }
 
         // The other families first, as their pooled recovery in one dashed grey line, on the same base as panel B's
-        // other-families row and panel C. Their median and interquartile range stay in the caption table: the median of
-        // many small families is not their signal, and on a dataset where most sit at 100% or 0% the band is a line.
+        // other-families row and panel C. Their median and interquartile range stay in other_recovery_summary.csv: the
+        // median of many small families is not their signal, and on a dataset where most sit at 100% or 0% the band is a line.
         var pooledStatistics = units.Others.Count == 0 ? Array.Empty<WithholdingStatistic>()
             : steps.Select(s => WithholdingLadder.UnitLeak(result, s.Index, units.Others, pooledOthers: true)[0]).ToArray();
         double?[] pooled = pooledStatistics.Select(statistic => statistic.Mean).ToArray();
@@ -228,7 +227,7 @@ public static partial class WithholdingLadderFigures
                 figure.Circle(SeriesX(i, offset), Y(mean), markerRadius, unit.Colour);
             }
 
-        // End labels, larger than the ticks: stacked with leader lines, whole percents unless two would read the same.
+        // End labels, larger than the ticks: stacked with leader lines, all at one decimal.
         var ends = lines.Select(l => (Label: l.Unit.Abbreviation, Colour: l.Unit.Colour,
                 TextColour: FamilyColours.TextVariant(l.Unit.Colour), Value: l.Points.LastOrDefault(p => p.Mean.HasValue)?.Mean,
                 Offset: seriesOffsets[l.Unit.Key], Pooled: false))
@@ -237,7 +236,7 @@ public static partial class WithholdingLadderFigures
                 : Array.Empty<(string Label, string Colour, string TextColour, double? Value, double Offset, bool Pooled)>())
             .Where(e => e.Value.HasValue).Select(e => (e.Label, e.Colour, e.TextColour, Value: e.Value!.Value, e.Offset, e.Pooled))
             .OrderBy(e => Y(e.Value)).ThenBy(e => e.Label, StringComparer.Ordinal).ToList();
-        string[] texts = WholeUnlessAmbiguous(ends.Select(e => e.Value).ToArray());
+        string[] texts = EndPercents(ends.Select(e => e.Value).ToArray());
         double[] at = ends.Select(e => Y(e.Value)).ToArray();
         double endLabelPoints = narrow ? Points : LabelPoints;
         double gap = endLabelPoints + 1.6;
@@ -348,14 +347,8 @@ public static partial class WithholdingLadderFigures
         return figure;
     }
 
-    /// <summary>Whole percents; one decimal for values whose whole percents would read the same while they differ.</summary>
-    private static string[] WholeUnlessAmbiguous(double[] values)
-    {
-        string Whole(double v) => Math.Round(100 * v, MidpointRounding.AwayFromZero).ToString("0", CultureInfo.InvariantCulture);
-        var ambiguous = values.Select((v, i) => (v, i)).GroupBy(p => Whole(p.v))
-            .Where(g => g.Select(p => Math.Round(1000 * p.v)).Distinct().Count() > 1).SelectMany(g => g.Select(p => p.i)).ToHashSet();
-        return values.Select((v, i) => ambiguous.Contains(i) ? (100 * v).ToString("0.0", CultureInfo.InvariantCulture) : Whole(v)).ToArray();
-    }
+    /// <summary>Every recovery end label at one decimal, so precision is consistent across families.</summary>
+    private static string[] EndPercents(double[] values) => values.Select(v => (100 * v).ToString("0.0", CultureInfo.InvariantCulture)).ToArray();
 
     /// <summary>The columns one step's map shows (indexes into <see cref="WithholdingLadder.HeatMapColumns"/>): same, other
     /// and unattributed always; shared and contaminants unless every cell of that map is exactly 0.</summary>
@@ -389,7 +382,7 @@ public static partial class WithholdingLadderFigures
         int widest = columnsByMap.Max(c => c.Count);
         string[] names = { "Same family", "Other families", "Shared", "Unattributed", "Contaminants" };
         var rows = units.Units.Select(u => (Label: u.Abbreviation, Colour: u.Colour, Members: u.Members, Pooled: false)).ToList();
-        if (units.Others.Count > 0) rows.Add(("other (n = " + Count(units.Others.Count) + ")", Other, units.Others, true));
+        if (units.Others.Count > 0) rows.Add(("other families (n = " + Count(units.Others.Count) + "), pooled", Other, units.Others, true));
 
         // At 175 mm the maps sit side by side after one column of row labels, in the order of panel A's steps; at 85 mm
         // they are stacked, each at the full width with its own row labels, so every value stays legible.

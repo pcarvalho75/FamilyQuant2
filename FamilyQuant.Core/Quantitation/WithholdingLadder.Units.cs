@@ -313,10 +313,13 @@ namespace FamilyQuant
         private static string ShareText(double? fraction) => fraction is not double f ? "n/a"
             : f > 0 && f < .0005 ? "< 0.1" : (100 * f).ToString("0.0", CultureInfo.InvariantCulture);
 
-        private static string NotRankedText(WithholdingLadderResult result, WithholdingFigureUnits units) => units.NotRanked.Count == 0 ? string.Empty
-            : "Not drawn: " + string.Join("; ", units.NotRanked.Select(n => n.Name + " (" + n.Reason + ", "
-                + ShareText(FullMeasuredShare(result, n.Members)) + "% of the measured ion current; recovery "
-                + string.Join(", ", result.Plan.Steps.Skip(1).Select(s => Pm(UnitRecovery(result, s.Index, n.Members)))) + ")")) + ". ";
+        private static string NotRankedText(WithholdingLadderResult result, WithholdingFigureUnits units)
+        {
+            if (units.NotRanked.Count == 0) return string.Empty;
+            string details = string.Join("; ", units.NotRanked.Take(1).Select(n => Short(n.Name, 32) + " (" + Short(n.Reason, 40) + "; recovery in recovery.csv)"));
+            if (units.NotRanked.Count > 1) details += "; " + (units.NotRanked.Count - 1).ToString(CultureInfo.InvariantCulture) + " more in summary.json";
+            return "Not drawn: " + details + ". ";
+        }
 
         private static string LineageText(WithholdingLadderResult result) => result.Plan.UniProtRelease.Length > 0
             ? "Lineages from UniProt taxonomy, release " + result.Plan.UniProtRelease + "."
@@ -328,7 +331,23 @@ namespace FamilyQuant
 
         private static string Whole(double? fraction) => fraction is double f ? (100 * f).ToString("0.0", CultureInfo.InvariantCulture) : "n/a";
 
-        /// <summary>The recovery figure's caption (panels A and C): title, definitions and the per-step tables.</summary>
+        /// <summary>The other-family recovery median and interquartile range, retained in S7 rather than the short caption.</summary>
+        public static string OtherRecoverySummaryCsv(WithholdingLadderResult result, WithholdingFigureUnits units)
+        {
+            ArgumentNullException.ThrowIfNull(result);
+            ArgumentNullException.ThrowIfNull(units);
+            var text = new StringBuilder("step,step_label,other_family_count,median_recovery,lower_quartile_recovery,upper_quartile_recovery\r\n");
+            foreach (var band in OthersBand(result, units.Others))
+            {
+                string[] cells = { band.Step.ToString(CultureInfo.InvariantCulture), result.Plan.Steps.Single(s => s.Index == band.Step).Label,
+                    band.Count.ToString(CultureInfo.InvariantCulture), band.Median?.ToString("R", CultureInfo.InvariantCulture) ?? "",
+                    band.Lower?.ToString("R", CultureInfo.InvariantCulture) ?? "", band.Upper?.ToString("R", CultureInfo.InvariantCulture) ?? "" };
+                text.AppendJoin(',', cells.Select(CsvFormatting.Guarded)).Append("\r\n");
+            }
+            return text.ToString();
+        }
+
+        /// <summary>The recovery figure's caption (panels A and C): concise definitions and the route table; per-family values stay in S7.</summary>
         public static string RecoveryCaption(WithholdingLadderResult result, WithholdingFigureUnits units)
         {
             ArgumentNullException.ThrowIfNull(result);
@@ -336,52 +355,18 @@ namespace FamilyQuant
             string runs = result.Runs.Count.ToString(CultureInfo.InvariantCulture);
             var families = result.Families.Select(f => f.FamilyUserId).ToHashSet();
             var routes = result.Plan.Steps.Select(s => RouteSplit(result, s.Index, families)).ToArray();
-            // The uncontained part of the target-kept route always has its row (desk M11), so the definition stays testable
-            // where it is 0; the caption also says when it is exactly 0 at every step.
             const string NotContainedRow = "identified, target kept, not contained by a remaining protein";
             bool keptNotContained = routes.Any(r => (r.KeptNotContained.Mean ?? 0) > 0);
             var text = new StringBuilder();
             text.Append("Recovery per protein family across the withholding ladder (sample ").Append(SampleText(result)).Append(").\r\n\r\n");
-            text.Append("Proteins of the sample's ").Append(LadderText(result)).Append(" were withheld in turn from attribution only (entries withheld: ")
-                .Append(EntriesText(result)).Append("): every peptide feature, its ion current and the families of the full database were kept. ")
-                .Append("The PSM route under a reduced database is not tested; it needs a new database search. ")
-                .Append("A: recovery is the share of a family's full-database family-unique ion current (isotope envelope) still credited to the same family at a step. ")
-                .Append("Points are the mean of ").Append(runs).Append(" runs; whiskers are one sample SD. Family series are separated horizontally within each categorical step; recovery values are unchanged. Lines: the top ")
-                .Append(units.Units.Count.ToString(CultureInfo.InvariantCulture)).Append(" of ").Append(units.Basis)
-                .Append(", in their project colours, labelled with the panel abbreviation and the value at the last step. Grey: the other ")
-                .Append(units.Others.Count.ToString(CultureInfo.InvariantCulture))
-                .Append(" families: the dashed line is their pooled recovery (their pooled full-database signal still credited to the same family, the base of panel B's ")
-                .Append("other-families row and of C); the median and interquartile range of their per-family mean recoveries are in the table. ")
-                .Append("C (no axis; each bar is 100% of the families' full-database signal, under its step in A): the signal of all ")
-                .Append(result.Families.Count.ToString(CultureInfo.InvariantCulture))
-                .Append(" families still credited to its own family at each step, as a share of their pooled full-database signal, split by route: ")
-                .Append("identified, target kept (an identified peptide for which a protein the identified rule reached in the full database remains, credited ")
-                .Append("by that rule as in the full attribution; the part of it that no protein the rule reaches contains, I and L read alike, ")
-                .Append("is the table's row \"").Append(NotContainedRow).Append("\"").Append(keptNotContained ? "" : " and is exactly 0 at every step here")
-                .Append("), homology (an identified peptide every such protein of which was withheld, searched again with the stored de novo homology options) ")
-                .Append("and de novo (de novo peptides mapped by homology), in ink, a dark gold with a fine diagonal hatch and a pale gold, figure route colours ")
-                .Append("that are not family colours; the outlined rest of the bar was not recovered ")
-                .Append("(credited to another family, shared or unattributed). Mean of ").Append(runs).Append(" runs. ")
-                .Append("Numbers on the bars are whole percents of each route's mean, halves rounded away from zero, and \"< 1\" is above 0 and below 0.5%; ")
-                .Append("the table gives one decimal. Each value is rounded on its own and no closing rule is applied, so the printed values of a step ")
-                .Append("may not add up to 100. ")
-                .Append(NotRankedText(result, units)).Append(LineageText(result))
-                .Append(RuleText(result, "the leak maps' caption gives the ladder with and without it.")).Append("\r\n\r\n");
-            text.Append("A. Recovery, % (mean +/- SD over ").Append(runs).Append(" runs)").Append(result.MinimumHomologyLength != null ? ", with the minimum homology length" : "").Append("\r\n");
-            var header = new[] { "Family", "Name" }.Concat(result.Plan.Steps.Select(s => s.Label)).ToArray();
-            var rows = units.Units.Select(u => (IReadOnlyList<string>)new[] { u.Abbreviation, u.FullName }
-                .Concat(result.Plan.Steps.Select(s => Pm(UnitRecovery(result, s.Index, u.Members)))).ToArray()).ToList();
-            IReadOnlyList<WithholdingBand> band = OthersBand(result, units.Others);
-            if (units.Others.Count > 0)
-                rows.Add(new[] { "Other", "Other families, n = " + units.Others.Count.ToString(CultureInfo.InvariantCulture) + ", pooled" }
-                    .Concat(result.Plan.Steps.Select(s => Pm(UnitLeak(result, s.Index, units.Others, pooledOthers: true)[0]))).ToArray());
-            if (units.Others.Count > 0)
-                rows.Add(new[] { "Other", "Other families, n = " + units.Others.Count.ToString(CultureInfo.InvariantCulture) + ", median [IQR]" }
-                    .Concat(band.Select(b => b.Median is double m ? (100 * m).ToString("0.0", CultureInfo.InvariantCulture) + " [" + (100 * b.Lower!.Value).ToString("0.0", CultureInfo.InvariantCulture)
-                        + ", " + (100 * b.Upper!.Value).ToString("0.0", CultureInfo.InvariantCulture) + "]" : "n/a")).ToArray());
-            text.Append(Table(header, rows));
-            text.Append("\r\nC. All families' signal still credited to its family, % of their pooled full-database signal (mean over ").Append(runs)
-                .Append(" runs; the not-contained row is part of the target-kept row above it)\r\n");
+            text.Append("Withheld from attribution only. The PSM route under a reduced database is not tested. ")
+                .Append("A: mean recovery and sample SD of full-database family-unique signal over ").Append(runs).Append(" runs. ")
+                .Append("C: pooled route shares; the outlined rest is not recovered. ")
+                .Append("The row \"").Append(NotContainedRow).Append("\"").Append(keptNotContained ? "" : " and is exactly 0 at every step here").Append(". ")
+                .Append("Values are rounded independently (halves rounded away from zero; \"< 1\" is above 0 and below 0.5%), so they may not add up to 100. ")
+                .Append(NotRankedText(result, units))
+                .Append(" Values: recovery.csv and rule_definitions.csv.\r\n\r\n");
+            text.Append("C. Routes\r\n");
             var routeRows = new List<IReadOnlyList<string>>
             {
                 new[] { "identified, target kept" }.Concat(routes.Select(r => Whole(r.Kept.Mean))).ToArray(),
@@ -390,12 +375,13 @@ namespace FamilyQuant
             routeRows.Add(new[] { "homology" }.Concat(routes.Select(r => Whole(r.Homology.Mean))).ToArray());
             routeRows.Add(new[] { "de novo" }.Concat(routes.Select(r => Whole(r.DeNovo.Mean))).ToArray());
             routeRows.Add(new[] { "not recovered" }.Concat(routes.Select(r => Whole(1 - (r.Kept.Mean ?? 0) - (r.Homology.Mean ?? 0) - (r.DeNovo.Mean ?? 0)))).ToArray());
-            text.Append(Table(new[] { "Route" }.Concat(result.Plan.Steps.Select(s => s.Label)).ToArray(), routeRows));
+            text.Append("Route ").Append(string.Join(" ", result.Plan.Steps.Select(s => s.Label))).Append("\r\n");
+            foreach (var row in routeRows) text.Append(string.Join(" ", row)).Append("\r\n");
             return text.ToString();
         }
 
-        /// <summary>The leak maps' caption (panel B, one map per withholding step): title, definitions, the columns left
-        /// out and why, the named destinations of leaks of 1% or more, and the values with their SD.</summary>
+        /// <summary>The leak maps' caption (panel B, one map per withholding step): concise definitions, the columns left
+        /// out and why, and the named destinations of leaks of 1% or more; values stay in S7.</summary>
         public static string LeakCaption(WithholdingLadderResult result, WithholdingFigureUnits units, Func<int, IReadOnlyList<int>> shownColumns,
             Func<int, string> familyLabel)
         {
@@ -410,13 +396,8 @@ namespace FamilyQuant
             var steps = result.Plan.Steps.Skip(1).ToList();
             var text = new StringBuilder();
             text.Append("Where each family's ion current goes at each step of the withholding ladder (sample ").Append(SampleText(result)).Append(").\r\n\r\n");
-            text.Append("One map per step (").Append(LadderText(result)).Append(" withheld; entries withheld: ").Append(EntriesText(result)).Append("). Rows: the top ")
-                .Append(units.Units.Count.ToString(CultureInfo.InvariantCulture)).Append(" of ").Append(units.Basis)
-                .Append(", and one row pooling the other ").Append(units.Others.Count.ToString(CultureInfo.InvariantCulture))
-                .Append(" families. Cells: mean over ").Append(runs).Append(" runs of the share (%) of the row's full-database family-unique ion current (isotope envelope) ")
-                .Append("credited after withholding to the same family, to one other family, or to no family (unattributed). ")
-                .Append("Same family and unattributed are on a neutral scale; other families on a warm scale that is full at 25%. Cells are whole percents of the mean, ")
-                .Append("halves rounded away from zero, and \"< 1\" is above 0 and below 0.5%; each is rounded on its own, so a row's printed cells may not add up to 100. ");
+            text.Append("One map per step. Cells: mean over ").Append(runs).Append(" runs of each row's full-database family-unique signal to the same family, one other family, or no family. ")
+                .Append("Neutral same/unattributed; warm other, full at 25%. Rounded independently (halves away from zero; \"< 1\" is above 0 and below 0.5%), so printed cells may not add up to 100. ");
             string Steps(IEnumerable<WithholdingStep> list) => string.Join(" and ", list.Select(s => s.Label.ToLowerInvariant()));
             var withoutContaminants = steps.Where(s => !shownColumns(s.Index).Contains(4)).ToList();
             var withoutShared = steps.Where(s => !shownColumns(s.Index).Contains(2)).ToList();
@@ -433,54 +414,25 @@ namespace FamilyQuant
                 {
                     var destinations = LeakDestinations(result, s.Index, r.Members, .01);
                     if (destinations.Count == 0) continue;
-                    notes.Add(((char)('a' + notes.Count)).ToString() + ": " + r.Label + " to " + string.Join(", ", destinations.Select(d => familyLabel(d.Family)
-                        + " " + Whole(d.Share.Mean) + "%")) + " at the " + s.Label.ToLowerInvariant() + " step");
+                    string destinationText = string.Join(", ", destinations.Take(2).Select(d => Short(familyLabel(d.Family), 40)
+                        + " " + Whole(d.Share.Mean) + "%"));
+                    if (destinations.Count > 2) destinationText += "; " + (destinations.Count - 2).ToString(CultureInfo.InvariantCulture) + " more destinations in leak_detail.csv";
+                    notes.Add(((char)('a' + notes.Count)).ToString() + ": " + r.Label + " to " + destinationText + " at the " + s.Label.ToLowerInvariant() + " step");
                 }
-            if (notes.Count > 0) text.Append("Leaks of 1% or more to one family, lettered in the cells: ").Append(string.Join("; ", notes)).Append(". ");
-            text.Append("Proteins were withheld from attribution only; the PSM route under a reduced database is not tested. ")
-                .Append(NotRankedText(result, units)).Append(LineageText(result))
-                .Append(RuleText(result, "the last table gives the ladder under each named rule."))
-                .Append(" Every family whose leak to other families reaches 1% at a step under either rule is detailed in leak_detail.csv and the workbook's ")
-                .Append("Leak detail sheet: destinations, the peptides behind each leak (listed with window length and identities when ten or fewer) and shared Pfam domains.")
-                .Append("\r\n");
-            foreach (WithholdingStep s in steps)
-            {
-                text.Append("\r\n").Append(s.Label).Append(s.TaxonName.Length > 0 ? " " + s.TaxonName : "").Append(" withheld. Share, % (mean +/- SD over ").Append(runs)
-                    .Append(" runs); Measured: the row's share of the measured ion current in the full database\r\n");
-                var header = new[] { "Family", "Name" }.Concat(HeatMapColumns).Append("Measured").ToArray();
-                text.Append(Table(header, rows.Select(r => (IReadOnlyList<string>)new[] { r.Label, r.Name }
-                    .Concat(UnitLeak(result, s.Index, r.Members, r.Pooled).Select(Pm))
-                    .Append(ShareText(FullMeasuredShare(result, r.Members))).ToArray())));
-            }
-            if (result.WithoutMinimumLength is WithholdingLadderResult without && result.MinimumHomologyLength is int minimum)
-            {
-                var rules = RuleResults(result);
-                string Rule(WithholdingLadderResult rule) => rule.RuleKey.Length > 0 ? rule.RuleKey
-                    : ReferenceEquals(rule, without) ? "old" : "minimum " + minimum.ToString(CultureInfo.InvariantCulture);
-                var table = new List<IReadOnlyList<string>>();
-                foreach (var (measure, column) in new[] { ("same family", 0), ("other families", 1) })
-                    foreach (var rule in rules)
-                        table.Add(new[] { "All families, " + measure + ", " + Rule(rule) }.Concat(result.Plan.Steps.Select(s =>
-                            Whole(UnitLeak(rule, s.Index, rule.Families.Select(f => f.FamilyUserId).ToHashSet(), pooledOthers: true)[column].Mean))).ToArray());
-                foreach (var r in rows.Where(r => !r.Pooled))
-                {
-                    bool Reaches(WithholdingLadderResult rule) => rule.Plan.Steps.Any(s => (UnitLeak(rule, s.Index, r.Members, false)[1].Mean ?? 0) >= .01);
-                    if (!rules.Any(Reaches)) continue;
-                    foreach (var rule in rules)
-                        table.Add(new[] { r.Label + " to other families, " + Rule(rule) }.Concat(result.Plan.Steps.Select(s =>
-                            Whole(UnitLeak(rule, s.Index, r.Members, false)[1].Mean))).ToArray());
-                }
-                text.Append("\r\nRule sensitivity (D150, D154): ").Append(string.Join(", ", rules.Select(Rule)))
-                    .Append("; the maps use ").Append(Rule(result)).Append(". Values are % of each rule's own full-database family-unique signal (mean over ").Append(runs)
-                    .Append(" runs); one decimal, each value rounded on its own\r\n");
-                text.Append(Table(new[] { "Row" }.Concat(result.Plan.Steps.Select(s => s.Label)).ToArray(), table));
-                text.Append("Rule definitions, position coverage and source receipts accompany the workbook and CSVs. Full-database measured-signal shares for every named rule, against HR1, are in rule_full_database_by_rule.csv.\r\n");
-                if (RuleFullDatabase(result).FirstOrDefault() is WithholdingRuleShare largest)
-                    text.Append("Full database: the largest change of any part's per-run share of the measured signal from ")
-                        .Append(Rule(without)).Append(" to ").Append(Rule(result)).Append(" is ")
-                        .Append(largest.ChangePoints.ToString("0.0000", CultureInfo.InvariantCulture)).Append(" percentage points (")
-                        .Append(largest.Family is int f ? familyLabel(f) : largest.Part).Append(", ").Append(largest.Run).Append(").\r\n");
-            }
+            if (notes.Count > 0) text.Append("Leaks of 1% or more to one family, lettered in the cells: ").Append(string.Join("; ", notes.Take(2))).Append(". ");
+            if (notes.Count > 2) text.Append("Further leaks are in leak_detail.csv. ");
+            var ruleParts = new List<string>();
+            if (result.RuleKey.Length > 0) ruleParts.Add(result.RuleKey);
+            if (result.MinimumHomologyLength is int minimum) ruleParts.Add("minimum length " + minimum.ToString(CultureInfo.InvariantCulture));
+            if (result.AppliedOptions?.SharedDomainAttribution is { } domainRule)
+                ruleParts.Add("Rule A " + (100 * domainRule.MinimumOverlapFraction).ToString("0.###", CultureInfo.InvariantCulture) + "%");
+            if (result.AppliedOptions?.ShortWindowEvidence is { } evidenceRule)
+                ruleParts.Add("Rule B " + evidenceRule.Minimum.ToString("0.###", CultureInfo.InvariantCulture));
+            if (ruleParts.Count > 0) text.Append(" Rule set: ").Append(string.Join("; ", ruleParts)).Append(". ");
+            text.Append("Reduced-database PSM untested. ")
+                .Append(NotRankedText(result, units))
+                .Append(" Values: recovery.csv, rule_sensitivity.csv, rule_full_database_by_rule.csv. Leaks reaching 1% are detailed in leak_detail.csv and the workbook. ")
+                .Append("Rule receipts: rule_definitions.csv, rule_position_sources.csv.\r\n");
             return text.ToString();
         }
     }
