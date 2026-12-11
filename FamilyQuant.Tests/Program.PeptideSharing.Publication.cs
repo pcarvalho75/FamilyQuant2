@@ -36,8 +36,19 @@ internal static partial class Program
             Check("PU1 nested bar widths use the native 10/30 ratio " + size, Math.Abs(Width(protein) / Width(family) - 1.0 / 3) < 1e-14);
             Check("PU1 figure has A/B and compact whole-percent overall readings " + size,
                 new[] { "A", "B", "10%", "30%" }.All(value => xml.Descendants(svg + "text").Any(t => t.Value == value))
-                && new[] { "shared between families", "unattributed", "contaminants" }.All(bucket =>
-                    xml.Descendants(svg + "path").Any(p => p.Attribute("fill")?.Value == FamilyColours.Neutral(bucket))));
+                && new[] { PeptideSharingPublication.SharedResidualColour, PeptideSharingPublication.UnattributedResidualColour, PeptideSharingPublication.ContaminantResidualColour }.All(fill =>
+                    xml.Descendants(svg + "path").Any(p => p.Attribute("fill")?.Value == fill)));
+            var overallSegments = xml.Descendants(svg + "path").Where(p => Regex.IsMatch(p.Attribute("d")?.Value ?? "", @"^M [^ ]+ 53 h [^ ]+ v 24 ")).ToArray();
+            double ruleFont = size == PublicationSize.DoubleColumn ? 8 : 7;
+            Check("PF2 FIG2 rule labels are centred on their bars " + size, new[] { "Protein-unique", "Family-unique" }.Select((name, index) =>
+                Math.Abs(double.Parse(xml.Descendants(svg + "text").Single(t => t.Value == name).Attribute("y")!.Value, CultureInfo.InvariantCulture)
+                    - (53 + index * 32 + 12 + ruleFont / 3)) < .001).All(value => value));
+            string[] residualFills = overallSegments.Skip(2).Take(3).Select(p => p.Attribute("fill")!.Value).ToArray();
+            Check("PF2 FIG2 residual slivers have distinct lightness and a chromatic shared bucket " + size, residualFills.Length == 3
+                && residualFills.Distinct().Count() == 3 && residualFills.Any(c => c.Substring(1, 2) != c.Substring(3, 2))
+                && Enumerable.Range(0, 3).All(a => Enumerable.Range(a + 1, 2 - a).All(b => ChartPalette.ContrastRatio(BrushOf(residualFills[a]), BrushOf(residualFills[b])) >= 1.5)));
+            Check("PF2 FIG2 overall protein ink is distinct from the first family's blue " + size, overallSegments.Length >= 1
+                && ChartPalette.ContrastRatio(BrushOf(overallSegments[0].Attribute("fill")!.Value), BrushOf(project.FamilyColours!.Get(study.ColourKeys[1]))) >= 1.8);
             Check("PU1 figure contains no title, subtitle, E notation or bold text " + size,
                 xml.Descendants(svg + "text").All(t => !t.Value.Contains("Protein-unique against", StringComparison.Ordinal)
                     && !t.Value.Contains("PSM only", StringComparison.Ordinal) && !Regex.IsMatch(t.Value, @"\d(?:\.\d+)?E[+-]\d+")
@@ -54,14 +65,14 @@ internal static partial class Program
                 && elbowLines.All(l => l.Attribute("x1")!.Value == l.Attribute("x2")!.Value || l.Attribute("y1")!.Value == l.Attribute("y2")!.Value));
             double X(XElement path) => double.Parse(Regex.Match(path.Attribute("d")!.Value, @"M ([^ ]+)").Groups[1].Value, CultureInfo.InvariantCulture);
             Check("PU1 overall and family bars have the same left origin " + size,
-                X(xml.Descendants(svg + "path").First(p => p.Attribute("fill")?.Value == FamilyColours.Palette[0])) == X(protein));
+                X(xml.Descendants(svg + "path").First(p => p.Attribute("data-overall-rule")?.Value == "Protein-unique" && p.Attribute("data-overall-segment")?.Value == "Protein-unique")) == X(protein));
             string oldAnnotation = project.MyExtendedFastaItems[0].UserAnnotation;
             project.MyExtendedFastaItems[0].UserAnnotation = "Snake venom metalloproteinase";
             var longer = XDocument.Parse(PeptideSharingPublication.Build(study, project, size).BuildSvg());
             project.MyExtendedFastaItems[0].UserAnnotation = oldAnnotation;
             Check("PU1 label column adapts to the longest displayed label " + size,
-                X(longer.Descendants(svg + "path").First(p => p.Attribute("fill")?.Value == FamilyColours.Palette[0]))
-                    > X(xml.Descendants(svg + "path").First(p => p.Attribute("fill")?.Value == FamilyColours.Palette[0])));
+                X(longer.Descendants(svg + "path").First(p => p.Attribute("data-overall-rule")?.Value == "Protein-unique" && p.Attribute("data-overall-segment")?.Value == "Protein-unique"))
+                    > X(xml.Descendants(svg + "path").First(p => p.Attribute("data-overall-rule")?.Value == "Protein-unique" && p.Attribute("data-overall-segment")?.Value == "Protein-unique")));
             Check("PU1 wraps labels at spaces without splitting a word that fits " + size,
                 longer.Descendants(svg + "text").Any(t => t.Value == "metalloproteinase"));
             Check("PU1 family columns and x-axis are explicitly labelled " + size,
@@ -80,6 +91,8 @@ internal static partial class Program
             byte.Parse(hex.Substring(3, 2), NumberStyles.HexNumber, CultureInfo.InvariantCulture),
             byte.Parse(hex.Substring(5, 2), NumberStyles.HexNumber, CultureInfo.InvariantCulture)));
         var textBackgrounds = new[] { ("#FFFFFF", FamilyColours.Palette[0]), (FamilyColours.PublicationInk, PeptideSharingPublication.Tint(FamilyColours.Palette[0])) }
+            .Append(("#FFFFFF", PeptideSharingPublication.OverallProteinColour))
+            .Append((FamilyColours.PublicationInk, PeptideSharingPublication.Tint(PeptideSharingPublication.OverallProteinColour)))
             .Concat(FamilyColours.Palette.Select(colour => (FamilyColours.PublicationInk, PeptideSharingPublication.Tint(colour))))
             .Append((FamilyColours.PublicationInk, PeptideSharingPublication.Tint(FamilyColours.Neutral("shared between families"))));
         double[] contrasts = textBackgrounds.Select(pair => ChartPalette.ContrastRatio(BrushOf(pair.Item1), BrushOf(pair.Item2))).ToArray();
@@ -129,6 +142,8 @@ internal static partial class Program
             && caption.Contains("I/L folded", StringComparison.Ordinal) && caption.Contains("Reverse_ decoys excluded", StringComparison.Ordinal)
             && caption.Contains("n = 1", StringComparison.Ordinal) && caption.Contains("sample SD uses n-1", StringComparison.Ordinal)
             && caption.Contains("full per-family table", StringComparison.Ordinal));
+        Check("PF2 FIG2 concise caption names its identified-peptide-ion-current base", PeptideSharingPublication.Caption(study, project).Length <= 900
+            && caption.Length <= 1200 && caption.Contains("percentages of identified-peptide ion current", StringComparison.OrdinalIgnoreCase));
         Check("PU1 small printed values never use E notation", PeptideSharingPublication.Value(.00005) == "< 0.1"
             && PeptideSharingPublication.Value(.049) == "< 0.1" && PeptideSharingPublication.Value(9.2633) == "9.3");
         var typeface = new Typeface("Arial");
@@ -138,7 +153,48 @@ internal static partial class Program
         PeptideSharingFigureExport(source, Path.Combine(output, "figure-only-" + Guid.NewGuid().ToString("N")));
         Check("PU1 figure-only export leaves the reviewed numeric project byte-identical", FileFingerprint.Sha256(source) == before);
         PeptideSharingPublicationMembershipTests();
+        PeptideSharingThinLayoutTests(output);
         Console.WriteLine("PU1 publication figure: " + wide);
+    }
+
+    private static void PeptideSharingThinLayoutTests(string output)
+    {
+        var project = new FamilyClusterFile { MyExtendedFastaItems = new()
+        {
+            new() { SequenceIdentifier = "synthetic-a", UserID = 1, UserAnnotation = "Family A", Sequence = "ACDEFGHIKVVVVVVVKWWWWWWWK" },
+            new() { SequenceIdentifier = "synthetic-b", UserID = 1, UserAnnotation = "Family A", Sequence = "VVVVVVVK" },
+            new() { SequenceIdentifier = "synthetic-c", UserID = 2, UserAnnotation = "Family B", Sequence = "WWWWWWWK" },
+            new() { SequenceIdentifier = "contaminant_synthetic", UserID = 3, UserAnnotation = "Contaminants", Sequence = "QQQQQQQK" },
+        } };
+        string[] sequences = { "ACDEFGHIK", "VVVVVVVK", "WWWWWWWK", "TTTTTTTK", "QQQQQQQK" };
+        double[] signals = { 419, 550, 14, 15, 2 };
+        var rows = sequences.Select((sequence, i) => Qr("identified", "thin", i + 1, 2, sequence, signals[i], signals[i])).ToList();
+        var manifest = new QuantManifest { PerRunTic = new() { ["thin"] = 10000 } };
+        PeptideSharingStudy.Store(manifest, rows, project);
+        var study = manifest.PeptideSharing!;
+        double Mean(string metric) => study.Series.Single(s => s.Basis == "PSM only" && s.Population == "Ion current" && s.FamilyUserId == null && s.Metric == metric).Mean!.Value;
+        Check("PF2 FIG2 thin residual fixture comes from native 419/550/14/15/2 ion currents", Math.Abs(Mean("Protein-unique") - .419) < 1e-12
+            && Math.Abs(Mean("Family-unique") - .969) < 1e-12 && Math.Abs(Mean("Shared between families") - .014) < 1e-12
+            && Math.Abs(Mean("Unattributed") - .015) < 1e-12 && Math.Abs(Mean("Contaminants") - .002) < 1e-12);
+        string before = JsonSerializer.Serialize(study), colours = JsonSerializer.Serialize(project.FamilyColours);
+        string beforeCsv = PeptideSharingReport.Csv(study, PeptideSharingReport.Labels(study, project));
+        string folder = Path.Combine(output, "pf2-thin-residuals");
+        var files = PeptideSharingPublication.Write(study, project, folder, manifest);
+        foreach (var file in files)
+        {
+            XNamespace svg = "http://www.w3.org/2000/svg";
+            var xml = XDocument.Load(file.Svg);
+            var paths = xml.Descendants(svg + "path").Where(p => Regex.IsMatch(p.Attribute("d")?.Value ?? "", @"^M [^ ]+ 53 h [^ ]+ v 24 ")).ToArray();
+            double Width(XElement path) => double.Parse(Regex.Match(path.Attribute("d")!.Value, @" h ([^ ]+)").Groups[1].Value, CultureInfo.InvariantCulture);
+            double total = paths.Sum(Width);
+            Check("PF2 FIG2 thin residual widths retain exact identified-current shares " + Path.GetFileName(file.Svg), paths.Length == 5
+                && new[] { .014, .015, .002 }.Select((share, i) => Math.Abs(Width(paths[i + 2]) / total - share) < 1e-12).All(value => value));
+            Check("PF2 FIG2 thin residual caption is concise and names its base " + Path.GetFileName(file.Svg), File.ReadAllText(file.Caption).Length <= 1200
+                && File.ReadAllText(file.Caption).Contains("percentages of identified-peptide ion current", StringComparison.OrdinalIgnoreCase));
+        }
+        Check("PF2 FIG2 presentation changes neither native CSV/study nor stored family colours", before == JsonSerializer.Serialize(study)
+            && beforeCsv == (string)PeptideSharingReport.Csv(study, PeptideSharingReport.Labels(study, project)) && colours == JsonSerializer.Serialize(project.FamilyColours));
+        Console.WriteLine("PF2 FIG2 synthetic renders: " + folder);
     }
 
     private static void PeptideSharingPublicationMembershipTests()
