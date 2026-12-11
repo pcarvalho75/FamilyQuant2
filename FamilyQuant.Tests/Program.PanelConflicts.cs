@@ -163,6 +163,58 @@ internal static partial class Program
             && takenColours.ByFamily[FamilyColours.UserKey(takenMain)] == FamilyColours.Palette[0]
             && File.ReadAllText(Path.Combine(takenOut, "summary.txt")).Contains("panel:main already had " + FamilyColours.Palette[3] + " and keeps it", StringComparison.Ordinal));
 
+        // D151: a member refused only because an accompanying domain is listed by another row stays and takes its family's
+        // row when its links name that row and the domains of every member support it alone. One member without domain
+        // evidence leaves the case undecided.
+        static FastaItemExtended Ring(string id, string name, string source, string sequence, int userId, params string[] domains) => new()
+        {
+            SequenceIdentifier = id, Description = name + " OS=Synthetic", Sequence = sequence, UserID = userId, USearchID = userId,
+            Evidence = new() { Accession = NearestReviewed.EntryAccession(id), Family = source, Reviewed = id.StartsWith("sp|", StringComparison.Ordinal),
+                Keywords = new() { "selected" }, Pfam = domains.Select(domain => new EvidenceDomain { Accession = domain }).ToList() },
+        };
+        static FamilyClusterFile RowStands(bool memberWithoutDomains)
+        {
+            var file = new FamilyClusterFile { MyExtendedFastaItems = new()
+            {
+                Ring("sp|P56001|SYNTHETIC", "Ring toxin one", "Source ring family", "AAAAAAAKCCCCCCCK", 1, "domain-g", "domain-k"),
+                Ring("tr|P56002|SYNTHETIC", "Ring toxin two", "Source ring family", "DDDDDDDKEEEEEEEK", 2, "domain-g", "domain-k", "domain-h"),
+                Ring("sp|P56003|SYNTHETIC", "Lectin one", "Source lectin family", "FFFFFFFKGGGGGGGK", 3, "domain-h"),
+            } };
+            if (memberWithoutDomains) file.MyExtendedFastaItems.Add(Ring("tr|P56004|SYNTHETIC", "Ring toxin three", "Source ring family", "HHHHHHHKIIIIIIIK", 4));
+            ApplyList(file, Panel(("ring", new[] { "domain-g", "domain-k" })));
+            EvidenceApply.PreserveIdentitiesForUnlock(file, file.LockedUserIds.ToArray()); file.LockedUserIds.Clear();
+            ApplyList(file, Panel(("ring", new[] { "domain-g", "domain-k" }), ("lectin", new[] { "domain-h" })));
+            return file;
+        }
+        var standing = RowStands(false); int ring = standing.MyExtendedFastaItems[0].UserID;
+        string standingBefore = State(standing);
+        Check("D151 the known answer starts in conflict: the second member is refused for the domain another row lists",
+            standing.MyExtendedFastaItems[1].UserID == ring && PanelAssignmentEvidenceStore.GetCurrentFamilyMap(standing).ConflictingUserIds.SequenceEqual(new[] { ring }));
+        var standingResult = PanelConflictResolver.Resolve(standing);
+        var stood = standing.PanelProteinAssignments!.Single(row => row.ProteinIndex == 1);
+        Check("D151 the family's own row stands: the member stays, takes the row, and the objection is recorded as overruled",
+            standingResult.Plan.Stands.Count == 1 && standingResult.Plan.Stands[0] is { ProteinIndex: 1, PanelKey: "ring" } kept
+            && kept.Overruled == "The accompanying domains support a different panel context." && standingResult.Plan.Undecided.Count == 0
+            && standingResult.Plan.Moves.Count == 0 && standing.MyExtendedFastaItems[1].UserID == ring && stood.IsApplied && stood.PanelFamilyKey == "ring"
+            && (stood.EvidenceKind & Panels.PanelAssignmentEvidenceKind.ResolvedByEvidence) != 0 && stood.Reason.Contains("shared domains: ring 2, lectin 1", StringComparison.Ordinal)
+            && standingResult.ConflictsAfter.Count == 0 && PanelAssignmentEvidenceStore.Current(standing) != null);
+        standingResult.Undo!.Restore(standing);
+        Check("D151 Undo restores the refused member's facts", State(standing) == standingBefore && PanelAssignmentEvidenceStore.Current(standing) != null);
+        string standingPath = Path.Combine(output, Guid.NewGuid().ToString("N") + "-stands.fqproj"), standingOut = standingPath + ".out";
+        ProjectStore.WriteFqproj(standingPath, standing, Array.Empty<QuantRow>(), new QuantManifest());
+        bool standingRun = ResolvePanelConflictsCommand(new[] { "--resolve-panel-conflicts", standingPath, standingOut }) == 0;
+        string standingSummary = standingRun ? File.ReadAllText(Path.Combine(standingOut, "summary.txt")) : "";
+        Check("D151 the command keeps the member, lists it in kept.csv and the reopened copy has no conflict", standingRun
+            && File.ReadAllLines(Path.Combine(standingOut, "kept.csv")).Length == 2
+            && standingSummary.Contains("objection overruled (kept.csv): 1", StringComparison.Ordinal)
+            && standingSummary.Contains("Conflicts after (resolved project, reopened): 0", StringComparison.Ordinal));
+        var mixed = RowStands(true); string mixedBefore = State(mixed); int mixedRing = mixed.MyExtendedFastaItems[0].UserID;
+        var mixedResult = PanelConflictResolver.Resolve(mixed);
+        Check("D151 a member without domain evidence leaves the refused member undecided and the project unchanged",
+            !mixedResult.Changed && mixedResult.Plan.Stands.Count == 0 && mixedResult.Plan.Undecided.SingleOrDefault() is { ProteinIndex: 1 } left
+            && left.Category == PanelConflictResolver.ContradictionCategory && mixedResult.ConflictsAfter.SequenceEqual(new[] { mixedRing })
+            && State(mixed) == mixedBefore);
+
         // A protein moved by hand into the main family after Apply grouping stays there, listed, not moved back.
         var hand = Walked(); var edit = PanelAssignmentEvidenceStore.BeginMembershipEdit(hand)!;
         var step = GroupingSnapshot.Capture(hand); BatchCuration.Apply(hand, new[] { hand.MyExtendedFastaItems[6] }, hand.MyExtendedFastaItems[0].UserID, null);
@@ -196,6 +248,7 @@ internal static partial class Program
         var plan = resolution.Plan;
         File.WriteAllText(Path.Combine(output, "moves.csv"), PanelConflictResolver.MovesCsv(plan), new UTF8Encoding(false));
         File.WriteAllText(Path.Combine(output, "undecided.csv"), PanelConflictResolver.UndecidedCsv(plan), new UTF8Encoding(false));
+        File.WriteAllText(Path.Combine(output, "kept.csv"), PanelConflictResolver.StandsCsv(plan), new UTF8Encoding(false));
         string summary = PanelConflictSummary(input, inputHash, before, after, plan, resolution.Changed, file.FamilyColours != null, resolution.Colours);
         File.WriteAllText(Path.Combine(output, "summary.txt"), summary, new UTF8Encoding(false));
         if (FileFingerprint.Sha256(input) != inputHash) throw new InvalidDataException("The input project changed.");
@@ -220,6 +273,7 @@ internal static partial class Program
             text.Append("  ").Append(group.Key).Append(": ").Append(N(group.Count())).Append("\r\n");
         text.Append("New families: ").Append(N(plan.Moves.Where(move => move.NewFamily).Select(move => move.ToUserId).Distinct().Count()))
             .Append(Ids(plan.Moves.Where(move => move.NewFamily).Select(move => move.ToUserId).Distinct().Order())).Append("\r\n");
+        text.Append("Kept in their own list row by the domain evidence, objection overruled (kept.csv): ").Append(N(plan.Stands.Count)).Append("\r\n");
         text.Append("Undecided (not moved; undecided.csv): ").Append(N(plan.Undecided.Count)).Append("\r\n");
         foreach (var group in plan.Undecided.GroupBy(item => item.Category).OrderBy(group => group.Key, StringComparer.Ordinal))
             text.Append("  ").Append(group.Key).Append(": ").Append(N(group.Count())).Append("\r\n");
@@ -230,6 +284,7 @@ internal static partial class Program
             after.UserFamilies.TryGetValue(id, out var now);
             text.Append("  ").Append(N(id)).Append(": list rows ").Append(string.Join("; ", was.PanelKeys))
                 .Append(was.HasOutsideMembers ? " and outside members" : "").Append("; moved ").Append(N(plan.Moves.Count(move => move.FromUserId == id)))
+                .Append(", kept ").Append(N(plan.Stands.Count(item => item.UserId == id)))
                 .Append(", undecided ").Append(N(plan.Undecided.Count(item => item.UserId == id))).Append("; now ")
                 .Append(now == null ? "absent" : now.HasConflict ? "still in conflict" : "mapped to list row " + now.PanelFamilyKey
                     + " (panel decision " + now.Decision + ") without conflict")

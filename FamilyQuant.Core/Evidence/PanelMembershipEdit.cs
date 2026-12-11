@@ -24,8 +24,10 @@ public sealed class PanelMembershipEdit
         this.file = file; this.before = before; this.fingerprint = fingerprint;
     }
 
-    /// <summary>Call after the change, with the Undo step taken before it. Returns the number of moved proteins.</summary>
-    public int Commit(string reason, GroupingSnapshot? undo)
+    /// <summary>Call after the change, with the Undo step taken before it. Returns the number of moved proteins, plus the
+    /// standing ones: D151, proteins by index that stay in their family and take the one row it holds, each with its recorded
+    /// reason; a standing protein that moved, was already applied, or whose family holds no single row fails the commit.</summary>
+    public int Commit(string reason, GroupingSnapshot? undo, IReadOnlyDictionary<int, string>? stands = null)
     {
         var rows = file.PanelProteinAssignments;
         var recipe = file.EvidenceRecipe;
@@ -33,9 +35,11 @@ public sealed class PanelMembershipEdit
             || file.MyExtendedFastaItems.Count != before.Length || file.PanelProteinAssignmentsFingerprint != fingerprint) return 0;
         int[] moved = Enumerable.Range(0, rows.Count)
             .Where(i => file.MyExtendedFastaItems[rows[i].ProteinIndex].UserID != before[rows[i].ProteinIndex]).ToArray();
-        if (moved.Length == 0) return 0;
+        int[] standing = stands == null ? Array.Empty<int>() : Enumerable.Range(0, rows.Count).Where(i => stands.ContainsKey(rows[i].ProteinIndex)).ToArray();
+        if (standing.Length != (stands?.Count ?? 0) || standing.Intersect(moved).Any()) return 0;
+        if (moved.Length == 0 && standing.Length == 0) return 0;
         var after = rows.ToList();
-        foreach (int i in moved)
+        foreach (int i in moved.Concat(standing))
         {
             after[i] = EvidenceApply.Clone(rows[i]);
             after[i].FamilyUserId = file.MyExtendedFastaItems[rows[i].ProteinIndex].UserID;
@@ -61,6 +65,13 @@ public sealed class PanelMembershipEdit
             }
             else row.Reason = reason + ". " + previous;
         }
+        foreach (int i in standing)
+        {
+            var row = after[i];
+            if (row.IsApplied || !held.TryGetValue(row.FamilyUserId!.Value, out var keys) || keys.Length != 1) return 0;
+            row.PanelFamilyKey = keys[0]; row.IsApplied = true; row.EvidenceKind |= PanelAssignmentEvidenceKind.ResolvedByEvidence;
+            row.Reason = stands![row.ProteinIndex];
+        }
         // The state before the change must still be the recorded one; a stale project keeps its refusal. A full fingerprint
         // verified earlier is compared in its digest form, so the change hashes the evidence source's digest, not its JSON.
         string expected = PanelAssignmentEvidenceStore.VerifiedDigest(file) ?? fingerprint;
@@ -71,9 +82,9 @@ public sealed class PanelMembershipEdit
         if (prints[0] != expected && file.EvidenceSource?.FamilyWorld != null)
             prints[0] = PanelAssignmentEvidenceStore.Fingerprints(file, recipe, file.EvidenceSource, true, true, (rows, index => before[index], digest))[0];
         if (prints[0] != expected) return 0;
-        undo?.KeepMembershipFacts(file, moved.ToDictionary(i => i, i => EvidenceApply.Clone(rows[i])));
-        foreach (int i in moved) { rows[i] = after[i]; recipe.PanelProteinAssignments[i] = EvidenceApply.Clone(after[i]); }
+        undo?.KeepMembershipFacts(file, moved.Concat(standing).ToDictionary(i => i, i => EvidenceApply.Clone(rows[i])));
+        foreach (int i in moved.Concat(standing)) { rows[i] = after[i]; recipe.PanelProteinAssignments[i] = EvidenceApply.Clone(after[i]); }
         file.PanelProteinAssignmentsFingerprint = recipe.PanelProteinAssignmentsFingerprint = prints[1];
-        return moved.Length;
+        return moved.Length + standing.Length;
     }
 }
