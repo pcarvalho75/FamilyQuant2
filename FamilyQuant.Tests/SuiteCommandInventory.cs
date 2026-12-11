@@ -166,6 +166,7 @@ internal static class SuiteCommandInventory
         SuiteCommandRule.Excluded("--coherence-check", "Selected-input coherence check evidence integration/study command requires its explicit stored/reference inputs or live service; ordinary synthetic fixtures do not select that evidence packet."),
         SuiteCommandRule.Excluded("--compare-panel-templates", "Compares explicitly supplied panel/template files; does not select user inputs for a gate."),
         SuiteCommandRule.Excluded("--curation-export-snapshot", "Opt-in curation export snapshot snapshot/probe helper requires selected source/comparison/output artifacts; separate comparison checks consume it."),
+        SuiteCommandRule.Excluded("--workflow-figure", "FIG1 renders Figure 1 from a selected saved project's real screens into a fresh output; a capture producer rather than an ordinary pass/fail fixture."),
         SuiteCommandRule.Excluded("--curation-screens", "Manual curation screens capture pack requires an explicitly selected output/view or input; it is a capture producer rather than an ordinary pass/fail fixture."),
         SuiteCommandRule.Excluded("--database-gap-lengths-screens", "Manual database gap lengths screens capture pack requires an explicitly selected output/view or input; it is a capture producer rather than an ordinary pass/fail fixture."),
         SuiteCommandRule.Excluded("--database-gap-screens", "Manual database gap screens capture pack requires an explicitly selected output/view or input; it is a capture producer rather than an ordinary pass/fail fixture."),
