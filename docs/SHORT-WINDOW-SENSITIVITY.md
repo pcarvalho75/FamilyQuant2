@@ -68,7 +68,12 @@ The project and its `input_copy.fqproj` remain byte-identical. A computed native
 family-unique composition and recorded mapping options are required.
 
 The project study uses the same public grid, including both parameter series and
-controls. The stored general gate, Rule A selection, other science options and
+controls. `--series stored_gate` executes only the saved-gate series, including its
+OFF/exact-only controls; `--series lowered_gate` selects only that alternative.
+The default is `--series both`. Selection happens before per-cut work. A figure
+from stored-gate-only project results retains both public series on A/B, draws
+only the program's stored gate on C/D, and states that scope in its caption and
+legend. The stored general gate, Rule A selection, other science options and
 Rule B application scope are preserved. If the saved B rule was OFF, the explicit
 counterfactual uses the frozen application's identified-only scope. Per-cut
 rules carry their own values without attaching a calibration receipt that claims

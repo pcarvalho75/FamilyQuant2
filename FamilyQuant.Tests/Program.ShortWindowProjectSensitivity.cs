@@ -38,9 +38,17 @@ internal static partial class Program
 
     private static int ShortWindowProjectSensitivityCommand(string[] args)
     {
-        if (args.Length is not (5 or 6) || args.Length == 6 && args[5] != "--no-fetch"
+        if (args.Length < 5
             || !int.TryParse(args[2], NumberStyles.None, CultureInfo.InvariantCulture, out int taxon) || taxon <= 0)
-            throw new ArgumentException("--short-window-project-sensitivity <computed.fqproj> <sample-taxon-id> <public-sensitivity-directory> <fresh-outdir> [--no-fetch]");
+            throw new ArgumentException("--short-window-project-sensitivity <computed.fqproj> <sample-taxon-id> <public-sensitivity-directory> <fresh-outdir> [--no-fetch] [--series both|stored_gate|lowered_gate]");
+        bool noFetch = false; string series = "both"; bool selected = false;
+        for (int i = 5; i < args.Length; i++)
+        {
+            if (args[i] == "--no-fetch" && !noFetch) noFetch = true;
+            else if (args[i] == "--series" && !selected && ++i < args.Length) { series = args[i]; selected = true; }
+            else throw new ArgumentException("Supply one optional --no-fetch and one --series selection.");
+        }
+        if (series is not ("both" or "stored_gate" or "lowered_gate")) throw new ArgumentException("Series must be both, stored_gate or lowered_gate.");
         string projectPath = Path.GetFullPath(args[1]), panelPath = Path.GetFullPath(args[3]), output = Path.GetFullPath(args[4]);
         if (Directory.Exists(output) || File.Exists(output)) throw new IOException("Choose a fresh project-sensitivity output directory.");
         if (Directory.Exists(panelPath)) panelPath = Path.Combine(panelPath, "calibration.json");
@@ -53,7 +61,7 @@ internal static partial class Program
         var needed = WithholdingLadder.RequiredTaxa(project, taxon);
         TaxonLineageCache? lineages = manifest.TaxonLineages is { } saved && saved.Covers(needed) ? saved : null;
         string? unavailable = null;
-        if (lineages == null && args.Length == 6) unavailable = "Fetching was not requested (--no-fetch); no complete stored lineage cache is available.";
+        if (lineages == null && noFetch) unavailable = "Fetching was not requested (--no-fetch); no complete stored lineage cache is available.";
         else if (lineages == null)
         {
             try { lineages = WithholdingLadder.FetchLineagesAsync(needed, withholdingLadderHandler).GetAwaiter().GetResult(); }
@@ -69,7 +77,7 @@ internal static partial class Program
                 File.WriteAllText(Path.Combine(folder, table.FileName), table.Csv(), new UTF8Encoding(false));
             File.WriteAllText(Path.Combine(folder, "ladder_summary.csv"), LadderSummary.Csv(LadderSummary.Build(ladder)), new UTF8Encoding(false));
             File.WriteAllText(Path.Combine(folder, "options.json"), JsonSerializer.Serialize(ladder.AppliedOptions, ShortWindowCalibration.JsonOptions));
-        });
+        }, seriesSelection: series);
         result.SourceProjectSha256 = sourceHash;
         if (FileFingerprint.Sha256(projectPath) != sourceHash || FileFingerprint.Sha256(copy) != sourceHash || FileFingerprint.Sha256(panelPath) != panelHash)
             throw new IOException("Sensitivity changed a source file or its byte-identical project copy.");
@@ -81,7 +89,7 @@ internal static partial class Program
             Command = "--short-window-project-sensitivity", Source = projectPath, SourceSha256 = sourceHash, InputCopySha256 = FileFingerprint.Sha256(copy), SourceUnchanged = true,
             PublicStudy = panelPath, PublicStudySha256 = panelHash, PublicInputSha256 = panel.InputSha256,
             CoreAssemblySha256 = FileFingerprint.Sha256(typeof(ShortWindowProjectSensitivity).Assembly.Location),
-            FrozenMinimum = HomologyShortWindowEvidenceDefaults.Minimum, result.AppliedScope, result.FrozenRowReproducesStored,
+            FrozenMinimum = HomologyShortWindowEvidenceDefaults.Minimum, result.AppliedScope, result.FrozenRowReproducesStored, result.SeriesSelection,
         }, ShortWindowCalibration.JsonOptions));
         Console.WriteLine("Project sensitivity: " + output + "; " + result.Points.Count + " parameter sets. Input and copy byte-identical.");
         foreach (string notice in result.Notices) Console.WriteLine(notice);

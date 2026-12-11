@@ -101,6 +101,19 @@ internal static partial class Program
             nativeSummary.Rows.Single(r => r[0] == "wrong_family_rate_after")[4], CultureInfo.InvariantCulture));
         Check("SB2 native command refuses a completed output directory", Throws<IOException>(() => ShortWindowProjectSensitivityCommand(new[]
             { "--short-window-project-sensitivity", projectPath, "1001", panelFolder, output, "--no-fetch" })));
+        string storedOut = Path.Combine(folder, "stored-only-" + Guid.NewGuid().ToString("N"));
+        ShortWindowProjectSensitivityCommand(new[] { "--short-window-project-sensitivity", projectPath, "1001", panelFolder, storedOut, "--series", "stored_gate", "--no-fetch" });
+        var storedOnly = JsonSerializer.Deserialize<ShortWindowProjectSensitivityResult>(File.ReadAllText(Path.Combine(storedOut, "project_sensitivity.json")), ShortWindowCalibration.JsonOptions)!;
+        Check("SB3c selector executes and exports stored gate only; default retains both", storedOnly.Points.Count * 2 == result.Points.Count
+            && storedOnly.Points.All(p => p.Cut.Series == "stored_gate") && result.Points.Select(p => p.Cut.Series).Distinct().Count() == 2
+            && !Directory.Exists(Path.Combine(storedOut, "cuts", "lowered_gate")) && storedOnly.FrozenRowReproducesStored == true
+            && FileFingerprint.Sha256(projectPath) == projectHash && FileFingerprint.Sha256(Path.Combine(storedOut, "input_copy.fqproj")) == projectHash);
+        storedOnly.Points.RemoveAll(p => p.Cut.Series != "stored_gate");
+        var storedFigure = ShortWindowSensitivityFigure.Build(panel, storedOnly, PublicationSize.DoubleColumn);
+        var drawn = PublicationFigureSourceData.Read(storedFigure.SourceDataCsv("stored-only.source_study.json"));
+        Check("SB3c stored-only figure scopes the lowered series to public A/B", storedFigure.Caption.Contains("lowered-gate series appears in public panels A and B only", StringComparison.OrdinalIgnoreCase)
+            && drawn.Any(r => r["source_study"] == "public" && r["series_or_family"].StartsWith("lowered_gate:", StringComparison.Ordinal))
+            && !drawn.Any(r => r["source_study"] == "project" && r["series_or_family"].StartsWith("lowered_gate:", StringComparison.Ordinal)));
         var absent = JsonSerializer.Deserialize<QuantManifest>(JsonSerializer.Serialize(fixture.Manifest))!; absent.FamilyRunShares = null;
         Check("SB2 refuses missing computed shares rather than inventing a baseline", Throws<InvalidDataException>(() =>
             ShortWindowProjectSensitivity.Run(fixture.Project, fixture.Rows, absent, plan, panel)));

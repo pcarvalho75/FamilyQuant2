@@ -42,6 +42,7 @@ public sealed class ShortWindowProjectPoint
 
 public sealed class ShortWindowProjectSensitivityResult
 {
+    public string SeriesSelection { get; set; } = "both";
     public int FormatVersion { get; set; } = 1;
     public string SourceProjectSha256 { get; set; } = "";
     public string PublicStudyInputSha256 { get; set; } = "";
@@ -67,13 +68,19 @@ public static class ShortWindowProjectSensitivity
         + "Genus recovery and wrong-family fractions pool source UserID families within each run and then average positive-base runs, exactly as ladder_summary; these remain source UserIDs even when composition uses effective panel keys. The denominator is full-database family-unique signal, not accepted same-plus-wrong signal. "
         + "The full source file and its study input copy remain byte-identical. Stored or separately retrieved lineages determine the same native plan for every cut; unsupported genus measurements remain unavailable.";
 
-    public static IReadOnlyList<ShortWindowSensitivityCut> Cuts(ShortWindowCalibrationResult panel, double storedGate)
+    public static IReadOnlyList<ShortWindowSensitivityCut> Cuts(ShortWindowCalibrationResult panel, double storedGate, string seriesSelection = "both")
     {
         if (!panel.IdentitySensitivity) throw new ArgumentException("Supply the completed public identity sensitivity, not a sparse calibration grid.");
         var cuts = panel.Curve.Where(p => p.Rule?.Form == HomologyShortWindowEvidenceForm.ShortWindowIdentity)
             .Select(p => p.Rule!.Minimum).Concat(ShortWindowCalibration.SensitivityReferenceFloors).Where(v => v is >= .5 and <= 1).Distinct().Order().ToArray();
         var result = new List<ShortWindowSensitivityCut>();
-        foreach (string series in new[] { "stored_gate", "lowered_gate" })
+        string[] selected = seriesSelection switch
+        {
+            "both" => new[] { "stored_gate", "lowered_gate" },
+            "stored_gate" or "lowered_gate" => new[] { seriesSelection },
+            _ => throw new ArgumentException("Series must be both, stored_gate or lowered_gate.", nameof(seriesSelection)),
+        };
+        foreach (string series in selected)
         {
             result.Add(new(series, "off", null, storedGate));
             result.AddRange(cuts.Select(cut => new ShortWindowSensitivityCut(series, "identity", cut,
@@ -85,7 +92,7 @@ public static class ShortWindowProjectSensitivity
 
     public static ShortWindowProjectSensitivityResult Run(FamilyClusterFile project, IReadOnlyList<QuantRow> rows, QuantManifest manifest,
         WithholdingLadderPlan plan, ShortWindowCalibrationResult panel, Action<string>? progress = null,
-        Action<ShortWindowSensitivityCut, WithholdingLadderResult>? completedCut = null)
+        Action<ShortWindowSensitivityCut, WithholdingLadderResult>? completedCut = null, string seriesSelection = "both")
     {
         ArgumentNullException.ThrowIfNull(project); ArgumentNullException.ThrowIfNull(rows); ArgumentNullException.ThrowIfNull(manifest);
         if (rows.Count == 0 || manifest.FamilyMapping == null || manifest.FamilyRunShares == null)
@@ -104,11 +111,11 @@ public static class ShortWindowProjectSensitivity
         var result = new ShortWindowProjectSensitivityResult
         {
             MembershipSha256 = FamilyStudyMembership.Fingerprint(project), PublicStudyInputSha256 = panel.InputSha256,
-            StoredOptions = stored.Clone(), AppliedScope = scope, Plan = plan,
+            StoredOptions = stored.Clone(), AppliedScope = scope, Plan = plan, SeriesSelection = seriesSelection,
         };
         if (!plan.Steps.Any(s => s.Rank == "genus"))
             result.Notices.Add("Genus recovery and wrong-family measurements are unavailable: " + string.Join(" ", plan.Notes));
-        foreach (var cut in Cuts(panel, stored.MinIdentity))
+        foreach (var cut in Cuts(panel, stored.MinIdentity, seriesSelection))
         {
             var options = stored.Clone(); options.MinIdentity = cut.GeneralIdentityGate;
             options.MinimumHomologyLength ??= minimumHomologyLength;
@@ -165,7 +172,8 @@ public static class ShortWindowProjectSensitivity
             });
             completedCut?.Invoke(cut, ladder);
         }
-        if (stored.ShortWindowEvidence is { Form: HomologyShortWindowEvidenceForm.ShortWindowIdentity } recorded
+        if (result.Points.Any(p => p.Cut.Series == "stored_gate")
+            && stored.ShortWindowEvidence is { Form: HomologyShortWindowEvidenceForm.ShortWindowIdentity } recorded
             && recorded.Minimum == HomologyShortWindowEvidenceDefaults.Minimum)
         {
             var frozen = result.Points.Single(p => p.Cut.Series == "stored_gate" && p.Cut.Control == "identity" && p.Cut.Minimum == recorded.Minimum);

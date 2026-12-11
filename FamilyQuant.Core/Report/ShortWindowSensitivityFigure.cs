@@ -111,7 +111,7 @@ public static class ShortWindowSensitivityFigure
         figure.Text(25, legend + 2, "Stored general gate", font);
         double other = width / 2 + 5;
         for (double x = other; x < other + 12; x += 4) figure.Line(x, legend, x + 2, legend, FamilyColours.PublicationInk, 1);
-        figure.Text(other + 17, legend + 2, "Lowered general gate", font);
+        figure.Text(other + 17, legend + 2, project.Points.Any(p => p.Cut.Series == "lowered_gate") ? "Lowered general gate" : "Lowered gate (A/B only)", font);
         figure.Circle(12, legend + 14, 2, FamilyColours.PublicationInk);
         figure.Text(21, legend + 16, "0.89 selected", font);
         figure.Circle(other + 4, legend + 14, 2, FamilyColours.PublicationPaper, FamilyColours.PublicationInk, .8);
@@ -356,7 +356,9 @@ public static class ShortWindowSensitivityFigure
             + "D: max absolute family assigned-share mean change from stored (pp); native keys, contaminants/conflicts excluded. Project B scope: "
             + HomologyShortWindowEvidenceScopes.Label(project.AppliedScope) + ". Rule fixed before outcomes: loosest tested cut with <=1% accepted error on homology-needed credits. "
             + "Filled 0.89 selected; open 0.85 question. Detail magnifies 1%; lines join tested cuts. Controls after // are separate conditions; public controls use homology-needed cases. "
-            + "Exact only covers all lengths within active B scope; cut 1 leaves windows over ten residues unchanged. No defaults or inputs changed.\n";
+            + "Exact only covers all lengths within active B scope; cut 1 leaves windows over ten residues unchanged. "
+            + (project.Points.Any(p => p.Cut.Series == "lowered_gate") ? "" : "The lowered-gate series appears in public panels A and B only. ")
+            + "No defaults or inputs changed.\n";
     }
 
 }
