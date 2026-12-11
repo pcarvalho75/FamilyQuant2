@@ -364,7 +364,7 @@ internal static partial class Program
         } };
         var rows = new[] { NativeQuantFractions.SideIdentified, NativeQuantFractions.SideDeNovo }.Select((side, i) => new QuantRow
             { Side = side, Sequence = query, Run = "fixture", Scan = i + 1, Charge = 2, EnvelopeSum = 10, IsotopeAreas = new[] { 10d } }).ToList();
-        var settings = new Homology.HomologyOptions { SharedDomainAttribution = Homology.SharedDomainAttributionDefaults.Create() };
+        var settings = new Homology.HomologyOptions { SharedDomainAttribution = new() { Scope = Homology.HomologyShortWindowEvidenceScope.IdentifiedOnly } };
         var before = FamilyEnvelopeQuant.BuildAttributionFromCuration(rows, file, settings);
         var rewrittenGate = new Homology.HomologyOptions { Science = new() { QueryRole = Homology.HomologyQueryRole.DeNovo,
             TagErrors = new() { Enabled = true } } };
