@@ -97,6 +97,10 @@ internal static partial class Program
         {
             string csv = figure.SourceDataCsv("synthetic.source_study.json");
             var drawn = PublicationFigureSourceData.Read(csv);
+            Check("PF3-FIG3 shared measured-base segment uses the common neutral slate width" + figure.WidthMm,
+                FamilyColours.PublicationSharedResidual == "#6B7A8F"
+                && drawn.Any(row => row["panel"] == "B" && row["series_or_family"] == "Shared between families"
+                    && row["element_types"] == "path" && row["drawing_svg"].Contains("fill=\"" + FamilyColours.PublicationSharedResidual + "\"", StringComparison.Ordinal)));
             Check("COMP1 source CSV exactly redraws width" + figure.WidthMm, PublicationFigureSourceData.ReplotSvg(csv) == figure.BuildSvg());
             Check("COMP1 every per-run dot is semantically sourced width" + figure.WidthMm,
                 drawn.Where(row => row["element_types"] == "circle").All(row => row["source_study"] == "composition" && row["source_field"].Contains(".Runs[", StringComparison.Ordinal))
