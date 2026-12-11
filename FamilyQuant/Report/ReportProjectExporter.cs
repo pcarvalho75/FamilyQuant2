@@ -125,6 +125,8 @@ public static class ReportProjectExporter
         {
             operation?.ThrowIfCancellationRequested();
             referenceGeometry.Add(PublicationFigureGeometry.Check(drawing.Scene));
+            referenceGeometry.Add(PublicationFigureGeometry.Check(ReferenceComparisonFigure.Build(
+                drawing.Comparisons, referenceColours, PublicationSize.SingleColumn, curation, manifest, drawing.Variants).Scene));
         }
         if (referenceGeometry.Any(result => !result.IsValid)) throw new PublicationGeometryException(referenceGeometry);
         var studies = ReportStudyFigures.BuildForBasis(manifest, curation, pngFolder, compositionBasis, topProteinsPerPanelFamily: 1,
@@ -218,7 +220,7 @@ public static class ReportProjectExporter
             ?? new Dictionary<string, string>(StringComparer.Ordinal);
         return new(layout.Document, exports, figures)
         {
-            PublicationGeometry = publicationGeometry,
+            PublicationGeometry = publicationGeometry.Concat(referenceGeometry.Where(result => result.WidthMm < 100)).ToArray(),
             SupplementSheets = ReportTableSupplements.Complete(layout.Document, sheets), Selection = curation.ReportSelection,
             HtmlContext = new()
             {
