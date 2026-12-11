@@ -50,3 +50,61 @@ The selected 0.89 is shown as frozen, without selecting a new value from this
 sensitivity study. Public calibration is measured on all routes; the frozen
 production rule is applied to identified peptides only. Error measured on this
 public panel is not a project-specific error guarantee.
+
+## Computed project and figure
+
+Run against a computed project and a completed public sensitivity packet:
+
+```text
+FamilyQuant.Tests.exe --short-window-project-sensitivity computed.fqproj SAMPLE_TAXON_ID public-output fresh-project-output --no-fetch
+FamilyQuant.Tests.exe --short-window-sensitivity-figure public-output fresh-project-output fresh-figure-output
+```
+
+Replace `SAMPLE_TAXON_ID` with the sample's positive taxonomy ID. With `--no-fetch`,
+the native ladder uses a complete stored lineage cache or records unavailable
+support. Without it, missing lineages may be fetched through the existing UniProt
+client and saved separately in the study output; they never rewrite the project.
+The project and its `input_copy.fqproj` remain byte-identical. A computed native
+family-unique composition and recorded mapping options are required.
+
+The project study uses the same public grid, including both parameter series and
+controls. The stored general gate, Rule A selection, other science options and
+Rule B application scope are preserved. If the saved B rule was OFF, the explicit
+counterfactual uses the frozen application's identified-only scope. Per-cut
+rules carry their own values without attaching a calibration receipt that claims
+those values were the frozen choice.
+
+The native full-database search feeds both the ladder and the run-share builder.
+Where the composition table merges source UserIDs into an effective panel key,
+complete candidates collapse before family-unique credit; existing UserID means
+are not summed. Family mean and per-run CSVs retain those exact composition keys,
+assigned-share and measured-envelope bases, sample SD, stored means and deltas.
+Missing denominators remain NA. The maximum is the absolute change of a family
+assigned-share run mean from stored, in percentage points; contaminants and
+assignment conflicts are reported separately and excluded from that maximum.
+
+Genus same-family recovery and wrong-family signal use native `ladder_summary`
+arithmetic: source-family signals pool within each run, divided by full-database
+family-unique signal, followed by the mean over positive-base runs. These are
+source UserID families even when the composition table uses effective panel keys.
+They are not the public panel's accepted-error ratio. Each cut retains the native
+tables used for `ladder_summary.csv` under `cuts/SERIES/CUT/`. Unsupported genus
+values remain unavailable, with the planning reason and a notice.
+
+The figure command reads completed studies and performs no new attribution. It
+uses the shared publication writer, full source data, label-key sidecars and
+geometry/contrast checks at both print widths. A shows public accepted error and
+the 1% line, with a magnified decision detail; B shows public recovery; C shows
+project pooled genus recovery/wrong rates; D shows the largest family mean change.
+Filled 0.89 marks the frozen selection, open 0.85 the proposed alternative.
+Solid lines retain the stored gate; dashed lines lower the additional general-gate
+parameter. The caption explains measured below-gate behavior and the pre-outcome
+selection rule. Complete OFF and exact-only controls remain in the copied source
+CSVs, with the selection-basis OFF level drawn on A/B.
+
+The synthetic project proves that the 0.89 row equals the stored result, including
+merged panel-family credit. This does not assert that an arbitrary older project
+was computed at 0.89. The result explicitly reports whether reattribution at a
+recorded frozen rule reproduces the stored means, and flags disagreement for
+review. The frozen constants, source project and source public evidence are never
+edited by these study commands.

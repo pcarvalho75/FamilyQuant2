@@ -31,8 +31,7 @@ public sealed partial class CompositionFigureData
         if (source.Runs.Select(r => r.Run).Distinct(StringComparer.OrdinalIgnoreCase).Count() != source.Runs.Count)
             throw new InvalidDataException("Stored family shares repeat a run.");
         var colours = JsonSerializer.Deserialize<FamilyColours>(JsonSerializer.Serialize(project.FamilyColours ?? new FamilyColours()))!;
-        string Key(int id) => basis.Map?.UserFamilies.GetValueOrDefault(id)?.PanelFamilyKey is string panel
-            ? FamilyColours.PanelKey(panel) : FamilyColours.UserKey(id);
+        string Key(int id) => basis.FamilyKey(id);
         colours.Ensure(FamilyColours.Headline(project, manifest));
         IReadOnlyList<CompositionRunValue> Runs(IEnumerable<FamilyRunShare> rows)
         {

@@ -1,0 +1,113 @@
+using FamilyQuant.Homology;
+using FamilyQuant.Report;
+using System;
+using System.Collections.Generic;
+using System.IO;
+using System.Linq;
+using System.Text;
+using System.Text.Json;
+using System.Xml.Linq;
+
+namespace FamilyQuant.Tests;
+
+internal static partial class Program
+{
+    [TestCommandTable]
+    private static IEnumerable<TestCommand> ShortWindowSensitivityFigureCommands() =>
+    [
+        new("--short-window-sensitivity-figure", 100, TestCommandPhase.Raw, args => args.Length > 0 && args[0] == "--short-window-sensitivity-figure",
+            (args, _) => ShortWindowSensitivityFigureCommand(args)),
+        new("--test-short-window-sensitivity-figure", 100, TestCommandPhase.Normalized, args => args is ["--test-short-window-sensitivity-figure"], (_, folder) =>
+        {
+            ShortWindowSensitivityFigureTests(Path.Combine(folder, "short-window-sensitivity-figure"));
+            Console.WriteLine($"===== {passed} passed, {failed} failed, {skipped} skipped =====");
+            return failed == 0 ? 0 : 1;
+        }),
+    ];
+
+    private static int ShortWindowSensitivityFigureCommand(string[] args)
+    {
+        if (args.Length != 4) throw new ArgumentException("--short-window-sensitivity-figure <public-sensitivity-directory> <project-sensitivity-directory> <fresh-outdir>");
+        string panelFolder = Path.GetFullPath(args[1]), projectFolder = Path.GetFullPath(args[2]), output = Path.GetFullPath(args[3]);
+        if (Directory.Exists(output) || File.Exists(output)) throw new IOException("Choose a fresh sensitivity-figure output directory.");
+        var inputs = new Dictionary<string, string>
+        {
+            ["public_sensitivity.json"] = Path.Combine(panelFolder, "calibration.json"), ["public_curve.csv"] = Path.Combine(panelFolder, "curve.csv"),
+            ["project_sensitivity.json"] = Path.Combine(projectFolder, "project_sensitivity.json"), ["project_curve.csv"] = Path.Combine(projectFolder, "project_curve.csv"),
+            ["family_mean_sensitivity.csv"] = Path.Combine(projectFolder, "family_mean_sensitivity.csv"), ["family_run_sensitivity.csv"] = Path.Combine(projectFolder, "family_run_sensitivity.csv"),
+        };
+        var hashes = inputs.ToDictionary(p => p.Key, p => FileFingerprint.Sha256(p.Value), StringComparer.Ordinal);
+        var panel = ReadSensitivityPanel(panelFolder);
+        var project = JsonSerializer.Deserialize<ShortWindowProjectSensitivityResult>(File.ReadAllText(inputs["project_sensitivity.json"]), ShortWindowCalibration.JsonOptions)
+            ?? throw new InvalidDataException("The project sensitivity study is empty.");
+        Directory.CreateDirectory(output);
+        var files = new List<PublicationFigureFiles>();
+        foreach (var (size, label) in new[] { (PublicationSize.SingleColumn, "85mm"), (PublicationSize.DoubleColumn, "175mm") })
+        {
+            var figure = ShortWindowSensitivityFigure.Build(panel, project, size);
+            figure.RegisterStudy("receipts", hashes);
+            files.Add(PublicationFigureWriter.Write(figure, Path.Combine(output, "short_window_sensitivity_" + label)));
+        }
+        foreach (var input in inputs)
+        {
+            if (FileFingerprint.Sha256(input.Value) != hashes[input.Key]) throw new IOException("A sensitivity figure source changed during rendering.");
+            File.Copy(input.Value, Path.Combine(output, input.Key));
+        }
+        File.WriteAllText(Path.Combine(output, "caption.txt"), ShortWindowSensitivityFigure.Caption(panel, project, PublicationSize.DoubleColumn), new UTF8Encoding(false));
+        File.WriteAllText(Path.Combine(output, "method.txt"), panel.Method + "\n\n" + project.Method, new UTF8Encoding(false));
+        File.WriteAllText(Path.Combine(output, "provenance.json"), JsonSerializer.Serialize(new
+        {
+            Command = "--short-window-sensitivity-figure", PublicStudy = panelFolder, ProjectStudy = projectFolder, Inputs = hashes, SourcesUnchanged = true,
+            CoreAssemblySha256 = FileFingerprint.Sha256(typeof(ShortWindowSensitivityFigure).Assembly.Location),
+            Selected = HomologyShortWindowEvidenceDefaults.Minimum, Question = .85, Figures = files,
+        }, ShortWindowCalibration.JsonOptions));
+        Console.WriteLine("Sensitivity figures: " + output);
+        return 0;
+    }
+
+    private static void ShortWindowSensitivityFigureTests(string folder)
+    {
+        Directory.CreateDirectory(folder);
+        var fixture = SensitivityProjectFixture(); var input = SensitivityInput();
+        var panel = ShortWindowCalibration.RunSensitivity(input);
+        var project = ShortWindowProjectSensitivity.Run(fixture.Project, fixture.Rows, fixture.Manifest,
+            WithholdingLadder.Plan(fixture.Project, 1001, fixture.Manifest.TaxonLineages), panel);
+        foreach (var size in new[] { PublicationSize.SingleColumn, PublicationSize.DoubleColumn })
+        {
+            var figure = ShortWindowSensitivityFigure.Build(panel, project, size);
+            string svg = figure.BuildSvg(); var xml = XDocument.Parse(svg);
+            Check("SB3 four panels retain the full range and magnified decision detail " + size, new[] { "A", "B", "C", "D", "1% decision detail", "0.85 question", "0.89 selected" }
+                .All(text => xml.Descendants().Any(e => e.Name.LocalName == "text" && e.Value == text)) && figure.HeightMm <= 180);
+            Check("SB3 both requested cuts are semantically marked " + size, xml.Descendants().Any(e => (string?)e.Attribute("data-profile") == "selected" && (string?)e.Attribute("data-cut") == "0.89")
+                && xml.Descendants().Any(e => (string?)e.Attribute("data-profile") == "question" && (string?)e.Attribute("data-cut") == "0.85"));
+            var geometry = PublicationFigureGeometry.Check(figure);
+            Check("SB3 native geometry and text contrast pass " + size, geometry.IsValid && geometry.TextContrasts.All(c => c.Ratio >= 4.5), string.Join("\n", geometry.Lines));
+            string source = figure.SourceDataCsv("sensitivity.source_study.json");
+            Check("SB3 source data redraws every plotted value exactly " + size, PublicationFigureSourceData.ReplotSvg(source) == svg
+                && PublicationFigureSourceData.Read(source).Any(r => r["source_study"] == "public")
+                && PublicationFigureSourceData.Read(source).Any(r => r["source_study"] == "project"));
+            Check("SB3 caption names the fixed criterion, peptide base and second parameter " + size, figure.Caption.Length <= 1200
+                && new[] { "before outcomes", "<=1%", "I/L peptides", "second parameter", "0.85", "0.89" }.All(s => figure.Caption.Contains(s, StringComparison.Ordinal)));
+        }
+        string publicFolder = Path.Combine(folder, "public-" + Guid.NewGuid().ToString("N")); ShortWindowCalibration.Write(input, panel, publicFolder);
+        string projectFolder = Path.Combine(folder, "project-" + Guid.NewGuid().ToString("N")); Directory.CreateDirectory(projectFolder);
+        File.WriteAllText(Path.Combine(projectFolder, "project_sensitivity.json"), JsonSerializer.Serialize(project, ShortWindowCalibration.JsonOptions));
+        WriteProjectSensitivityTables(project, projectFolder);
+        string publicBefore = FileFingerprint.Sha256(Path.Combine(publicFolder, "calibration.json")), projectBefore = FileFingerprint.Sha256(Path.Combine(projectFolder, "project_sensitivity.json"));
+        string output = Path.Combine(folder, "native-" + Guid.NewGuid().ToString("N"));
+        Check("SB3 native producer exports both print widths, captions, keys and source data", ShortWindowSensitivityFigureCommand(new[]
+            { "--short-window-sensitivity-figure", publicFolder, projectFolder, output }) == 0 && new[] { "85mm", "175mm" }.All(width =>
+                new[] { ".svg", ".png", ".pdf", ".caption.txt", ".label_key.txt", ".source_data.csv", ".source_study.json", ".geometry.txt" }
+                    .All(extension => File.Exists(Path.Combine(output, "short_window_sensitivity_" + width + extension)))));
+        Check("SB3 native producer preserves all input studies", publicBefore == FileFingerprint.Sha256(Path.Combine(publicFolder, "calibration.json"))
+            && projectBefore == FileFingerprint.Sha256(Path.Combine(projectFolder, "project_sensitivity.json")));
+        Check("SB3 native producer refuses completed output", Throws<IOException>(() => ShortWindowSensitivityFigureCommand(new[]
+            { "--short-window-sensitivity-figure", publicFolder, projectFolder, output })));
+        var mismatch = JsonSerializer.Deserialize<ShortWindowProjectSensitivityResult>(JsonSerializer.Serialize(project), ShortWindowCalibration.JsonOptions)!;
+        mismatch.PublicStudyInputSha256 = "different";
+        Check("SB3 refuses studies using different public inputs", Throws<InvalidDataException>(() => ShortWindowSensitivityFigure.Build(panel, mismatch, PublicationSize.DoubleColumn)));
+        foreach (var point in project.Points) { point.GenusRecoveryPercent = null; point.GenusWrongPercent = null; point.GenusRuns = 0; }
+        Check("SB3 unsupported genus values are shown as unavailable", ShortWindowSensitivityFigure.Build(panel, project, PublicationSize.SingleColumn).BuildSvg().Contains(">Unavailable</text>", StringComparison.Ordinal));
+        Console.WriteLine("SB3 synthetic figures: " + output);
+    }
+}

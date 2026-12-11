@@ -14,6 +14,8 @@ public sealed record ReportCompositionBasis(bool UsesPanel, bool IsIdentity, Qua
     IReadOnlyDictionary<int, IReadOnlyList<int>> SourceUserIds)
 {
     public const string PanelNotice = "The headline and composition figures use effective panel-family totals; the original source UserID studies remain in the supplement under their original export names.";
+    public string FamilyKey(int id) => Map?.UserFamilies.GetValueOrDefault(id)?.PanelFamilyKey is string panel
+        ? FamilyColours.PanelKey(panel) : FamilyColours.UserKey(id);
 
     public FamilyReportThresholdResult? SourceMembership()
     {

@@ -174,6 +174,11 @@ namespace FamilyQuant
             sb.AppendLine("labelled curve lowers that gate with the floor; this changes a second parameter.");
             sb.AppendLine("Window identities are discrete residue counts: eight of nine passes 0.88 but not");
             sb.AppendLine("0.89. The study retains OFF and exact-only controls and never retunes the frozen rule.");
+            sb.AppendLine("For a computed project, a sensitivity study reattributes the same measured signal");
+            sb.AppendLine("on a copy, retaining the stored family keys and every source setting. Its genus");
+            sb.AppendLine("withholding rates and full-database composition changes have separate denominators.");
+            sb.AppendLine("The figure marks the frozen choice and the proposed alternative; missing lineage");
+            sb.AppendLine("support is unavailable rather than zero. The input and saved copy remain unchanged.");
             sb.AppendLine();
             sb.AppendLine("WHAT A SHARED PEPTIDE IS");
             sb.AppendLine("------------------------");

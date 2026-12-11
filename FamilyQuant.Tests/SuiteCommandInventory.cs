@@ -10,6 +10,10 @@ internal static class SuiteCommandInventory
     [
         SuiteCommandRule.Covered("--test-ladder-summary", "FamilyQuant.Tests.Program.LadderSummaryTests()"),
         SuiteCommandRule.Covered("--test-short-window-sensitivity", "FamilyQuant.Tests.Program.ShortWindowSensitivityTests()"),
+        SuiteCommandRule.Covered("--test-short-window-project-sensitivity", "FamilyQuant.Tests.Program.ShortWindowProjectSensitivityTests(System.String)"),
+        SuiteCommandRule.Covered("--test-short-window-sensitivity-figure", "FamilyQuant.Tests.Program.ShortWindowSensitivityFigureTests(System.String)"),
+        SuiteCommandRule.Excluded("--short-window-sensitivity-figure", "Selected completed-study figure producer; ShortWindowSensitivityFigureTests covers both widths, source replay, marked cuts, geometry, caption criteria, input preservation and unavailable genus data in DefaultSuite."),
+        SuiteCommandRule.Excluded("--short-window-project-sensitivity", "Copy-only selected-project sensitivity with native composition and per-cut ladder sources; ShortWindowProjectSensitivityTests verifies stored0.89parity, both gate series, keys and unchanged file/copy bytes in DefaultSuite."),
         SuiteCommandRule.Excluded("--ladder-summary", "Read-only arithmetic over selected stored ladder outputs; LadderSummaryTests exercises the native folder/project route with synthetic data in DefaultSuite."),
         SuiteCommandRule.Covered("--test-study-summary", "FamilyQuant.Tests.Program.StudySummaryTests()"),
         SuiteCommandRule.Excluded("--study-summary", "Stored-project arithmetic export; StudySummaryTests exercises its native path with synthetic completed studies in DefaultSuite."),
