@@ -1,6 +1,6 @@
 # 2.1.21 release command and Help audit (RL13b2)
 
-Static documentation audit after release branch `677c89f9`, using the command catalog at analyses `d30399fb` and later merged S6/INT1 code through `9a350425`. No application, scientific producer, suite or package is run. The early full-suite result at `731569e3` predates these changes and does not validate the later code.
+Static documentation audit after release branch `677c89f9`, using the command catalog at analyses `d30399fb` and later merged S6/INT1 code through `72469d85`, including LXA-off. No application, scientific producer, suite or package is run. The early full-suite result at `731569e3` predates these changes and does not validate the later code.
 
 Names and catalogued argument order come from `d30399fb:docs/INDEX.md`, with registrations and technical references checked at the same commit. Catalog gaps are explicit: FIG1 is verified from its registration; POS1 is verified at merged source 2f6b9d47. Test-only commands stay in the test catalog.
 
@@ -60,7 +60,7 @@ S6-cmd `5dda7e4e` is now merged in analyses `d25bce24`. Its registration supplie
 
 **Rule A:** IdentifiedOnly by default, pending Paulo's confirmation (D162).
 
-That isolated sentence is repeated verbatim in the release notes and both public drafts so it can be changed independently. Rule B defaults to IdentifiedOnly (D160). The independent compute.json names are SharedDomainAttributionScope and ShortWindowEvidenceScope; ladder flags are --shared-domain-attribution-scope and --short-window-evidence-scope. AllRoutes remains an explicit alternative. Reopened projects retain recorded scopes; an absent guard stays OFF, and a historical guard without Scope keeps its original AllRoutes meaning. Identified-only includes rescue after withholding.
+That isolated sentence is repeated verbatim in the release notes and both public drafts so it can be changed independently. Rule B defaults to IdentifiedOnly (D160). The independent compute.json names are SharedDomainAttributionScope and ShortWindowEvidenceScope: Rule A accepts Off, IdentifiedOnly or AllRoutes, while Rule B accepts IdentifiedOnly or AllRoutes. Ladder flags are --shared-domain-attribution-scope and --short-window-evidence-scope. Explicit Off leaves Rule A unconfigured while retaining its selection in settings, provenance and cache identity. AllRoutes remains an explicit alternative. Reopened projects retain recorded scopes; an absent guard stays OFF, and a historical guard without Scope keeps its original AllRoutes meaning. Identified-only includes rescue after withholding.
 
 D155 explicitly skips freshness validation of 1,950 historical ledger receipts whose current execution/source artifacts cannot be established as a complete set. Structural and functional checks still run. This audit claims no new receipt proof count, completed final full suite, package validation or publication. RL13c performs final integration checks; publication still needs Paulo's word.
 
