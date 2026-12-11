@@ -65,13 +65,7 @@ public sealed partial class PublicationFigure
     /// the project. Tight labels and all 85 mm figures use the abbreviation; the full name gets a key.</summary>
     public string FamilyLabel(string fullName, string abbreviation, double room, double points, bool tight = false)
     {
-        if (string.IsNullOrWhiteSpace(abbreviation))
-        {
-            var match = Regex.Match(fullName, @"\(([^()]+)\)\s*$", RegexOptions.CultureInvariant);
-            if (match.Success && !match.Groups[1].Value.Any(char.IsWhiteSpace)
-                && (match.Groups[1].Value.Count(char.IsUpper) >= 2 || match.Groups[1].Value.Any(char.IsDigit)))
-                abbreviation = match.Groups[1].Value;
-        }
+        if (string.IsNullOrWhiteSpace(abbreviation)) abbreviation = AbbreviationOf(fullName);
         if (abbreviation.Length == 0 || !tight && WidthMm > 85 && LabelWidth(fullName, points) <= room) return fullName;
         if (fullName != abbreviation)
         {
@@ -81,6 +75,15 @@ public sealed partial class PublicationFigure
         }
         return abbreviation;
     }
+    /// <summary>The abbreviation an approved label carries in its closing parentheses ("Name (ABBR)"), or empty.</summary>
+    public static string AbbreviationOf(string fullName)
+    {
+        var match = Regex.Match(fullName, @"\(([^()]+)\)\s*$", RegexOptions.CultureInvariant);
+        return match.Success && !match.Groups[1].Value.Any(char.IsWhiteSpace)
+            && (match.Groups[1].Value.Count(char.IsUpper) >= 2 || match.Groups[1].Value.Any(char.IsDigit)) ? match.Groups[1].Value : string.Empty;
+    }
+    /// <summary>The label-width estimate <see cref="FamilyLabel"/> uses, in points, for laying out a label column.</summary>
+    public static double TextWidth(string value, double points) => LabelWidth(value, points);
     private static double LabelWidth(string value, double points) => 1.05 * points * value.Sum(c => c switch
     {
         ' ' or 'i' or 'l' or 'I' or 'j' or '.' or ',' or ':' or ';' => .278,

@@ -20,10 +20,10 @@ public sealed record PeptideSharingPublicationRow(IReadOnlyList<int> FamilyIds, 
 /// and the shared publication writer. The study and its numeric tables are never changed.</summary>
 public static class PeptideSharingPublication
 {
-    public const string OverallProteinColour = "#17365D";
-    public const string SharedResidualColour = "#D55E00";
-    public const string UnattributedResidualColour = "#B8B8B8";
-    public const string ContaminantResidualColour = "#4D4D4D";
+    public const string OverallProteinColour = FamilyColours.PublicationOverallProtein;
+    public const string SharedResidualColour = FamilyColours.PublicationSharedResidual;
+    public const string UnattributedResidualColour = FamilyColours.PublicationUnattributedResidual;
+    public const string ContaminantResidualColour = FamilyColours.PublicationContaminantResidual;
     private const string Basis = "PSM only";
     private sealed record Statistic(double? Mean, double? Sd, int Count);
 

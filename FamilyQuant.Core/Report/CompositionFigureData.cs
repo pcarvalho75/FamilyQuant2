@@ -7,7 +7,7 @@ namespace FamilyQuant.Report;
 public sealed record CompositionRunValue(string Run, double? Fraction, double? IdentifiedFraction);
 public sealed record CompositionFigureRow(string Key, string Label, string Kind, IReadOnlyList<int> FamilyIds,
     string Colour, IReadOnlyList<CompositionRunValue> Runs, double? Mean, double? SampleSd, double? Cv,
-    double? IdentifiedMean, double? DeNovoMean);
+    double? IdentifiedMean, double? DeNovoMean, double? MeasuredMean = null);
 public sealed record CompositionClosureReading(string Run, double? Numerator, double? Base, double? Fraction, string Display);
 public sealed record CompositionClosureRow(string Key, string Label, IReadOnlyList<CompositionClosureReading> Runs,
     double? Mean, double? SampleSd, int AvailableRuns, string DisplayMean, string DisplaySd, string Unit, string Reason);
@@ -27,6 +27,8 @@ public sealed partial class CompositionFigureData
     public IReadOnlyList<CompositionOwnershipCount> ExcludedOwnership { get; init; } = Array.Empty<CompositionOwnershipCount>();
     public CompositionSubclassPartition? Subclasses { get; init; }
 
+    public const string SideSplitNotice = "Some stored families lack identified side signal or an available run base; those bars retain total signal without an invented identified/de novo split.";
+
     public static CompositionFigureData Build(FamilyClusterFile project, QuantManifest manifest, int topN = 10,
         CompositionFigureInputs? inputs = null)
     {
@@ -45,7 +47,7 @@ public sealed partial class CompositionFigureData
         var notices = inputs.Notices.Concat(closure.Select(row => row.Reason)).Where(text => text.Length > 0).ToList();
         if (subclasses.Reason.Length > 0) notices.Add(subclasses.Reason);
         if (families.Rows.Any(row => row.Mean.HasValue && (!row.IdentifiedMean.HasValue || !row.DeNovoMean.HasValue)))
-            notices.Add("Some stored families lack identified side signal or an available run base; those bars retain total signal without an invented identified/de novo split.");
+            notices.Add(SideSplitNotice);
         return new()
         {
             TopN = topN, Runs = runs, Rows = families.Rows, AllFamilies = families.All, Closure = closure,
