@@ -15,6 +15,10 @@ public sealed class ReferenceComposition
 {
     public string Id { get; set; } = Guid.NewGuid().ToString("N");
     public string Name { get; set; } = "";
+    /// <summary>Short one- or two-word figure heading, independent of the full reference name.</summary>
+    public string FigureTitle { get; set; } = "";
+    /// <summary>One-line method subtitle below the figure heading.</summary>
+    public string FigureSubtitle { get; set; } = "";
     public string Citation { get; set; } = "";
     public string BasisNote { get; set; } = "";
     public string NormalizeTo { get; set; } = "IdentifiedAndDeNovo";

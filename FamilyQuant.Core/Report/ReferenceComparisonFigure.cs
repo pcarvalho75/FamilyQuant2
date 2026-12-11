@@ -1,145 +1,547 @@
 using System;
 using System.Collections.Generic;
 using System.Globalization;
+using System.IO;
 using System.Linq;
+using System.Text;
+using System.Text.RegularExpressions;
 
 namespace FamilyQuant.Report;
 
-public sealed record ReferenceComparisonDrawing(string Id, PublicationFigure Scene, ReportTable Inputs,
-    IReadOnlyList<ReferencePlotProfile> Profiles, IReadOnlyList<ReferenceComparisonResult> Comparisons);
+public sealed record ReferenceComparisonDrawing(string Id, PublicationFigure Scene, ReportTable Inputs, ReportTable ThreeProfileTable,
+    IReadOnlyList<ReferencePlotProfile> Profiles, IReadOnlyList<ReferenceComparisonResult> Comparisons,
+    IReadOnlyList<ReferenceComparisonResult> Variants, string Caption);
 
-/// <summary>Native publication scene: aligned donuts and a joined dot plot. All analysis is
-/// supplied by ReferenceComparisonStudy; this class only positions and labels the results.</summary>
+/// <summary>Native publication scene. ReferenceComparisonStudy supplies every comparison and
+/// run statistic; this class only places the exact values, their symbols and source rows.</summary>
 public static class ReferenceComparisonFigure
 {
     public const string Prefix = "reference-figure:";
-    public static IReadOnlyList<ReferenceComparisonDrawing> All(IReadOnlyList<ReferenceComparisonResult> results, FamilyColours colours)
+    public const string ThreeProfilePrefix = "three-profile-comparison:";
+    private const string Ink = FamilyColours.PublicationInk;
+    private const string Muted = FamilyColours.PublicationMuted;
+    private const string Paper = FamilyColours.PublicationPaper;
+
+    public static IReadOnlyList<ReferenceComparisonDrawing> All(IReadOnlyList<ReferenceComparisonResult> results,
+        FamilyColours colours, FamilyClusterFile? project = null, QuantManifest? manifest = null)
     {
         var groups = results.GroupBy(r => r.Reference.SourceReferenceId ?? r.Reference.Id, StringComparer.Ordinal).ToArray();
         var drawings = new List<ReferenceComparisonDrawing>();
         if (groups.Length == 1)
-            foreach (var result in groups[0]) drawings.Add(Build(new[] { result }, colours));
+            drawings.Add(Build(new[] { groups[0].First() }, colours, project: project, manifest: manifest,
+                variants: groups[0].Skip(1).ToArray()));
         else
             for (int i = 0; i < groups.Length; i++)
                 for (int j = i + 1; j < groups.Length; j++)
-                    foreach (var a in groups[i]) foreach (var b in groups[j])
-                        if (a.Reference.NormalizeTo == b.Reference.NormalizeTo) drawings.Add(Build(new[] { a, b }, colours));
-        // Different bases cannot share a FamilyQuant profile; retain their individual figures.
-        foreach (var result in results.Where(r => !drawings.Any(d => d.Comparisons.Contains(r)))) drawings.Add(Build(new[] { result }, colours));
+                {
+                    var first = groups[i].First(); var second = groups[j].First();
+                    if (first.Reference.NormalizeTo != second.Reference.NormalizeTo) continue;
+                    drawings.Add(Build(new[] { first, second }, colours, project: project, manifest: manifest,
+                        variants: groups[i].Skip(1).Concat(groups[j].Skip(1)).ToArray()));
+                }
+        // A reference on a different base still receives its own figure.
+        foreach (var group in groups.Where(g => !drawings.Any(d => d.Comparisons.Any(c => c.Reference.Id == g.First().Reference.Id))))
+            drawings.Add(Build(new[] { group.First() }, colours, project: project, manifest: manifest, variants: group.Skip(1).ToArray()));
         return drawings;
     }
 
     public static ReferenceComparisonDrawing Build(IReadOnlyList<ReferenceComparisonResult> comparisons, FamilyColours colours,
-        PublicationSize size = PublicationSize.DoubleColumn)
+        PublicationSize size = PublicationSize.DoubleColumn, FamilyClusterFile? project = null, QuantManifest? manifest = null,
+        IReadOnlyList<ReferenceComparisonResult>? variants = null)
     {
         var profiles = ReferenceComparisonStudy.PlotProfiles(comparisons);
-        int count = profiles[0].Values.Count;
+        variants ??= Array.Empty<ReferenceComparisonResult>();
+        var variantPlots = ReferenceComparisonStudy.PlotVariants(comparisons, variants);
+        var defaultMaps = profiles.Select(profile => profile.Values.ToDictionary(value => value.Key, StringComparer.Ordinal)).ToArray();
+        var variantMaps = variantPlots.Select(plot => plot.Profiles[plot.ReplacedProfileIndex].Values
+            .ToDictionary(value => value.Key, StringComparer.Ordinal)).ToArray();
+        var nativeLabels = comparisons.Concat(variants).SelectMany(comparison => comparison.Families)
+            .GroupBy(family => family.Key, StringComparer.Ordinal).ToDictionary(group => group.Key, group => group.First(), StringComparer.Ordinal);
+        string[] rowKeys = profiles[0].Values.Select(value => value.Key)
+            .Concat(variantPlots.SelectMany(plot => plot.Profiles[0].Values.Select(value => value.Key)))
+            .Distinct(StringComparer.Ordinal).OrderByDescending(key => nativeLabels[key].HeadlinePercent)
+            .ThenBy(key => key, StringComparer.Ordinal).ToArray();
         bool narrow = size == PublicationSize.SingleColumn;
-        double width = (narrow ? 85 : 175) * 72 / 25.4, rowHeight = narrow ? 27 : 22;
-        double plotTop = narrow ? 209 : 220;
+        int count = rowKeys.Length;
+        double width = (narrow ? 85 : 175) * 72 / 25.4;
+        double rowHeight = 22;
+        double plotTop = narrow ? 640 : 320;
         double plotBottom = plotTop + Math.Max(1, count) * rowHeight;
-        string[] Wrap(string text, int limit)
+        var scene = new PublicationFigure(size, (plotBottom + 53) * 25.4 / 72, "Published composition comparison");
+        double panelABottom = 0;
+        string id = Prefix + string.Join("+", comparisons.Select(r => r.Reference.Id));
+        string N(double value) => PublicationFigure.N(value);
+        string Colour(string key) => colours.Get(key);
+        string OneDecimal(double value) => value.ToString("F1", CultureInfo.InvariantCulture);
+        string RoundedOverlap(double? value) => value.HasValue
+            ? value.Value.ToString("F0", CultureInfo.InvariantCulture) + "%" : "unavailable";
+        string RoundedRho(ReferenceComparisonResult result) => result.Rho.HasValue
+            ? "ρ = " + result.Rho.Value.ToString("F2", CultureInfo.InvariantCulture) + ", n = " + result.N.ToString(CultureInfo.InvariantCulture)
+            : "ρ " + result.RhoStatus + ", n = " + result.N.ToString(CultureInfo.InvariantCulture);
+        void Tag(ReferencePlotValue value, int profile, string role, double? y = null)
+        {
+            scene.TagLast(value.Key, value.Label, value.Percent.ToString("R", CultureInfo.InvariantCulture), profile.ToString(CultureInfo.InvariantCulture));
+            scene.TagLastAttribute("data-plot-role", role);
+            if (y.HasValue) scene.TagLastAttribute("data-plot-y", N(y.Value));
+        }
+        void Marker(ReferencePlotValue value, int profile, string role, double x, double y, double extent)
+        {
+            Tag(value, profile, role, y);
+            scene.TagLastAttribute("data-marker-x", N(x)); scene.TagLastAttribute("data-marker-y", N(y));
+            scene.TagLastAttribute("data-marker-extent", N(extent));
+        }
+        string[] Wrap(string value, int limit)
         {
             var lines = new List<string>();
-            while (text.Length > limit)
+            while (value.Length > limit)
             {
-                int end = text.LastIndexOf(' ', limit); if (end < 1) end = limit;
-                lines.Add(text[..end]); text = text[end..].TrimStart();
+                int split = value.LastIndexOf(' ', limit); if (split < 1) split = limit;
+                lines.Add(value[..split]); value = value[split..].TrimStart();
             }
-            if (text.Length > 0) lines.Add(text); return lines.ToArray();
+            if (value.Length > 0) lines.Add(value);
+            return lines.ToArray();
         }
-        int captionWidth = narrow ? 45 : 102;
-        var captionLines = comparisons.Select((c, i) => new[] { "Reference " + (i + 1) + ": " + c.Reference.Name,
-            "Basis: " + c.Reference.BasisNote, "Citation: " + c.Reference.Citation,
-            "Overlap " + ReportReferenceComparison.Number(c.Overlap) + "%; rho " + (c.Rho.HasValue ? ReportReferenceComparison.Number(c.Rho) : c.RhoStatus) + "; n = " + c.N }
-            .SelectMany((line, index) => Wrap(line, captionWidth).Select(text => (Text: text, Metric: index == 3))).ToArray()).ToArray();
-        double height = plotBottom + 114 + captionLines.Sum(lines => lines.Length * 11 + 10);
-        var scene = new PublicationFigure(size, height * 25.4 / 72, "Published composition comparison");
-        string id = Prefix + string.Join("+", comparisons.Select(r => r.Reference.Id));
-        var inputRows = new List<IReadOnlyList<string>>();
-        string N(double v) => PublicationFigure.N(v);
-        string Short(double v) => HtmlReportPayloadBuilder.FormatShortNumber(v);
-        string Colour(string key) => colours.Get(key);
-        void Tag(ReferencePlotValue f, string value, int profile) => scene.TagLast(f.Key, f.Label, value, profile.ToString(CultureInfo.InvariantCulture));
-        double radius = narrow ? 26 : 43, inner = radius * .66, cy = narrow ? 93 : 105;
+        string ShortCitation(string citation)
+        {
+            string trimmed = citation.Trim();
+            var year = Regex.Match(trimmed, @"\b(?:19|20)\d{2}\b", RegexOptions.CultureInvariant);
+            if (!year.Success) return trimmed;
+            string before = trimmed[..year.Index].Trim().TrimEnd(',', '.', ';');
+            if (before.Contains("et al", StringComparison.OrdinalIgnoreCase))
+                before = before[..(before.IndexOf("et al", StringComparison.OrdinalIgnoreCase) + 5)];
+            else if (before.Contains(',')) before = before[..before.IndexOf(',')];
+            return before.Trim() + ", " + year.Value;
+        }
+        string FigureTitle(ReferenceComposition reference)
+        {
+            if (!string.IsNullOrWhiteSpace(reference.FigureTitle)) return reference.FigureTitle.Trim();
+            string firstClause = reference.Name.Split(new[] { ',', ';', '/' }, 2)[0].Trim();
+            string[] words = firstClause.Split(' ', StringSplitOptions.RemoveEmptyEntries);
+            string fallback = string.Join(" ", words.Take(2));
+            return fallback.Length <= 28 ? fallback : words.FirstOrDefault() ?? "Reference";
+        }
+        string FigureSubtitle(ReferenceComposition reference)
+        {
+            if (!string.IsNullOrWhiteSpace(reference.FigureSubtitle)) return reference.FigureSubtitle.Trim();
+            string basis = reference.BasisNote.Split(';', 2)[0].Trim();
+            if (basis.Length == 0) return "Published composition";
+            if (basis.Length <= 38) return basis;
+            string[] words = basis.Split(' ', StringSplitOptions.RemoveEmptyEntries);
+            string text = "";
+            foreach (string word in words)
+                if (text.Length + word.Length + (text.Length == 0 ? 0 : 1) <= 38) text += (text.Length == 0 ? "" : " ") + word;
+                else break;
+            return text.Length > 0 ? text : "Published composition";
+        }
+
+        IReadOnlyList<string> common = profiles[0].Values.Select(value => value.Key).ToArray();
+        var spreads = project != null && manifest != null
+            ? ReferenceComparisonStudy.RunSpread(project, manifest, common, comparisons[0].Reference.NormalizeTo)
+            : new Dictionary<string, ReferencePlotSpread>(StringComparer.Ordinal);
+        int runCount = spreads.Values.FirstOrDefault()?.Runs ?? 0;
+        var sourceRows = new List<IReadOnlyList<string>>();
+        var header = new[] { "Profile index", "Profile", "Basis", "Family key", "Family", "Percent", "Colour",
+            "Whisker low", "Whisker high", "Whisker SD", "Run count", "Status", "Whisker lower plotted" };
+        void Input(int index, ReferencePlotProfile profile, ReferencePlotValue value, double? low = null,
+            double? high = null, ReferencePlotSpread? spread = null) => sourceRows.Add(new[]
+        {
+            index.ToString(CultureInfo.InvariantCulture), profile.Name, profile.Basis, value.Key, value.Label,
+            N(value.Percent), Colour(value.Key), low.HasValue ? N(low.Value) : "", high.HasValue ? N(high.Value) : "",
+            spread == null ? "" : N(spread.SampleSdPercent), spread?.Runs.ToString(CultureInfo.InvariantCulture) ?? "", "Compared",
+            low.HasValue ? N(Math.Max(0, low.Value)) : "",
+        });
         for (int p = 0; p < profiles.Count; p++)
         {
-            var profile = profiles[p]; double cx = (p + .5) * width / profiles.Count;
-            string shortName = p == 0 ? "FamilyQuant" : "Reference " + p.ToString(CultureInfo.InvariantCulture);
-            scene.Text(cx, 18, shortName, narrow ? 8 : 10, "middle", bold: true);
-            scene.Text(cx, 32, p == 0 ? "Mean of per-run shares" : "Published composition", 7, "middle");
-            double angle = -Math.PI / 2;
-            foreach (var f in profile.Values)
+            foreach (var value in profiles[p].Values)
             {
-                inputRows.Add(new[] { p.ToString(CultureInfo.InvariantCulture), profile.Name, profile.Basis, f.Key, f.Label, f.Percent.ToString("R", CultureInfo.InvariantCulture), Colour(f.Key) });
-                double sweep = f.Percent / 100 * 2 * Math.PI, end = angle + sweep;
-                // A full circle is split into two arcs so a one-family intersection remains visible.
-                double mid = angle + sweep / 2;
+                spreads.TryGetValue(value.Key, out var spread);
+                Input(p, profiles[p], value, p == 0 && spread != null ? value.Percent - spread.SampleSdPercent : null,
+                    p == 0 && spread != null ? value.Percent + spread.SampleSdPercent : null, p == 0 ? spread : null);
+            }
+        }
+        for (int variantIndex = 0; variantIndex < variantPlots.Count; variantIndex++)
+        {
+            var plot = variantPlots[variantIndex];
+            foreach (var value in plot.Profiles[plot.ReplacedProfileIndex].Values)
+                Input(profiles.Count + variantIndex, plot.Profiles[plot.ReplacedProfileIndex], value);
+        }
+
+        scene.Text(15, 24, "A", narrow ? 11 : 13, fill: Ink, bold: true);
+        double radius = narrow ? 41 : 49, inner = narrow ? 32 : 38;
+        for (int p = 0; p < profiles.Count; p++)
+        {
+            double cx = narrow ? width / 2 : (p + .5) * width / profiles.Count;
+            double cy = narrow ? 112 + p * 170 : 126;
+            panelABottom = Math.Max(panelABottom, cy + radius);
+            string title = p == 0 ? "FamilyQuant" : FigureTitle(comparisons[p - 1].Reference);
+            string subtitle = p == 0 ? "Mean of per-run shares" : FigureSubtitle(comparisons[p - 1].Reference);
+            string citation = p == 0 ? "Mean of per-run shares" : ShortCitation(comparisons[p - 1].Reference.Citation);
+            double titleTop = narrow ? 35 + p * 170 : 24;
+            scene.Text(cx, titleTop, title, narrow ? 8 : 10, "middle", Ink, bold: true);
+            scene.TagLastAttribute("data-reference-name", title);
+            scene.Text(cx, titleTop + 15, subtitle, narrow ? 6 : 7, "middle", Muted);
+            scene.TagLastAttribute("data-method-subtitle", subtitle);
+            if (p > 0)
+            {
+                scene.Text(cx, titleTop + 26, citation, narrow ? 6 : 7, "middle", Muted);
+                scene.TagLastAttribute("data-citation", comparisons[p - 1].Reference.Citation);
+            }
+            double angle = -Math.PI / 2;
+            var callouts = new List<(ReferencePlotValue Value, double Angle, int Side, double Natural)>();
+            foreach (var value in profiles[p].Values)
+            {
+                double sweep = value.Percent / 100 * 2 * Math.PI, end = angle + sweep, mid = angle + sweep / 2;
                 string Point(double r, double a) => N(cx + r * Math.Cos(a)) + " " + N(cy + r * Math.Sin(a));
                 string path = "M " + Point(radius, angle) + " A " + N(radius) + " " + N(radius) + " 0 0 1 " + Point(radius, mid)
                     + " A " + N(radius) + " " + N(radius) + " 0 0 1 " + Point(radius, end) + " L " + Point(inner, end)
                     + " A " + N(inner) + " " + N(inner) + " 0 0 0 " + Point(inner, mid)
                     + " A " + N(inner) + " " + N(inner) + " 0 0 0 " + Point(inner, angle) + " Z";
-                scene.Path(path, Colour(f.Key), "#FFFFFF", 1.5); Tag(f, f.Percent.ToString("R", CultureInfo.InvariantCulture), p);
-                string label = f.Key.StartsWith("panel:", StringComparison.Ordinal) ? f.Key[6..] : f.Label;
-                if (!narrow && f.Percent >= 14 && label.Length <= 18)
-                {
-                    double labelRadius = radius + 10, lx = cx + labelRadius * Math.Cos(mid), ly = cy + labelRadius * Math.Sin(mid);
-                    string anchor = Math.Cos(mid) < -.25 ? "end" : Math.Cos(mid) > .25 ? "start" : "middle";
-                    scene.Text(lx, ly - 2, label, 7, anchor); Tag(f, f.Percent.ToString("R", CultureInfo.InvariantCulture), p);
-                    scene.Text(lx, ly + 8, Short(f.Percent) + "%", 7, anchor); Tag(f, f.Percent.ToString("R", CultureInfo.InvariantCulture), p);
-                }
+                scene.Path(path, Colour(value.Key), Paper, 1.5);
+                scene.TagLast(value.Key, value.Label, N(value.Percent), p.ToString(CultureInfo.InvariantCulture));
+                if (value.Percent >= 5) callouts.Add((value, mid, Math.Cos(mid) < 0 ? -1 : 1, cy + (radius + 1) * Math.Sin(mid)));
                 angle = end;
             }
-            scene.Text(cx, cy, count > 0 ? "100%" : "No common", 9, "middle", bold: true); scene.TagLast("", "centre-value", "", p.ToString(CultureInfo.InvariantCulture));
-            scene.Text(cx, cy + 12, "rescaled", 7, "middle"); scene.TagLast("", "centre-label", "", p.ToString(CultureInfo.InvariantCulture));
+            foreach (int side in new[] { -1, 1 })
+            {
+                var labels = callouts.Where(label => label.Side == side).OrderBy(label => label.Natural).ToArray();
+                if (labels.Length == 0) continue;
+                var names = labels.Select(label => Wrap(label.Value.Key.StartsWith("panel:", StringComparison.Ordinal)
+                    ? label.Value.Key[6..] : label.Value.Label, narrow ? 13 : 8)).ToArray();
+                double minTop = cy - radius + (narrow ? 4 : -6), maxBottom = cy + radius + (narrow ? 38 : 45);
+                var tops = new double[labels.Length]; double cursor = minTop;
+                for (int label = 0; label < labels.Length; label++)
+                {
+                    double height = (names[label].Length + 1) * 8 + 2;
+                    tops[label] = Math.Max(cursor, labels[label].Natural - height / 2);
+                    cursor = tops[label] + height + 2;
+                }
+                double overshoot = Math.Max(0, cursor - 2 - maxBottom);
+                double shift = Math.Min(overshoot, tops[0] - minTop);
+                for (int label = 0; label < labels.Length; label++)
+                {
+                    var item = labels[label]; double top = tops[label] - shift;
+                    double height = (names[label].Length + 1) * 8 + 2;
+                    panelABottom = Math.Max(panelABottom, top + height);
+                    double labelX = cx + side * (radius + 3);
+                    string anchor = side < 0 ? "end" : "start";
+                    if (!narrow && p == profiles.Count - 1 && side > 0) { labelX = width - 3; anchor = "end"; }
+                    double fromX = cx + (radius + 1) * Math.Cos(item.Angle);
+                    double fromY = cy + (radius + 1) * Math.Sin(item.Angle);
+                    double endX = cx + side * (radius + 2);
+                    scene.Line(fromX, fromY, endX, top + height / 2, Muted, .35);
+                    scene.TagLast(item.Value.Key, item.Value.Label, N(item.Value.Percent), p.ToString(CultureInfo.InvariantCulture));
+                    scene.TagLastAttribute("data-leader", "1");
+                    for (int line = 0; line < names[label].Length; line++)
+                    {
+                        scene.Text(labelX, top + 7 + line * 8, names[label][line], narrow ? 6 : 7, anchor, Ink);
+                        scene.TagLast(item.Value.Key, item.Value.Label, N(item.Value.Percent), p.ToString(CultureInfo.InvariantCulture));
+                        if (line == 0)
+                        {
+                            scene.TagLastAttribute("data-callout", "1");
+                            scene.TagLastAttribute("data-callout-top", N(top));
+                            scene.TagLastAttribute("data-callout-bottom", N(top + height));
+                            scene.TagLastAttribute("data-callout-side", side.ToString(CultureInfo.InvariantCulture));
+                        }
+                    }
+                    scene.Text(labelX, top + 7 + names[label].Length * 8, OneDecimal(item.Value.Percent) + "%", narrow ? 6 : 7, anchor, Muted);
+                    scene.TagLast(item.Value.Key, item.Value.Label, N(item.Value.Percent), p.ToString(CultureInfo.InvariantCulture));
+                }
+            }
+            if (p == 0)
+            {
+                if (runCount > 0)
+                {
+                    scene.Text(cx, cy + 3, runCount.ToString(CultureInfo.InvariantCulture) + (runCount == 1 ? " run" : " runs"), narrow ? 8 : 9, "middle", Ink);
+                    scene.TagLast("", "centre-runs", runCount.ToString(CultureInfo.InvariantCulture), "0");
+                }
+            }
+            else
+            {
+                var comparison = comparisons[p - 1];
+                scene.Text(cx, cy - 13, RoundedOverlap(comparison.Overlap), narrow ? 12 : 14, "middle", Ink, bold: true);
+                scene.TagLast("", "centre-overlap", comparison.Overlap?.ToString("R", CultureInfo.InvariantCulture) ?? "", comparison.Reference.Id);
+                scene.TagLastAttribute("data-plot-profile", p.ToString(CultureInfo.InvariantCulture));
+                scene.Text(cx, cy - 1, "overlap with", narrow ? 6 : 7, "middle", Muted);
+                scene.Text(cx, cy + 8, "FamilyQuant", narrow ? 6 : 7, "middle", Muted);
+                scene.Text(cx, cy + 23, RoundedRho(comparison), narrow ? 6 : 7, "middle", Ink);
+                scene.TagLast("", "centre-rho", comparison.Rho?.ToString("R", CultureInfo.InvariantCulture) ?? "", comparison.Reference.Id);
+                scene.TagLastAttribute("data-plot-profile", p.ToString(CultureInfo.InvariantCulture));
+            }
         }
-        scene.Text(18, 178, narrow ? "Common families, rescaled to 100%" : "Common families; each displayed profile sums to 100%", 8, bold: true);
-        double x0 = narrow ? 94 : 153, x1 = width - 25;
-        double max = profiles.SelectMany(p => p.Values).Select(f => f.Percent).DefaultIfEmpty(0).Max();
+
+        plotTop = panelABottom + (narrow ? 70 : 44);
+        double x0 = narrow ? 55 : 95, x1 = narrow ? 108 : 302;
+        double[] valueColumns = narrow ? new[] { 148d, 206d, 239d } : new[] { 361d, 438d, 487d };
+        double max = profiles.SelectMany(p => p.Values).Concat(variantPlots.SelectMany(plot => plot.Profiles[plot.ReplacedProfileIndex].Values))
+            .Select(v => v.Percent).DefaultIfEmpty(0).Max();
+        foreach (var value in profiles[0].Values)
+            if (spreads.TryGetValue(value.Key, out var spread)) max = Math.Max(max, value.Percent + spread.SampleSdPercent);
+        double sourceAxisMax = (Math.Floor(max / 10) + 1) * 10;
         double axisMax = Math.Max(10, Math.Ceiling(max / 10) * 10);
-        for (int tick = 0; tick <= 4; tick++)
+        double X(double value) => x0 + value / axisMax * (x1 - x0);
+        double Extent(int p) => p == 0 ? 3.4 : p == 1 ? 4.55 : 3.95;
+        var rowLayout = new List<(double Top, double Bottom, double Baseline, double[] Ys, double[] VariantYs)>();
+        double rowCursor = plotTop;
+        foreach (string key in rowKeys)
         {
-            double value = tick * axisMax / 4, x = x0 + tick * (x1 - x0) / 4;
-            scene.Line(x, plotTop - 12, x, plotBottom + 4, "#E4E8EB", .5);
-            scene.Text(x, plotBottom + 18, Short(value), 7, "middle");
+            var defaults = defaultMaps.Select(map => map.GetValueOrDefault(key)).ToArray();
+            int[] present = Enumerable.Range(0, profiles.Count).Where(p => defaults[p] != null).ToArray();
+            var offsets = new double[profiles.Count];
+            int[] order = present.OrderBy(p => X(defaults[p]!.Percent)).ThenBy(p => p).ToArray();
+            for (int first = 0; first < order.Length;)
+            {
+                int last = first + 1;
+                while (last < order.Length && X(defaults[order[last]]!.Percent) - X(defaults[order[last - 1]]!.Percent)
+                    < Extent(order[last]) + Extent(order[last - 1]) + 1) last++;
+                if (last - first > 1)
+                    for (int rank = 0; rank < last - first; rank++)
+                        offsets[order[first + rank]] = (rank - (last - first - 1) / 2d) * 9.6;
+                first = last;
+            }
+            double top = present.Select(p => offsets[p] - Extent(p)).DefaultIfEmpty(-4).Min();
+            double bottom = present.Select(p => offsets[p] + Extent(p)).DefaultIfEmpty(4).Max();
+            var variantOffsets = new double[variantPlots.Count];
+            for (int v = 0; v < variantOffsets.Length; v++)
+            {
+                // Exclusion text needs its full typographic line box, not just its
+                // baseline, plus a visible inset from the family-band boundary.
+                double extent = variantMaps[v].ContainsKey(key) ? 3.15 : narrow ? 11 : 8;
+                variantOffsets[v] = bottom + 1.05 + extent;
+                bottom = variantOffsets[v] + extent;
+            }
+            // Normal spacing is half the previous 44 pt. Only actual glyph bounds can
+            // expand a row, preserving the reviewed no-overlap geometry for tied profiles.
+            double height = Math.Max(rowHeight, Math.Ceiling(bottom - top) + 1);
+            double baseline = rowCursor + .5 - top;
+            rowLayout.Add((rowCursor, rowCursor + height, baseline,
+                offsets.Select(offset => baseline + offset).ToArray(), variantOffsets.Select(offset => baseline + offset).ToArray()));
+            rowCursor += height;
+        }
+        plotBottom = rowLayout.Count > 0 ? rowLayout[^1].Bottom : plotTop + rowHeight;
+        scene.SetHeightPoints(plotBottom + 53);
+        for (int row = 0; row < rowLayout.Count; row++)
+        {
+            var band = rowLayout[row];
+            scene.Path("M 15 " + N(band.Top) + " H " + N(width - 2) + " V " + N(band.Bottom)
+                + " H 15 Z", row % 2 == 0 ? FamilyColours.PublicationRowBand : Paper);
+            scene.TagLastAttribute("data-row-family", rowKeys[row]);
+            scene.TagLastAttribute("data-row-top", N(band.Top)); scene.TagLastAttribute("data-row-bottom", N(band.Bottom));
+        }
+        scene.Text(15, plotTop - (narrow ? 62 : 36), "B", narrow ? 11 : 13, fill: Ink, bold: true);
+        scene.TagLastAttribute("data-panel", "B");
+        scene.TagLastAttribute("data-panel-a-bottom", N(panelABottom));
+        // The key sits directly above the rows. It describes geometry only; values are in the cells.
+        string[] keyNames = profiles.Select((_, index) => index == 0 ? "FamilyQuant" : FigureTitle(comparisons[index - 1].Reference)).ToArray();
+        double nextNarrowKeyY = plotTop - 54;
+        for (int p = 0; p < profiles.Count; p++)
+        {
+            double x = narrow ? 18 : x0 + 17 + p * 105;
+            double y = narrow ? nextNarrowKeyY : plotTop - 30;
+            if (p == 0) scene.Circle(x, y, 2.5, Ink);
+            else if (p == 1) scene.Path("M " + N(x) + " " + N(y - 3.3) + " L " + N(x + 3.3) + " " + N(y)
+                + " L " + N(x) + " " + N(y + 3.3) + " L " + N(x - 3.3) + " " + N(y) + " Z", Paper, Ink, .8);
+            else scene.Path("M " + N(x - 2.7) + " " + N(y - 2.7) + " h 5.4 v 5.4 h -5.4 Z", Paper, Ink, .8);
+            scene.TagLastAttribute("data-legend-profile", p.ToString(CultureInfo.InvariantCulture));
+            string[] keyLines = Wrap(keyNames[p], narrow ? 42 : 19);
+            for (int line = 0; line < keyLines.Length; line++)
+            {
+                scene.Text(x + 7, y + 2.5 + line * 9, keyLines[line], narrow ? 6 : 7, fill: Ink);
+                scene.TagLastAttribute("data-key-name", keyNames[p]);
+            }
+            if (narrow) nextNarrowKeyY += Math.Max(12, keyLines.Length * 9 + 3);
+        }
+        for (int tick = 0; tick <= (int)(axisMax / 10); tick++)
+        {
+            double value = tick * 10, x = X(value);
+            scene.Line(x, plotTop - 11, x, plotBottom + 4, FamilyColours.PublicationGrid, .45);
+            scene.Text(x, plotBottom + 18, value.ToString("F0", CultureInfo.InvariantCulture), narrow ? 6 : 7, "middle", Muted);
+            scene.TagLastAttribute("data-axis-value", N(value));
+        }
+        // Retain the existing native source export verbatim. The layout can omit an unused
+        // outer tick without changing the reviewed source or comparison tables.
+        for (int tick = 0; tick <= (int)(sourceAxisMax / 10); tick++)
+            sourceRows.Add(new[] { "axis", "Axis tick", "Rescaled share", "", "Tick", N(tick * 10), "", "", "", "", "", "", "" });
+        var marked = new HashSet<string>(StringComparer.Ordinal);
+        foreach (var variant in variants)
+        {
+            var original = comparisons.Single(c => c.Reference.Id == variant.Reference.SourceReferenceId);
+            foreach (var row in original.Reference.Rows)
+            {
+                string? mapped = variant.Reference.Rows.Single(r => r.Label == row.Label).FamilyKey;
+                if (mapped == row.FamilyKey) continue;
+                if (row.FamilyKey != null) marked.Add(row.FamilyKey);
+                if (mapped != null) marked.Add(mapped);
+            }
+        }
+        string Lighter(string colour)
+        {
+            byte Mix(int offset) => (byte)Math.Round(int.Parse(colour.Substring(offset, 2), NumberStyles.HexNumber, CultureInfo.InvariantCulture) * .55 + 255 * .45);
+            return "#" + Mix(1).ToString("X2", CultureInfo.InvariantCulture) + Mix(3).ToString("X2", CultureInfo.InvariantCulture)
+                + Mix(5).ToString("X2", CultureInfo.InvariantCulture);
+        }
+        for (int column = 0; column < profiles.Count; column++)
+        {
+            scene.Text(valueColumns[column], plotTop - 8, keyNames[column], narrow ? 6 : 7, "end", Muted);
+            scene.TagLastAttribute("data-value-header", keyNames[column]);
         }
         for (int i = 0; i < count; i++)
         {
-            var family = profiles[0].Values[i]; double y = plotTop + i * rowHeight;
-            string label = family.Label;
-            if (label.Length > (narrow ? 17 : 28)) label = family.Key.StartsWith("panel:", StringComparison.Ordinal) ? family.Key[6..] : label[..(narrow ? 17 : 28)] + "...";
-            scene.Text(18, y + 3, label, 8); Tag(family, "", 0);
-            double[] values = profiles.Select(p => p.Values[i].Percent).ToArray();
-            double X(double v) => x0 + v / axisMax * (x1 - x0);
-            scene.Line(X(values.Min()), y, X(values.Max()), y, Colour(family.Key), 1); Tag(family, "", 0);
+            string key = rowKeys[i]; var layout = rowLayout[i]; double y = layout.Baseline;
+            var family = defaultMaps[0].TryGetValue(key, out var nativeFamily) ? nativeFamily
+                : variantMaps.First(map => map.ContainsKey(key))[key];
+            int labelProfile = nativeFamily != null ? 0 : profiles.Count + Array.FindIndex(variantMaps, map => map.ContainsKey(key));
+            string label = nativeLabels[key].Label;
+            int limit = narrow ? 12 : 28;
+            if (label.Length > limit) label = key.StartsWith("panel:", StringComparison.Ordinal)
+                ? key[6..] : label[..(limit - 1)] + "…";
+            scene.Text(x0 - 3, y + 2.5, label + (marked.Contains(key) ? "†" : ""), narrow ? 6 : 8, "end", Ink);
+            scene.TagLast(family.Key, family.Label, N(family.Percent), labelProfile.ToString(CultureInfo.InvariantCulture));
+            var defaults = defaultMaps.Select(map => map.GetValueOrDefault(key)).ToArray();
+            int[] present = Enumerable.Range(0, profiles.Count).Where(p => defaults[p] != null).ToArray();
+            double[] ys = layout.Ys;
+            // Draw the range before any markers, then the whisker, then white-backed reference
+            // shapes, and finally the solid FamilyQuant circle. Symmetric offsets reveal ties.
+            if (present.Length > 1)
+            {
+                scene.Line(X(present.Min(p => defaults[p]!.Percent)), y, X(present.Max(p => defaults[p]!.Percent)), y, Colour(key), 1);
+                Tag(defaults[present[0]]!, present[0], "range", y);
+            }
+            if (defaults[0] is { } fq && spreads.TryGetValue(key, out var spread))
+            {
+                double rawLeft = fq.Percent - spread.SampleSdPercent, left = Math.Max(0, rawLeft), right = fq.Percent + spread.SampleSdPercent;
+                scene.Line(X(left), ys[0], X(right), ys[0], Muted, .3); Tag(fq, 0, "whisker", ys[0]);
+                scene.TagLastAttribute("data-whisker-low", N(left)); scene.TagLastAttribute("data-whisker-high", N(right));
+                if (rawLeft < 0) scene.TagLastAttribute("data-whisker-lower-clamped", "1");
+                scene.Line(X(left), ys[0] - 2.4, X(left), ys[0] + 2.4, Muted, .3);
+                scene.Line(X(right), ys[0] - 2.4, X(right), ys[0] + 2.4, Muted, .3);
+                if (rawLeft < 0)
+                {
+                    scene.Line(X(0), ys[0] - 3.5, X(0) + 2, ys[0], Muted, .45);
+                    scene.TagLast(fq.Key, fq.Label, N(fq.Percent), "0"); scene.TagLastAttribute("data-whisker-clamp-mark", "1");
+                    scene.Line(X(0) + 2, ys[0], X(0), ys[0] + 3.5, Muted, .45);
+                    scene.TagLast(fq.Key, fq.Label, N(fq.Percent), "0"); scene.TagLastAttribute("data-whisker-clamp-mark", "1");
+                }
+            }
+            for (int p = 1; p < profiles.Count; p++)
+            {
+                if (defaults[p] is not { } point) continue;
+                double x = X(point.Percent), py = ys[p]; string colour = Colour(key);
+                if (p == 1) scene.Path("M " + N(x) + " " + N(py - 4) + " L " + N(x + 4) + " " + N(py)
+                    + " L " + N(x) + " " + N(py + 4) + " L " + N(x - 4) + " " + N(py) + " Z", Paper, colour, 1.1);
+                else scene.Path("M " + N(x - 3.4) + " " + N(py - 3.4) + " h 6.8 v 6.8 h -6.8 Z", Paper, colour, 1.1);
+                Marker(point, p, "reference-" + p.ToString(CultureInfo.InvariantCulture), x, py, Extent(p));
+            }
+            for (int variantIndex = 0; variantIndex < variantPlots.Count; variantIndex++)
+            {
+                var variant = variantPlots[variantIndex];
+                double py = layout.VariantYs[variantIndex];
+                if (!variantMaps[variantIndex].TryGetValue(key, out var variantValue))
+                {
+                    string[] lines = narrow ? new[] { "excluded in", "variant" } : new[] { "excluded in variant" };
+                    for (int line = 0; line < lines.Length; line++)
+                    {
+                        scene.Text((x0 + x1) / 2, py + (narrow ? -2 + line * 7 : 2), lines[line], narrow ? 6 : 7,
+                            "middle", Muted, italic: true);
+                        scene.TagLastAttribute("data-variant-excluded", variant.Variant.Reference.Id);
+                        scene.TagLastAttribute("data-variant-row", key);
+                    }
+                    continue;
+                }
+                int profileIndex = profiles.Count + variantIndex;
+                double x = X(variantValue.Percent), r = 2.7;
+                if (variant.ReplacedProfileIndex == 1) scene.Path("M " + N(x) + " " + N(py - r) + " L " + N(x + r) + " " + N(py)
+                    + " L " + N(x) + " " + N(py + r) + " L " + N(x - r) + " " + N(py) + " Z", Paper, Lighter(Colour(family.Key)), .9);
+                else scene.Path("M " + N(x - r) + " " + N(py - r) + " h " + N(2 * r) + " v " + N(2 * r)
+                    + " h " + N(-2 * r) + " Z", Paper, Lighter(Colour(family.Key)), .9);
+                Marker(variantValue, profileIndex, "variant-" + (variant.ReplacedProfileIndex - 1).ToString(CultureInfo.InvariantCulture), x, py, 3.15);
+            }
+            if (defaults[0] is { } familyQuant)
+            {
+                scene.Circle(X(familyQuant.Percent), ys[0], 3.4, Colour(key));
+                Marker(familyQuant, 0, "familyquant", X(familyQuant.Percent), ys[0], 3.4);
+            }
             for (int p = 0; p < profiles.Count; p++)
             {
-                double x = X(values[p]); string colour = Colour(family.Key);
-                if (p == 0) scene.Circle(x, y, 3.4, colour);
-                else if (p == 1) scene.Path("M " + N(x) + " " + N(y - 4) + " L " + N(x + 4) + " " + N(y) + " L " + N(x) + " " + N(y + 4) + " L " + N(x - 4) + " " + N(y) + " Z", "none", colour, 1);
-                else scene.Path("M " + N(x - 3.2) + " " + N(y - 3.2) + " h 6.4 v 6.4 h -6.4 Z", "none", colour, 1);
-                Tag(family, values[p].ToString("R", CultureInfo.InvariantCulture), p);
+                string printed = defaults[p] is { } value ? OneDecimal(value.Percent) : "n/a";
+                scene.Text(valueColumns[p], y + 2.5, printed, narrow ? 6 : 7, "end", Muted);
+                if (defaults[p] is { } presentValue) Tag(presentValue, p, "value-column");
+                else scene.TagLastAttribute("data-three-profile-status", "outside default common set");
             }
         }
-        scene.Text((x0 + x1) / 2, plotBottom + 33, "Rescaled share (%)", 8, "middle");
-        double baseline = plotBottom + 52;
-        foreach (string line in Wrap("Filled circle: FamilyQuant; hollow diamond: Reference 1; hollow square: Reference 2", captionWidth))
-        { scene.Text(18, baseline, line, 7); baseline += 11; }
-        foreach (string line in Wrap("Figure uses families present in every shown profile. Pairwise metrics below retain their own n.", captionWidth))
-        { scene.Text(18, baseline, line, 7); baseline += 11; }
-        for (int p = 0; p < comparisons.Count; p++)
+        scene.Text((x0 + x1) / 2, plotBottom + 34, "Share of common-family signal (%)", narrow ? 6 : 8, "middle", Ink);
+        string VariantCaption(ReferenceComparisonResult variant)
         {
-            baseline += 10;
-            for (int line = 0; line < captionLines[p].Length; line++)
+            var owner = comparisons.Select((comparison, index) => (comparison, index))
+                .Single(item => item.comparison.Reference.Id == variant.Reference.SourceReferenceId);
+            var removed = owner.comparison.Reference.Rows.Where(row => row.FamilyKey != null
+                && variant.Reference.Rows.Single(other => other.Label == row.Label).FamilyKey == null)
+                .Select(row => row.Label).ToArray();
+            var remapped = owner.comparison.Reference.Rows.Where(row => variant.Reference.Rows.Single(other => other.Label == row.Label).FamilyKey
+                is string replacement && replacement != row.FamilyKey).Select(row => row.Label).ToArray();
+            var plot = variantPlots.Single(candidate => candidate.Variant.Reference.Id == variant.Reference.Id);
+            var variantValues = plot.Profiles[plot.ReplacedProfileIndex].Values;
+            bool allMoved = variantValues.Count > 0 && variantValues.All(value =>
+                !defaultMaps[plot.ReplacedProfileIndex].TryGetValue(value.Key, out var old)
+                || Math.Abs(value.Percent - old.Percent) > 1e-8);
+            string mapping = removed.Length > 0 ? " without " + string.Join(", ", removed) : "";
+            if (remapped.Length > 0) mapping += " with remapped " + string.Join(", ", remapped);
+            return "Pale markers: " + variant.Reference.Name + mapping + "; "
+                + (allMoved ? "every row moves because the variant's own three-profile common families are rescaled to 100"
+                    : "other rows may move when the variant's own three-profile common families are rescaled to 100")
+                + "; the dagger marks rows whose mapping differs.";
+        }
+        string Set(IReadOnlyList<ReferencePlotValue> values) => values.Count == 0 ? "none" : string.Join(", ", values.Select(value => value.Label));
+        string caption = "Donut-centre overlap, rho and n are pairwise: each reference is compared with FamilyQuant on that pair's own positive common families. The pairwise comparison tables hold those exact metrics. "
+            + "Panel B is the separate three-profile comparison: default points and one-decimal value columns use the intersection of FamilyQuant and every displayed default reference, rescaled together to 100 over that intersection. The three-profile comparison table holds the exact plotted values and their one-decimal display. "
+            + "Default three-profile common families: " + Set(profiles[0].Values) + ". "
+            + string.Join(" ", variantPlots.Select(plot => plot.Variant.Reference.Name + " three-profile common families, computed with that variant: " + Set(plot.Profiles[0].Values) + ". "))
+            + "The plotted family rows are the union of the default and variant common sets; a family absent from one view has no value in that view. "
+            + "Filled circles show FamilyQuant, hollow diamonds and squares the default references, and smaller pale hollow symbols the variants on their own sub-rows. "
+            + "Points: mean of per-run shares, rescaled to the default three-profile common families; whiskers: +- 1 sample SD of each run's shares after that run is rescaled to the default common families (n runs, denominator n - 1), centred on the plotted headline point. "
+            + (runCount > 0 ? "Complete runs for whiskers: " + runCount.ToString(CultureInfo.InvariantCulture) + ". " : "Whiskers are unavailable because complete per-run shares were not supplied for this figure. ")
+            + "Whisker lower ends below zero are clamped at zero and marked there; the raw lower value remains in the native source table. A dagger marks a family whose raw row mapping changes in a named variant. Missing variant markers represent excluded families, not zero. "
+            + string.Join(" ", comparisons.Select(c => c.Reference.Name + " (figure title: " + FigureTitle(c.Reference)
+                + "; method subtitle: " + FigureSubtitle(c.Reference) + "): " + c.Reference.Citation + "; basis: " + c.Reference.BasisNote + "."))
+            + (variants.Count == 0 ? "" : " Mapping variants: " + string.Join(" ", variants.Select(v => v.Reference.Name + ": " + v.Reference.BasisNote + ". " + VariantCaption(v))));
+        string reportCaption = "Donut centres use the pairwise comparison tables. Panel B uses the separately named three-profile comparison table, with each variant recomputed on its own common families. "
+            + "Whiskers are +- 1 sample SD of run-wise rescaled shares (n - 1), centred on the FamilyQuant point. Full bases, citations and mapping reasons are in the tables and publication caption file.";
+        var threeRows = new List<IReadOnlyList<string>>();
+        foreach (string key in rowKeys)
+        {
+            for (int p = 0; p < profiles.Count; p++)
             {
-                scene.Text(18, baseline, captionLines[p][line].Text, line == 0 ? 8 : 7, bold: line == 0);
-                if (captionLines[p][line].Metric) scene.TagLast("", "pairwise-metrics", "", comparisons[p].Reference.Id);
-                baseline += 11;
+                var value = defaultMaps[p].GetValueOrDefault(key);
+                threeRows.Add(new[] { "Default", profiles[p].Name, key, nativeLabels[key].Label,
+                    value?.Percent.ToString("R", CultureInfo.InvariantCulture) ?? "",
+                    value?.Percent.ToString("F1", CultureInfo.InvariantCulture) ?? "",
+                    value == null ? "Outside default three-profile common set" : "Compared",
+                    profiles[0].Values.Count.ToString(CultureInfo.InvariantCulture) });
+            }
+            for (int v = 0; v < variantPlots.Count; v++)
+            {
+                var value = variantMaps[v].GetValueOrDefault(key);
+                threeRows.Add(new[] { variantPlots[v].Variant.Reference.Name,
+                    variantPlots[v].Profiles[variantPlots[v].ReplacedProfileIndex].Name, key, nativeLabels[key].Label,
+                    value?.Percent.ToString("R", CultureInfo.InvariantCulture) ?? "",
+                    value?.Percent.ToString("F1", CultureInfo.InvariantCulture) ?? "",
+                    value == null ? "Excluded in variant" : "Compared",
+                    variantPlots[v].Profiles[0].Values.Count.ToString(CultureInfo.InvariantCulture) });
             }
         }
-        return new(id, scene, new ReportTable(id, "Comparison figure native profiles", new[] { "Profile index", "Profile", "Basis", "Family key", "Family", "Percent", "Colour" }, inputRows,
-            "Rescaled intersection of every displayed profile, from native per-run headline means and unmodified reference percentages. "
-            + string.Join(" ", comparisons.Select(c => c.Reference.Name + ": " + c.Reference.Citation + "; " + c.Reference.BasisNote))) { SupplementOnly = true }, profiles, comparisons);
+        var threeTable = new ReportTable(ThreeProfilePrefix + id, "Three-profile comparison",
+            new[] { "View", "Profile", "Family key", "Family", "Exact share (%)", "Figure share (%, 1 decimal)", "Status", "Common n" },
+            threeRows, "Each Default row uses the positive intersection of all displayed default profiles; each variant row uses a new intersection with that variant substituted. Exact and printed values are both retained. Pairwise overlap and rho are in the separate reference comparison tables.");
+        return new(id, scene, new ReportTable(id, "Comparison figure native profiles", header, sourceRows, reportCaption)
+            { SupplementOnly = true }, threeTable, profiles, comparisons, variants, caption);
+    }
+
+    public static PublicationFigureFiles Write(ReferenceComparisonDrawing drawing, string basename, int dpi = 300)
+    {
+        var files = PublicationFigureWriter.Write(drawing.Scene, basename, dpi);
+        string folder = Path.GetDirectoryName(files.Svg)!;
+        string caption = Path.Combine(folder, "caption.txt");
+        if (File.Exists(caption)) caption = basename + ".caption.txt";
+        File.WriteAllText(caption, drawing.Caption, new UTF8Encoding(false));
+        return files;
     }
 }

@@ -32,6 +32,8 @@ public sealed class ReferenceComparisonWindow : Window
     private bool loading;
     public ListBox ReferenceList { get; } = new() { DisplayMemberPath = "Name", MinHeight = 90, ToolTip = "Choose a stored reference to edit its draft; Save references applies changes to the project as one Undo step." };
     public TextBox NameEditor { get; } = Box("Reference name; required free text, initially empty. Editing changes only this draft until Save references.");
+    public TextBox FigureTitleEditor { get; } = Box("Short one- or two-word publication figure title, up to 28 characters; leave empty to derive it from the reference name. Save references stores this choice and Undo restores it.");
+    public TextBox FigureSubtitleEditor { get; } = Box("One-line method subtitle beneath the figure title, up to 38 characters; leave empty to derive it from the basis note. Save references stores this choice and Undo restores it.");
     public TextBox CitationEditor { get; } = Box("Citation as free text, initially empty; no imposed format. Save references stores it with the raw table and Undo restores the prior text.");
     public TextBox BasisEditor { get; } = Box("Describe the published measurement basis and any mapping rationale, initially empty. Free text is kept verbatim in the project and all reports.");
     public ComboBox BaseEditor { get; } = new() { DisplayMemberPath = "Value", SelectedValuePath = "Key", ToolTip = "Choose the native per-run headline share base; default PSM and de novo. Comparison profiles are rescaled over positive common families; Save references stores this choice and Undo restores it." };
@@ -82,7 +84,8 @@ public sealed class ReferenceComparisonWindow : Window
         listPanel.Children.Add(listActions); listPanel.Children.Add(ReferenceList); content.Children.Add(listPanel);
         var fields = new StackPanel(); Grid.SetColumn(fields, 1);
         void Field(string label, Control control) { fields.Children.Add(new Label { Content = label, Target = control, ToolTip = control.ToolTip }); fields.Children.Add(control); }
-        Field("Name", NameEditor); Field("Citation", CitationEditor); Field("Published basis and note", BasisEditor);
+        Field("Name", NameEditor); Field("Figure title", FigureTitleEditor); Field("Figure method subtitle", FigureSubtitleEditor);
+        Field("Citation", CitationEditor); Field("Published basis and note", BasisEditor);
         Field("Normalize to", BaseEditor); BaseEditor.ItemsSource = ReferenceComparisonStudy.Bases;
         var variantActions = new WrapPanel();
         variantActions.Children.Add(Action("Add mapping variant", "Create an alternative mapping of the same raw table; enter a name and reason. Only mappings vary; Save references stores the variant and Undo removes it.", () =>
@@ -143,7 +146,8 @@ public sealed class ReferenceComparisonWindow : Window
     private void Load(ReferenceComposition? reference)
     {
         loading = true; current = reference; activeVariant = null;
-        NameEditor.Text = reference?.Name ?? ""; CitationEditor.Text = reference?.Citation ?? ""; BasisEditor.Text = reference?.BasisNote ?? "";
+        NameEditor.Text = reference?.Name ?? ""; FigureTitleEditor.Text = reference?.FigureTitle ?? "";
+        FigureSubtitleEditor.Text = reference?.FigureSubtitle ?? ""; CitationEditor.Text = reference?.Citation ?? ""; BasisEditor.Text = reference?.BasisNote ?? "";
         BaseEditor.SelectedValue = reference?.NormalizeTo ?? "IdentifiedAndDeNovo"; loading = false; LoadVariants(0);
     }
     private void LoadVariants(int index)
@@ -166,7 +170,8 @@ public sealed class ReferenceComparisonWindow : Window
     {
         if (current == null) return;
         Rows.CommitEdit(DataGridEditingUnit.Cell, true); Rows.CommitEdit(DataGridEditingUnit.Row, true);
-        current.Name = NameEditor.Text.Trim(); current.Citation = CitationEditor.Text; current.BasisNote = BasisEditor.Text;
+        current.Name = NameEditor.Text.Trim(); current.FigureTitle = FigureTitleEditor.Text.Trim();
+        current.FigureSubtitle = FigureSubtitleEditor.Text.Trim(); current.Citation = CitationEditor.Text; current.BasisNote = BasisEditor.Text;
         current.NormalizeTo = BaseEditor.SelectedValue as string ?? "IdentifiedAndDeNovo";
         var edits = ((IEnumerable<ReferenceRowEditor>)Rows.ItemsSource).Where(r => r.Label.Length > 0 || r.Percent.Length > 0 || r.FamilyKey.Length > 0).ToArray();
         if (activeVariant == null)
@@ -202,7 +207,7 @@ public sealed class ReferenceComparisonWindow : Window
         var comparisons = ReportReferenceComparison.Build(temporary, manifest);
         if (comparisons.Count == 0) throw new InvalidOperationException("Add a reference first.");
         var colours = temporary.FamilyColours ?? new FamilyColours(); colours.Ensure(FamilyColours.Headline(temporary, manifest));
-        new ReferenceComparisonPreviewWindow(ReferenceComparisonFigure.All(comparisons, colours)) { Owner = this }.ShowDialog();
+        new ReferenceComparisonPreviewWindow(ReferenceComparisonFigure.All(comparisons, colours, temporary, manifest), temporary, manifest) { Owner = this }.ShowDialog();
     }
 }
 

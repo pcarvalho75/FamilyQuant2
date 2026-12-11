@@ -28,7 +28,8 @@ internal static partial class Program
     private static (ReferenceComposition Reference, ReferenceFamilyValue[] Headline) ReferenceFixture()
     {
         double[] a = { 30, 25, 15, 10, 8, 7, 5 }, b = { 25, 30, 10, 15, 5, 8, 7 };
-        var reference = new ReferenceComposition { Id = "known-seven", Name = "Synthetic published profile", Citation = "Synthetic citation",
+        var reference = new ReferenceComposition { Id = "known-seven", Name = "Classical venomics", FigureTitle = "Classical venomics",
+            FigureSubtitle = "RP-HPLC and SDS-PAGE", Citation = "Synthetic Author et al. 2016",
             BasisNote = "Synthetic percentage basis", NormalizeTo = "CreditedFamilies",
             Rows = b.Select((v, i) => new ReferenceCompositionRow { Label = "Published " + (i + 1), Percent = v, FamilyKey = "user:" + (i + 1) }).ToList() };
         reference.Rows[0].Percent = 10;
@@ -92,13 +93,18 @@ internal static partial class Program
         duplicate = JsonSerializer.Deserialize<ReferenceComposition>(unchanged)!;
         foreach (var row in duplicate.Rows) row.FamilyKey = "user:1";
         Check("at least two distinct mapped families required", Refuses(() => ReferenceComparisonStudy.Validate(duplicate)));
+        duplicate = JsonSerializer.Deserialize<ReferenceComposition>(unchanged)!; duplicate.FigureTitle = "Three word heading";
+        Check("figure title is restricted to one or two short words", Refuses(() => ReferenceComparisonStudy.Validate(duplicate)));
+        duplicate.FigureTitle = "Compact"; duplicate.FigureSubtitle = "First line\nSecond line";
+        Check("figure method subtitle stays on one line", Refuses(() => ReferenceComparisonStudy.Validate(duplicate)));
         var file = new FamilyClusterFile { ReferenceCompositions = new() { fixture.Reference }, MyExtendedFastaItems = Enumerable.Range(1, 10)
             .Select(i => new FastaItemExtended { SequenceIdentifier = "reference_target_" + i, Sequence = "ACDEFGHIK", Description = "Synthetic family " + i, UserID = i, USearchID = i }).ToList() };
         var options = ReferenceComparisonStudy.Options(file);
         string csv = ReferenceCompositionText.Write(fixture.Reference);
         var read = ReferenceCompositionText.Read(csv, options);
-        Check("raw CSV round trip keeps values, traces, citation and mapping", read.Rows.Select(r => r.Percent).SequenceEqual(fixture.Reference.Rows.Select(r => r.Percent))
-            && read.Rows.Select(r => r.FamilyKey).SequenceEqual(fixture.Reference.Rows.Select(r => r.FamilyKey)) && read.Citation == fixture.Reference.Citation);
+        Check("raw CSV round trip keeps values, traces, citation, figure text and mapping", read.Rows.Select(r => r.Percent).SequenceEqual(fixture.Reference.Rows.Select(r => r.Percent))
+            && read.Rows.Select(r => r.FamilyKey).SequenceEqual(fixture.Reference.Rows.Select(r => r.FamilyKey)) && read.Citation == fixture.Reference.Citation
+            && read.FigureTitle == fixture.Reference.FigureTitle && read.FigureSubtitle == fixture.Reference.FigureSubtitle);
         string tsv = "#name\tTSV fixture\n#citation\tA citation\n#basis\tA basis\ncategory\tpercent\tfamily\na\t50\t1\nb\t53\t2\nc\ttraces\t\n";
         var tsvRead = ReferenceCompositionText.Read(tsv, options);
         Check("TSV permits raw sum 103 and traces", tsvRead.Rows[2].Percent == null && tsvRead.Rows.Sum(r => r.Percent ?? 0) == 103);
@@ -127,18 +133,124 @@ internal static partial class Program
             .Select(r => r.Elements<DocumentFormat.OpenXml.Wordprocessing.TableCell>().Select(c => c.InnerText).ToArray()).ToArray();
         Check("Word preserves shared per-family rows and numbers", table.Rows.Where(r => r[0] == "Compared").All(row => wordRows.Any(cells => cells.SequenceEqual(row))));
         var colourMap = new FamilyColours(); colourMap.Ensure(fixture.Headline.Select(f => new FamilyColourRank(f.Key, f.HeadlinePercent)));
-        var second = new ReferenceComposition { Id = "second-seven", Name = "Synthetic reference B", Citation = "Second synthetic citation", BasisNote = "Synthetic count basis", NormalizeTo = fixture.Reference.NormalizeTo,
+        var second = new ReferenceComposition { Id = "second-seven", Name = "Shotgun, spectral counts", FigureTitle = "Shotgun",
+            FigureSubtitle = "Unique-peptide spectral counts", Citation = "Synthetic Author et al. 2017", BasisNote = "Synthetic count basis", NormalizeTo = fixture.Reference.NormalizeTo,
             Rows = fixture.Headline.Take(7).Select(f => new ReferenceCompositionRow { Label = f.Label, Percent = f.HeadlinePercent, FamilyKey = f.Key }).ToList() };
         var secondResult = ReferenceComparisonStudy.Compare(second, fixture.Headline);
-        var drawing = ReferenceComparisonFigure.Build(new[] { result, secondResult }, colourMap);
+        var drawing = ReferenceComparisonFigure.Build(new[] { result, secondResult }, colourMap, variants: new[] { variantResult });
         Check("three-profile figure independently closes every common profile to 100", drawing.Profiles.Count == 3
             && drawing.Profiles.All(p => Math.Abs(p.Values.Sum(v => v.Percent) - 100) < 1e-12));
-        var figurePaths = PublicationFigureWriter.Write(drawing.Scene, Path.Combine(folder, "comparison-first"));
+        var firstSvg = System.Xml.Linq.XElement.Parse(drawing.Scene.BuildSvg());
+        var plotMarks = firstSvg.Elements().Where(e => e.Attribute("data-plot-role") is { Value: not "value-column" }
+            && e.Attribute("data-family")?.Value == "user:1").ToArray();
+        Check("figure draws a filled FamilyQuant circle last", plotMarks.Select(e => e.Attribute("data-plot-role")?.Value)
+            .SequenceEqual(new[] { "range", "reference-1", "reference-2", "familyquant" })
+            && plotMarks[^1].Name.LocalName == "circle" && plotMarks[^1].Attribute("fill")?.Value == colourMap.Get("user:1"));
+        Check("hollow reference markers mask the bar and coincident profiles separate", plotMarks.Length == 4
+            && plotMarks[1].Attribute("fill")?.Value == "#FFFFFF" && plotMarks[2].Attribute("fill")?.Value == "#FFFFFF"
+            && plotMarks[2].Attribute("data-plot-y")?.Value != plotMarks[3].Attribute("data-plot-y")?.Value);
+        Check("only markers closer than one symbol width receive vertical offsets", plotMarks[1].Attribute("data-plot-y")?.Value == plotMarks[0].Attribute("data-plot-y")?.Value
+            && plotMarks[2].Attribute("data-plot-y")?.Value != plotMarks[0].Attribute("data-plot-y")?.Value
+            && plotMarks[3].Attribute("data-plot-y")?.Value != plotMarks[0].Attribute("data-plot-y")?.Value);
+        Check("publication figure uses one-line stored titles, aligned method subtitles and citations", firstSvg.Elements().Any(e => e.Attribute("data-reference-name")?.Value == fixture.Reference.FigureTitle)
+            && firstSvg.Elements().Any(e => e.Attribute("data-reference-name")?.Value == second.FigureTitle)
+            && firstSvg.Elements().Any(e => e.Attribute("data-method-subtitle")?.Value == fixture.Reference.FigureSubtitle)
+            && firstSvg.Elements().Any(e => e.Attribute("data-method-subtitle")?.Value == second.FigureSubtitle)
+            && firstSvg.Elements().Any(e => e.Attribute("data-citation")?.Value == fixture.Reference.Citation && e.Attribute("fill")?.Value == "#666666"));
+        Check("figure key sits above the rows and rounded metrics sit in donut centres", firstSvg.Elements().Count(e => e.Attribute("data-legend-profile") != null) == 3
+            && firstSvg.Elements().Any(e => e.Attribute("data-label")?.Value == "centre-overlap" && e.Value == "87%")
+            && firstSvg.Elements().Any(e => e.Attribute("data-label")?.Value == "centre-rho" && e.Value == "ρ = 0.82, n = 7")
+            && !firstSvg.Value.Contains("Common families; each displayed profile", StringComparison.Ordinal));
+        var directLabels = firstSvg.Elements().Where(e => e.Attribute("data-callout")?.Value == "1").ToArray();
+        var directGroups = directLabels.GroupBy(e => (Profile: e.Attribute("data-profile")?.Value, Side: e.Attribute("data-callout-side")?.Value));
+        Check("every five-percent slice has a direct name/value and a leader", directLabels.Length == drawing.Profiles.Sum(p => p.Values.Count(v => v.Percent >= 5))
+            && firstSvg.Elements().Count(e => e.Attribute("data-leader")?.Value == "1") == directLabels.Length
+            && directLabels.All(e => firstSvg.Elements().Any(other => other.Attribute("data-family")?.Value == e.Attribute("data-family")?.Value
+                && other.Attribute("data-profile")?.Value == e.Attribute("data-profile")?.Value && other.Value.EndsWith('%'))));
+        Check("direct labels on each donut side do not overlap vertically", directGroups.All(group => group.OrderBy(e =>
+            double.Parse(e.Attribute("data-callout-top")!.Value, CultureInfo.InvariantCulture)).Zip(group.OrderBy(e =>
+                double.Parse(e.Attribute("data-callout-top")!.Value, CultureInfo.InvariantCulture)).Skip(1))
+            .All(pair => double.Parse(pair.First.Attribute("data-callout-bottom")!.Value, CultureInfo.InvariantCulture)
+                <= double.Parse(pair.Second.Attribute("data-callout-top")!.Value, CultureInfo.InvariantCulture))));
+        Check("key and value headers retain every complete donut title", new[] { "FamilyQuant", fixture.Reference.FigureTitle, second.FigureTitle }.All(name =>
+            firstSvg.Elements().Any(e => e.Attribute("data-key-name")?.Value == name)
+            && firstSvg.Elements().Any(e => e.Attribute("data-value-header")?.Value == name))
+            && !firstSvg.Elements().Where(e => e.Attribute("data-key-name") != null).Any(e => e.Value.Contains('…')));
+        Check("changed mapping is daggered and surviving variant values use smaller pale symbols",
+            firstSvg.Elements().Any(e => e.Name.LocalName == "text" && e.Value == "Family 1†")
+            && firstSvg.Elements().Any(e => e.Attribute("data-plot-role")?.Value == "variant-0"
+                && e.Attribute("stroke")?.Value != colourMap.Get(e.Attribute("data-family")!.Value))
+            && drawing.Caption.Contains("Synthetic reason", StringComparison.Ordinal));
+        Check("a daggered removed family visibly says excluded in variant", firstSvg.Elements().Any(e =>
+            e.Attribute("data-variant-excluded")?.Value == variantResult.Reference.Id && e.Value == "excluded in variant"));
+        Check("publication caption names removed variant rows and explains the shifted survivors",
+            drawing.Caption.Contains("without Published 1, Folded into first; every row moves because the variant's own three-profile common families are rescaled to 100", StringComparison.Ordinal)
+            && drawing.Caption.Contains("the dagger marks rows whose mapping differs", StringComparison.Ordinal));
+        var axisTicks = firstSvg.Elements().Where(e => e.Attribute("data-axis-value") != null)
+            .Select(e => double.Parse(e.Attribute("data-axis-value")!.Value, CultureInfo.InvariantCulture)).ToArray();
+        Check("dot plot ends on the round tick covering every variant value", axisTicks.SequenceEqual(new[] { 0d, 10d, 20d, 30d, 40d }));
+        var rowBands = firstSvg.Elements().Where(e => e.Attribute("data-row-family") != null).ToArray();
+        Check("compact alternating family bands contain their main and variant markers", rowBands.Length == drawing.Profiles[0].Values.Count
+            && rowBands.Select(e => e.Attribute("fill")!.Value).Distinct().Count() == 2
+            && rowBands.All(band =>
+            {
+                double top = double.Parse(band.Attribute("data-row-top")!.Value, CultureInfo.InvariantCulture);
+                double bottom = double.Parse(band.Attribute("data-row-bottom")!.Value, CultureInfo.InvariantCulture);
+                return bottom - top < 44 && firstSvg.Elements().Where(mark => mark.Attribute("data-marker-y") != null
+                    && mark.Attribute("data-family")?.Value == band.Attribute("data-row-family")!.Value).All(mark =>
+                {
+                    double y = double.Parse(mark.Attribute("data-marker-y")!.Value, CultureInfo.InvariantCulture);
+                    double extent = double.Parse(mark.Attribute("data-marker-extent")!.Value, CultureInfo.InvariantCulture);
+                    return y - extent >= top && y + extent <= bottom;
+                });
+            }));
+        Check("value-column short names stay whole on a single line", firstSvg.Elements().Count(e => e.Attribute("data-value-header") != null) == drawing.Profiles.Count
+            && firstSvg.Elements().Where(e => e.Attribute("data-value-header") != null).All(e => e.Value == e.Attribute("data-value-header")!.Value));
+        Check("exclusion labels are centred grey italics within the family variant band", firstSvg.Elements()
+            .Where(e => e.Attribute("data-variant-excluded") != null).All(e => e.Attribute("font-style")?.Value == "italic"
+                && e.Attribute("fill")?.Value == FamilyColours.PublicationMuted && e.Attribute("text-anchor")?.Value == "middle"
+                && rowBands.Any(band => band.Attribute("data-row-family")?.Value == e.Attribute("data-variant-row")?.Value
+                    && double.Parse(e.Attribute("y")!.Value, CultureInfo.InvariantCulture) > double.Parse(band.Attribute("data-row-top")!.Value, CultureInfo.InvariantCulture)
+                    && double.Parse(e.Attribute("y")!.Value, CultureInfo.InvariantCulture) < double.Parse(band.Attribute("data-row-bottom")!.Value, CultureInfo.InvariantCulture))));
+        var panelB = firstSvg.Elements().Single(e => e.Attribute("data-panel")?.Value == "B");
+        Check("panel B begins directly after the donut callouts", double.Parse(panelB.Attribute("y")!.Value, CultureInfo.InvariantCulture)
+            - double.Parse(panelB.Attribute("data-panel-a-bottom")!.Value, CultureInfo.InvariantCulture) <= 10);
+        Check("dot plot uses the left side of the publication width", firstSvg.Elements().Any(e =>
+            e.Attribute("data-axis-value")?.Value == "0" && double.Parse(e.Attribute("x")!.Value, CultureInfo.InvariantCulture) <= 100));
+        Check("all publication numbers use tabular figures and no text falls below 7 pt", firstSvg.Elements().Where(e => e.Name.LocalName == "text")
+            .All(e => e.Attribute("font-variant-numeric")?.Value == "tabular-nums"
+                && double.Parse(e.Attribute("font-size")!.Value, CultureInfo.InvariantCulture) >= 7
+                && e.Attribute("font-weight")?.Value is "400" or "500"));
+        var figurePaths = ReferenceComparisonFigure.Write(drawing, Path.Combine(folder, "comparison-first"));
         Console.WriteLine("First comparison SVG: " + figurePaths.Svg); Console.WriteLine("First comparison PNG: " + figurePaths.Png);
+        Check("caption carries methods and full reference provenance beside figure", File.ReadAllText(Path.Combine(folder, "caption.txt")).Contains(fixture.Reference.Citation)
+            && File.ReadAllText(Path.Combine(folder, "caption.txt")).Contains("Points: mean of per-run shares"));
+        var picture = System.Windows.Media.Imaging.BitmapDecoder.Create(new Uri(figurePaths.Png),
+            System.Windows.Media.Imaging.BitmapCreateOptions.PreservePixelFormat, System.Windows.Media.Imaging.BitmapCacheOption.OnLoad).Frames[0];
+        var pixels = new System.Windows.Media.Imaging.FormatConvertedBitmap(picture, System.Windows.Media.PixelFormats.Bgra32, null, 0);
+        byte[] imageBytes = new byte[pixels.PixelWidth * pixels.PixelHeight * 4]; pixels.CopyPixels(imageBytes, pixels.PixelWidth * 4, 0);
+        double scale = pixels.PixelWidth / drawing.Scene.Width, angle = -Math.PI / 2;
+        var renderedColours = new List<string>();
+        foreach (var family in drawing.Profiles[0].Values)
+        {
+            double sweep = family.Percent / 100 * 2 * Math.PI, mid = angle + sweep / 2; angle += sweep;
+            int x = (int)Math.Round((drawing.Scene.Width / 6 + 43 * Math.Cos(mid)) * scale);
+            int y = (int)Math.Round((126 + 43 * Math.Sin(mid)) * scale);
+            int offset = (y * pixels.PixelWidth + x) * 4;
+            renderedColours.Add($"#{imageBytes[offset + 2]:X2}{imageBytes[offset + 1]:X2}{imageBytes[offset]:X2}");
+        }
+        Check("final PNG paints all seven assigned family colours", renderedColours.SequenceEqual(drawing.Profiles[0].Values.Select(f => colourMap.Get(f.Key))),
+            string.Join(" ", renderedColours));
+        double renderedProtan = MinimumSimulated(renderedColours, protanopia: true), renderedDeutan = MinimumSimulated(renderedColours, protanopia: false);
+        Check("final PNG first-seven colour separation survives both simulations", renderedProtan >= 25 && renderedDeutan >= 25);
+        Console.WriteLine("Final PNG CIE76 minimum (21 pairs): simulated protanopia " + renderedProtan.ToString("F2", CultureInfo.InvariantCulture)
+            + "; simulated deuteranopia " + renderedDeutan.ToString("F2", CultureInfo.InvariantCulture));
         var single = ReferenceComparisonFigure.Build(new[] { result, secondResult }, colourMap, PublicationSize.SingleColumn);
-        var singlePaths = PublicationFigureWriter.Write(single.Scene, Path.Combine(folder, "comparison-single-column"), 150);
+        var singlePaths = ReferenceComparisonFigure.Write(single, Path.Combine(folder, "comparison-single-column"), 150);
         Check("single-column scene exports all three formats at 85 mm", single.Scene.WidthMm == 85 && File.Exists(singlePaths.Pdf)
             && File.ReadAllText(singlePaths.Svg).Contains("width=\"85mm\""));
+        Check("single-column typography stays at least 6 pt", System.Xml.Linq.XElement.Parse(single.Scene.BuildSvg()).Elements()
+            .Where(e => e.Name.LocalName == "text").All(e => double.Parse(e.Attribute("font-size")!.Value, CultureInfo.InvariantCulture) >= 6));
         EnsureApplication();
         var nativeView = new ReferencePublicationView(drawing);
         nativeView.Measure(new System.Windows.Size(900, double.PositiveInfinity));
@@ -147,24 +259,68 @@ internal static partial class Program
         nativeBitmap.Render(nativeView);
         nativeView.Highlight("user:1"); nativeBitmap.Render(nativeView);
         Check("program preview paints the shared vector scene and exposes exact linked readings", nativeBitmap.PixelWidth == 900 && nativeView.HighlightedFamily == "user:1"
-            && nativeView.ToolTip.ToString()!.Contains("30%", StringComparison.Ordinal));
-        var figureDoc = document with { Sections = new[] { new ReportSection(ReportSectionIds.Results, "Results", new ReportBlock[] { table, ReportReferenceComparison.Table(secondResult), drawing.Inputs }) } };
+            && nativeView.ToolTip.ToString()!.Contains("30.0%", StringComparison.Ordinal));
+        var figureDoc = document with { Sections = new[] { new ReportSection(ReportSectionIds.Results, "Results",
+            new ReportBlock[] { table, ReportReferenceComparison.Table(secondResult), drawing.ThreeProfileTable, drawing.Inputs }) } };
+        var threeCsv = ReportCsvTable.Build(drawing.ThreeProfileTable.Id, drawing.ThreeProfileTable.Title,
+            ReportReferenceComparison.Csv(drawing.ThreeProfileTable), drawing.ThreeProfileTable.Caption);
+        Check("named three-profile table and CSV retain exact plotted values and one-decimal lexemes",
+            drawing.ThreeProfileTable.Rows.Zip(threeCsv.Rows).All(pair => pair.First.SequenceEqual(pair.Second))
+            && drawing.ThreeProfileTable.Rows.Any(row => row[0] == "Default" && row[1] == "FamilyQuant"
+                && row[2] == "user:1" && row[5] == "30.0"));
+        Check("every printed plot value is the named three-profile table cell", firstSvg.Elements()
+            .Where(e => e.Attribute("data-plot-role")?.Value == "value-column").All(mark =>
+            {
+                int profile = int.Parse(mark.Attribute("data-profile")!.Value, CultureInfo.InvariantCulture);
+                string key = mark.Attribute("data-family")!.Value;
+                return drawing.ThreeProfileTable.Rows.Single(row => row[0] == "Default"
+                    && row[1] == drawing.Profiles[profile].Name && row[2] == key)[5] == mark.Value;
+            }));
+        Check("coincident common sets match pairwise comparisons", result.Families.All(f => drawing.ThreeProfileTable.Rows
+            .Any(row => row[0] == "Default" && row[1] == fixture.Reference.Name && row[2] == f.Key
+                && double.Parse(row[4], CultureInfo.InvariantCulture) == f.ReferencePercent))
+            && result.Families.All(f => drawing.ThreeProfileTable.Rows.Any(row => row[0] == "Default" && row[1] == "FamilyQuant"
+                && row[2] == f.Key && double.Parse(row[4], CultureInfo.InvariantCulture) == f.FamilyQuantPercent))
+            && secondResult.Families.All(f => drawing.ThreeProfileTable.Rows.Any(row => row[0] == "Default" && row[1] == second.Name
+                && row[2] == f.Key && double.Parse(row[4], CultureInfo.InvariantCulture) == f.ReferencePercent)));
         var figureLayout = ReportSupplementLayout.Apply(figureDoc, new Dictionary<string, string>());
         var figureSheets = ReportTableSupplements.Complete(figureLayout.Document, figureLayout.Sheets);
+        var threeSheet = figureSheets.Single(sheet => sheet.Id == drawing.ThreeProfileTable.Id);
+        Check("three-profile workbook sheet retains every printed and exact table cell", threeSheet.Table.Rows.Count == drawing.ThreeProfileTable.Rows.Count
+            && threeSheet.Table.Rows.Zip(drawing.ThreeProfileTable.Rows).All(pair => pair.First.SequenceEqual(pair.Second)));
+        using (var threeWordBytes = new MemoryStream(WordReportWriter.BuildBytes(figureLayout.Document)))
+        using (var threeWord = WordprocessingDocument.Open(threeWordBytes, false))
+        {
+            var wordTables = threeWord.MainDocumentPart!.Document!.Body!.Descendants<DocumentFormat.OpenXml.Wordprocessing.Table>().ToArray();
+            var wordThree = wordTables.Single(t => t.Elements<DocumentFormat.OpenXml.Wordprocessing.TableRow>().First().InnerText.Contains("Exact share (%)"));
+            var rows = wordThree.Elements<DocumentFormat.OpenXml.Wordprocessing.TableRow>().Skip(1)
+                .Select(r => (IReadOnlyList<string>)r.Elements<DocumentFormat.OpenXml.Wordprocessing.TableCell>().Select(c => c.InnerText).ToArray()).ToArray();
+            Check("Word three-profile table repeats the CSV rows and one-decimal values", rows.Length == threeCsv.Rows.Count
+                && rows.Zip(threeCsv.Rows).All(pair => pair.First.SequenceEqual(pair.Second)));
+        }
         var payload = HtmlReportPayloadBuilder.Build(figureLayout.Document, figureSheets, context: new HtmlReportContext { ReferenceDrawings = new[] { drawing } });
-        Check("native HTML carries both exact tables and an interactive SVG", payload.ReferenceComparisons.Count == 2 && payload.ReferenceDrawings.Count == 1
+        Check("native HTML carries pairwise and three-profile tables with an interactive SVG", payload.ReferenceComparisons.Count == 3 && payload.ReferenceDrawings.Count == 1
             && payload.ReferenceDrawings[0].Svg.Contains("data-family") && payload.ReferenceDrawings[0].Svg.Contains("data-field"));
+        var htmlThree = payload.ReferenceComparisons.Single(t => t.Id == drawing.ThreeProfileTable.Id);
+        Check("HTML three-profile table repeats the CSV rows and one-decimal values", htmlThree.Rows.Count == threeCsv.Rows.Count
+            && htmlThree.Rows.Zip(threeCsv.Rows).All(pair => pair.First.Select(id => payload.Fields[id].Text).SequenceEqual(pair.Second)));
         var svgMarks = System.Xml.Linq.XElement.Parse(payload.ReferenceDrawings[0].Svg).Elements().Where(e => e.Attribute("data-field") != null).ToArray();
         Check("every native scientific chart mark binds to a workbook source", svgMarks.Length > 0 && svgMarks.All(e =>
             payload.Fields[e.Attribute("data-field")!.Value].Source.Kind == "workbook-cell" && payload.Fields[e.Attribute("data-field")!.Value].Value.HasValue));
-        Check("native figure metrics bind to the exact Word cells", System.Xml.Linq.XElement.Parse(payload.ReferenceDrawings[0].Svg).Elements()
-            .Where(e => e.Attribute("data-label")?.Value == "pairwise-metrics").All(e => new[] { "data-overlap-field", "data-rho-field", "data-n-field" }
+        Check("each plotted value also binds to the named three-profile table", svgMarks.Where(e => e.Attribute("data-marker-x") != null).All(e =>
+            payload.Fields[e.Attribute("data-three-profile-field")!.Value].Source.Kind == "word-cell"
+            && payload.Fields[e.Attribute("data-display-field")!.Value].Text == double.Parse(
+                payload.Fields[e.Attribute("data-three-profile-field")!.Value].Text, CultureInfo.InvariantCulture).ToString("F1", CultureInfo.InvariantCulture)));
+        var centres = System.Xml.Linq.XElement.Parse(payload.ReferenceDrawings[0].Svg).Elements()
+            .Where(e => e.Attribute("data-label")?.Value is "centre-overlap" or "centre-rho").ToArray();
+        Check("native donut metrics bind to exact Word cells", centres.Length == 4 && centres.All(e => new[] { "data-overlap-field", "data-rho-field", "data-n-field" }
                 .All(a => payload.Fields[e.Attribute(a)!.Value].Source.Kind == "word-cell")));
         const string browserCheck = "const host=d.getElementById('reference-native-figures'), svg=host.querySelector('svg');"
-            + "const mark=svg.querySelector('[data-family][data-field]');mark.dispatchEvent(new w.Event('pointerenter'));"
+            + "const mark=svg.querySelector('[data-family][data-field][data-profile=\"1\"]');const original=svg.querySelector('[data-label=centre-overlap]').textContent;mark.dispatchEvent(new w.Event('pointerenter'));"
             + "const linked=Array.from(svg.querySelectorAll('[data-family]')).filter(e=>e.dataset.family&&e.dataset.family!==mark.dataset.family).every(e=>e.style.opacity==='0.16');"
-            + "const centre=svg.querySelector('[data-label=centre-value]').textContent;mark.dispatchEvent(new w.Event('pointerleave'));"
-            + "return {nativeSvg:!!svg, tables:d.querySelectorAll('#reference-native-tables table').length===2, linkedHighlight:linked, centreReading:centre!=='100%',"
+            + "const centre=svg.querySelector('[data-label=centre-overlap]').textContent;mark.dispatchEvent(new w.Event('pointerleave'));"
+            + "return {nativeSvg:!!svg, tables:d.querySelectorAll('#reference-native-tables table').length===3, linkedHighlight:linked, centreReading:centre!==original,"
+            + "sameRounding:centre===JSON.parse(d.getElementById('fq-data').textContent).fields[mark.dataset.displayField].text+'%',"
             + "tracedMetrics:!!svg.querySelector('[data-overlap-field][data-rho-field][data-n-field]'), appVisible:!d.getElementById('app').hidden};";
         HtmlReportBrowserChecks(Path.Combine(folder, "native-browser"), new[] { (Name: "reference-wide", Payload: payload, Width: 1366), (Name: "reference-narrow", Payload: payload, Width: 390) }, browserCheck);
         Check("comparison tables remain in Word beyond the ordinary detail cutoff", figureLayout.Document.Sections[0].Blocks.OfType<ReportTable>()
@@ -175,8 +331,9 @@ internal static partial class Program
         Check("Undo restores reference metadata without changing family IDs", ReferenceEquals(file.ReferenceCompositions, previous) && file.MyExtendedFastaItems.Select(p => p.UserID).SequenceEqual(Enumerable.Range(1, 10)));
         EnsureApplication();
         var ui = new ReferenceComparisonWindow(file, new QuantManifest(), _ => { });
-        Check("reference editor has stored list, mapping grid and explained controls", ui.ReferenceList.Items.Count == 1 && ui.Rows.Columns.Count == 3
-            && ui.Rows.ToolTip != null && ui.BaseEditor.ToolTip != null && ui.VariantEditor.ToolTip != null && ui.SaveButton.ToolTip != null);
+        Check("reference editor has stored list, figure title/subtitle, mapping grid and explained controls", ui.ReferenceList.Items.Count == 1 && ui.Rows.Columns.Count == 3
+            && ui.Rows.ToolTip != null && ui.BaseEditor.ToolTip != null && ui.VariantEditor.ToolTip != null && ui.SaveButton.ToolTip != null
+            && ui.FigureTitleEditor.ToolTip != null && ui.FigureSubtitleEditor.ToolTip != null);
         ui.Close();
         var nativeStudy = new FamilyRunSharesResult { MembershipSha256 = FamilyStudyMembership.Fingerprint(file), Policy = SharedPeptidePolicy.FamilyUnique,
             Runs = new() { new() { Run = "reference_run1", AssignedSignal = 104, MeasuredSignal = 200, IdentifiedSignal = 200, TotalIonCurrent = 1000 },
@@ -189,6 +346,64 @@ internal static partial class Program
                     new() { Run = "reference_run2", Signal = f.HeadlinePercent!.Value * 10, IdentifiedSignal = f.HeadlinePercent * 10, ShareOfAssignedSignal = f.HeadlinePercent / 104,
                         ShareOfMeasuredSignal = f.HeadlinePercent / 400, ShareOfTic = f.HeadlinePercent / 1000 } } }).ToList() };
         var storedManifest = new QuantManifest { FamilyRunShares = nativeStudy };
+        var spreadStudy = new FamilyRunSharesResult { MembershipSha256 = FamilyStudyMembership.Fingerprint(file), Policy = SharedPeptidePolicy.FamilyUnique,
+            Runs = new() { new() { Run = "r1", AssignedSignal = 100 }, new() { Run = "r2", AssignedSignal = 100 } },
+            Families = new() {
+                new() { FamilyUserId = 1, MeanShare = .29, AvailableRunCount = 2, Runs = new() { new() { Run = "r1", ShareOfAssignedSignal = .1 }, new() { Run = "r2", ShareOfAssignedSignal = .48 } } },
+                new() { FamilyUserId = 2, MeanShare = .36, AvailableRunCount = 2, Runs = new() { new() { Run = "r1", ShareOfAssignedSignal = .4 }, new() { Run = "r2", ShareOfAssignedSignal = .32 } } },
+                new() { FamilyUserId = 3, MeanShare = .35, AvailableRunCount = 2, Runs = new() { new() { Run = "r1", ShareOfAssignedSignal = .5 }, new() { Run = "r2", ShareOfAssignedSignal = .2 } } },
+            } };
+        var spreadManifest = new QuantManifest { FamilyRunShares = spreadStudy };
+        var spreadReference = new ReferenceComposition { Name = "Whisker fixture", NormalizeTo = "CreditedFamilies", Rows = new()
+            { new() { Label = "A", Percent = 50, FamilyKey = "user:1" }, new() { Label = "B", Percent = 50, FamilyKey = "user:2" } } };
+        var spreadResult = ReferenceComparisonStudy.Build(file, spreadManifest, spreadReference);
+        var spreads = ReferenceComparisonStudy.RunSpread(file, spreadManifest, new[] { "user:1", "user:2" }, "CreditedFamilies");
+        double expectedSd = Math.Sqrt(800);
+        Check("whisker SD comes from each run rescaled to the common families", Math.Abs(spreads["user:1"].SampleSdPercent - expectedSd) < 1e-12
+            && spreads["user:1"].Runs == 2);
+        var spreadFigure = ReferenceComparisonFigure.Build(new[] { spreadResult }, colourMap, project: file, manifest: spreadManifest);
+        var spreadSvg = System.Xml.Linq.XElement.Parse(spreadFigure.Scene.BuildSvg());
+        var whisker = spreadSvg.Elements().Single(e => e.Attribute("data-plot-role")?.Value == "whisker" && e.Attribute("data-family")?.Value == "user:1");
+        var circle = spreadSvg.Elements().Single(e => e.Attribute("data-plot-role")?.Value == "familyquant" && e.Attribute("data-family")?.Value == "user:1");
+        double headlinePoint = spreadFigure.Profiles[0].Values.Single(f => f.Key == "user:1").Percent;
+        Check("whisker is centred on the rescaled headline point, even when run-wise mean differs",
+            Math.Abs(double.Parse(whisker.Attribute("data-whisker-low")!.Value, CultureInfo.InvariantCulture) - (headlinePoint - expectedSd)) < 1e-12
+            && Math.Abs(double.Parse(whisker.Attribute("data-whisker-high")!.Value, CultureInfo.InvariantCulture) - (headlinePoint + expectedSd)) < 1e-12
+            && whisker.Attribute("data-plot-y")!.Value == circle.Attribute("data-plot-y")!.Value
+            && Math.Abs(headlinePoint - 40) > 4);
+        Check("sample whisker is about one print pixel and uses quiet grey", whisker.Attribute("stroke")?.Value == FamilyColours.PublicationMuted
+            && double.Parse(whisker.Attribute("stroke-width")!.Value, CultureInfo.InvariantCulture) <= .35);
+        Check("whisker method and run count are stated in caption", spreadFigure.Caption.Contains("whiskers: +- 1 sample SD of each run's shares after that run is rescaled to the default common families (n runs, denominator n - 1), centred on the plotted headline point")
+            && spreadFigure.Caption.Contains("Complete runs for whiskers: 2"));
+        double[] shifts = { 4, -4, 2, -2, 1, -1, 0 };
+        var visualStudy = new FamilyRunSharesResult { MembershipSha256 = FamilyStudyMembership.Fingerprint(file), Policy = SharedPeptidePolicy.FamilyUnique,
+            Runs = new() { new() { Run = "visual_run1", AssignedSignal = 100 }, new() { Run = "visual_run2", AssignedSignal = 100 } },
+            Families = fixture.Headline.Take(7).Select((f, i) => new FamilyRunShareSummary { FamilyUserId = i + 1,
+                MeanShare = f.HeadlinePercent / 100, AvailableRunCount = 2,
+                Runs = new() { new() { Run = "visual_run1", ShareOfAssignedSignal = (f.HeadlinePercent + shifts[i]) / 100 },
+                    new() { Run = "visual_run2", ShareOfAssignedSignal = (f.HeadlinePercent - shifts[i]) / 100 } } }).ToList() };
+        var visualManifest = new QuantManifest { FamilyRunShares = visualStudy };
+        var finalWide = ReferenceComparisonFigure.Build(new[] { result, secondResult }, colourMap,
+            project: file, manifest: visualManifest, variants: new[] { variantResult });
+        var wideFolder = Path.Combine(folder, "final-175"); Directory.CreateDirectory(wideFolder);
+        var finalWideFiles = ReferenceComparisonFigure.Write(finalWide, Path.Combine(wideFolder, "figure"));
+        var finalNarrow = ReferenceComparisonFigure.Build(new[] { result, secondResult }, colourMap, PublicationSize.SingleColumn,
+            project: file, manifest: visualManifest, variants: new[] { variantResult });
+        var narrowFolder = Path.Combine(folder, "final-85"); Directory.CreateDirectory(narrowFolder);
+        var finalNarrowFiles = ReferenceComparisonFigure.Write(finalNarrow, Path.Combine(narrowFolder, "figure"));
+        Check("final three-profile figure writes whiskers and caption at both widths",
+            new[] { finalWideFiles, finalNarrowFiles }.All(paths => File.Exists(paths.Svg) && File.Exists(paths.Png) && File.Exists(paths.Pdf))
+            && new[] { wideFolder, narrowFolder }.All(dir => File.ReadAllText(Path.Combine(dir, "caption.txt")).Contains("centred on the plotted headline point"))
+            && System.Xml.Linq.XElement.Parse(finalWide.Scene.BuildSvg()).Elements()
+                .Count(e => e.Attribute("data-plot-role")?.Value == "whisker") == 7
+            && System.Xml.Linq.XElement.Parse(finalWide.Scene.BuildSvg()).Elements()
+                .Any(e => e.Attribute("data-label")?.Value == "centre-runs" && e.Value == "2 runs"));
+        Console.WriteLine("Final 175 mm SVG: " + finalWideFiles.Svg);
+        Console.WriteLine("Final 175 mm PNG: " + finalWideFiles.Png);
+        Console.WriteLine("Final 175 mm PDF: " + finalWideFiles.Pdf);
+        Console.WriteLine("Final 85 mm SVG: " + finalNarrowFiles.Svg);
+        Console.WriteLine("Final 85 mm PNG: " + finalNarrowFiles.Png);
+        Console.WriteLine("Final 85 mm PDF: " + finalNarrowFiles.Pdf);
         var reportHeadline = ReferenceComparisonStudy.Headline(file, storedManifest, "CreditedFamilies");
         Check("comparison headline equals the native stored mean", Math.Abs(reportHeadline.Single(f => f.Key == "user:1").HeadlinePercent!.Value - nativeStudy.Families[0].MeanShare!.Value * 100) < 1e-12);
         var measuredHeadline = ReferenceComparisonStudy.Headline(file, storedManifest, "IdentifiedAndDeNovo");
@@ -208,6 +423,7 @@ internal static partial class Program
             && Directory.GetFiles(Path.Combine(cliOutput, "comparison_data"), "reference_variants_*.csv").Length == 1);
         Check("command writes four outputs and a reference-bearing project copy", File.Exists(Path.Combine(cliOutput, "comparison.docx")) && File.Exists(Path.Combine(cliOutput, "comparison.html"))
             && File.Exists(Path.Combine(cliOutput, "comparison_supplement.xlsx")) && Directory.GetFiles(Path.Combine(cliOutput, "comparison_data"), "reference_comparison_*.csv").Length == 2
+            && Directory.GetFiles(Path.Combine(cliOutput, "comparison_data"), "three_profile_comparison_*.csv").Length == 1
             && ProjectStore.ReadFqproj(Path.Combine(cliOutput, "reference_copy.fqproj")).fcf.ReferenceCompositions![0].Variants.Count == 1);
         Check("all HTML reference numbers independently trace to saved Word and workbook", ReportNumberTrace.RunHtml(Path.Combine(cliOutput, "comparison.html"), cliOutput,
             Path.Combine(folder, "reference-html-trace.csv"), Path.Combine(cliOutput, "reference_copy.fqproj")) == 0);
@@ -223,8 +439,232 @@ internal static partial class Program
             { new() { Label = "Main", Percent = 60, FamilyKey = "panel:main" }, new() { Label = "Other", Percent = 40, FamilyKey = "panel:other" } } };
         Check("panel profile comparison has known overlap 90 and leaves stored numbers unchanged", ReferenceComparisonStudy.Build(panelFile, panelManifest, panelReference).Overlap == 90
             && JsonSerializer.Serialize(panelManifest) == storedBefore);
+        ReferenceThreeProfileCounterexamples();
         ReferenceComparisonConflictTests();
         Console.WriteLine("Reference fixture: " + folder);
+    }
+
+    private static void ReferenceThreeProfileCounterexamples()
+    {
+        Section("RC1 three-profile and variant counterexamples");
+        var headline = new[] { new ReferenceFamilyValue("user:1", "A", 50), new("user:2", "B", 50), new("user:3", "C", 50) };
+        ReferenceComposition Ref(string id, string name, (string Label, string Key)[] rows) => new() { Id = id, Name = name,
+            NormalizeTo = "CreditedFamilies", Rows = rows.Select(row => new ReferenceCompositionRow { Label = row.Label, FamilyKey = row.Key, Percent = 50 }).ToList() };
+        var colours = new FamilyColours(); colours.Ensure(headline.Select(value => new FamilyColourRank(value.Key, value.HeadlinePercent)));
+        var ab = Ref("ab", "A and B", new[] { ("A", "user:1"), ("B", "user:2") });
+        var bc = Ref("bc", "B and C", new[] { ("B", "user:2"), ("C", "user:3") });
+        var left = ReferenceComparisonStudy.Compare(ab, headline);
+        var right = ReferenceComparisonStudy.Compare(bc, headline);
+        var three = ReferenceComparisonFigure.Build(new[] { left, right }, colours);
+        Check("pairwise B is 50 while named three-profile B is 100 in all plotted profiles",
+            left.Families.Single(f => f.Key == "user:2").ReferencePercent == 50
+            && right.Families.Single(f => f.Key == "user:2").ReferencePercent == 50
+            && three.ThreeProfileTable.Rows.Count(row => row[0] == "Default" && row[2] == "user:2" && row[5] == "100.0") == 3
+            && three.Caption.Contains("pairwise comparison tables") && three.Caption.Contains("three-profile comparison table"));
+        var threeCsv = ReportCsvTable.Build(three.ThreeProfileTable.Id, three.ThreeProfileTable.Title,
+            ReportReferenceComparison.Csv(three.ThreeProfileTable), three.ThreeProfileTable.Caption);
+        Check("three-profile counterexample table and CSV cells agree", threeCsv.Rows.Zip(three.ThreeProfileTable.Rows)
+            .All(pair => pair.First.SequenceEqual(pair.Second)));
+        var baseReference = Ref("base", "Default A B", new[] { ("A", "user:1"), ("B", "user:2") });
+        baseReference.Variants.Add(new() { Id = "remap", Name = "A C", Reason = "Move B to C",
+            Mappings = new() { ["B"] = "user:3" } });
+        var expanded = ReferenceComparisonStudy.Expand(baseReference);
+        var defaultResult = ReferenceComparisonStudy.Compare(expanded[0], headline);
+        var variantResult = ReferenceComparisonStudy.Compare(expanded[1], headline);
+        var withVariant = ReferenceComparisonFigure.Build(new[] { defaultResult }, colours, variants: new[] { variantResult });
+        Check("A/B to A/C variant recomputes its own set and draws newly admitted C",
+            withVariant.ThreeProfileTable.Rows.Any(row => row[0] == variantResult.Reference.Name && row[2] == "user:3" && row[5] == "50.0")
+            && withVariant.ThreeProfileTable.Rows.Any(row => row[0] == "Default" && row[2] == "user:3" && row[6] == "Outside default three-profile common set")
+            && System.Xml.Linq.XElement.Parse(withVariant.Scene.BuildSvg()).Elements().Any(e =>
+                e.Attribute("data-plot-role")?.Value == "variant-0" && e.Attribute("data-family")?.Value == "user:3"));
+        EnsureApplication();
+        var variantPreview = new ReferencePublicationView(withVariant);
+        variantPreview.Measure(new System.Windows.Size(900, double.PositiveInfinity));
+        variantPreview.Arrange(new System.Windows.Rect(new System.Windows.Point(), variantPreview.DesiredSize));
+        var variantBitmap = new System.Windows.Media.Imaging.RenderTargetBitmap(900, (int)Math.Ceiling(variantPreview.DesiredSize.Height),
+            96, 96, System.Windows.Media.PixelFormats.Pbgra32);
+        variantBitmap.Render(variantPreview);
+        bool variantHoverWorks = false;
+        try
+        {
+            variantPreview.Highlight("user:3"); variantBitmap.Render(variantPreview);
+            variantHoverWorks = variantPreview.HighlightedFamily == "user:3"
+                && variantPreview.ToolTip.ToString()!.Contains("50.0%", StringComparison.Ordinal);
+        }
+        catch (InvalidOperationException) { }
+        Check("native preview can highlight a variant-only family using its named F1 value", variantHoverWorks);
+        variantPreview.Highlight(null);
+        var variantOnlyMarker = System.Xml.Linq.XElement.Parse(withVariant.Scene.BuildSvg()).Elements().Single(mark =>
+            mark.Attribute("data-plot-role")?.Value == "variant-0" && mark.Attribute("data-family")?.Value == "user:3");
+        double previewScale = variantPreview.ActualWidth / withVariant.Scene.Width;
+        variantPreview.HighlightAt(new System.Windows.Point(
+            double.Parse(variantOnlyMarker.Attribute("data-marker-x")!.Value, CultureInfo.InvariantCulture) * previewScale,
+            double.Parse(variantOnlyMarker.Attribute("data-marker-y")!.Value, CultureInfo.InvariantCulture) * previewScale));
+        variantBitmap.Render(variantPreview);
+        Check("native mouse hit testing reaches a variant-only marker without inventing default shares",
+            variantPreview.HighlightedFamily == "user:3" && variantPreview.HighlightedShareText(0) == null
+            && variantPreview.ToolTip.ToString()!.Contains("Outside default three-profile common set", StringComparison.Ordinal)
+            && variantPreview.ToolTip.ToString()!.Contains("50.0%", StringComparison.Ordinal));
+        variantPreview.Highlight(null);
+        var keyboardKeys = new HashSet<string>(StringComparer.Ordinal);
+        for (int i = 0; i < 3; i++) { variantPreview.MoveHighlight(1); keyboardKeys.Add(variantPreview.HighlightedFamily!); }
+        Check("native keyboard navigation visits every drawn key including the variant-only family",
+            keyboardKeys.SetEquals(new[] { "user:1", "user:2", "user:3" }));
+        variantPreview.Highlight(null); variantPreview.MoveHighlight(-1);
+        Check("reverse native navigation can start on the variant-only family", variantPreview.HighlightedFamily == "user:3");
+        var precisionRef = Ref("precision", "Precision", new[] { ("A", "user:1"), ("B", "user:2") });
+        precisionRef.Rows[0].Percent = 1.234; precisionRef.Rows[1].Percent = 98.766;
+        var precisionResult = ReferenceComparisonStudy.Compare(precisionRef,
+            new[] { new ReferenceFamilyValue("user:1", "A", 1.234), new ReferenceFamilyValue("user:2", "B", 98.766) });
+        var precisionFigure = ReferenceComparisonFigure.Build(new[] { precisionResult }, colours);
+        var precisionView = new ReferencePublicationView(precisionFigure); precisionView.Highlight("user:1");
+        Check("native preview tooltip uses the named table's F1 lexeme instead of R or G3", precisionView.ToolTip.ToString()!
+            .Contains("FamilyQuant: A 1.2%", StringComparison.Ordinal)
+            && !precisionView.ToolTip.ToString()!.Contains("1.234%", StringComparison.Ordinal));
+        string namedDisplay = precisionFigure.ThreeProfileTable.Rows.Single(row => row[0] == "Default" && row[1] == "FamilyQuant" && row[2] == "user:1")[5];
+        precisionView.Measure(new System.Windows.Size(900, double.PositiveInfinity));
+        precisionView.Arrange(new System.Windows.Rect(new System.Windows.Point(), precisionView.DesiredSize));
+        var precisionBitmap = new System.Windows.Media.Imaging.RenderTargetBitmap(900, (int)Math.Ceiling(precisionView.DesiredSize.Height),
+            96, 96, System.Windows.Media.PixelFormats.Pbgra32); precisionBitmap.Render(precisionView);
+        Check("native highlighted centre and tooltip share the named F1 cell", namedDisplay == "1.2"
+            && precisionView.HighlightedShareText(0) == namedDisplay && precisionView.HighlightedShareText(1) == namedDisplay
+            && precisionView.ToolTip.ToString()!.Contains(namedDisplay + "%", StringComparison.Ordinal));
+        var excludedWide = System.Xml.Linq.XElement.Parse(ReferenceComparisonFigure.Build(new[] { defaultResult }, colours,
+            variants: new[] { variantResult }).Scene.BuildSvg());
+        var excludedNarrow = System.Xml.Linq.XElement.Parse(ReferenceComparisonFigure.Build(new[] { defaultResult }, colours,
+            PublicationSize.SingleColumn, variants: new[] { variantResult }).Scene.BuildSvg());
+        bool FullExclusion(System.Xml.Linq.XElement svg) => string.Join(" ", svg.Elements()
+            .Where(e => e.Attribute("data-variant-excluded") != null).Select(e => e.Value)).Contains("excluded in variant", StringComparison.Ordinal);
+        Check("both publication widths spell out excluded in variant at its marker lane", FullExclusion(excludedWide) && FullExclusion(excludedNarrow));
+        Check("85 mm full exclusion wraps as two grey italic lines inside its family band",
+            excludedNarrow.Elements().Where(mark => mark.Attribute("data-variant-excluded") != null).Select(mark => mark.Value)
+                .SequenceEqual(new[] { "excluded in", "variant" })
+            && excludedNarrow.Elements().Where(mark => mark.Attribute("data-variant-excluded") != null).All(mark =>
+                mark.Attribute("font-style")?.Value == "italic" && mark.Attribute("fill")?.Value == FamilyColours.PublicationMuted
+                && excludedNarrow.Elements().Any(band => band.Attribute("data-row-family")?.Value == mark.Attribute("data-variant-row")?.Value
+                    && double.Parse(mark.Attribute("y")!.Value, CultureInfo.InvariantCulture) > double.Parse(band.Attribute("data-row-top")!.Value, CultureInfo.InvariantCulture)
+                    && double.Parse(mark.Attribute("y")!.Value, CultureInfo.InvariantCulture) < double.Parse(band.Attribute("data-row-bottom")!.Value, CultureInfo.InvariantCulture))));
+        bool FullLabelBoxesInsideBand(System.Xml.Linq.XElement svg)
+        {
+            double width = double.Parse(svg.Attribute("viewBox")!.Value.Split(' ')[2], CultureInfo.InvariantCulture);
+            var labels = svg.Elements().Where(mark => mark.Attribute("data-variant-excluded") != null).ToArray();
+            return labels.Length > 0 && labels.All(mark =>
+            {
+                var band = svg.Elements().Single(row => row.Attribute("data-row-family")?.Value == mark.Attribute("data-variant-row")?.Value);
+                double top = double.Parse(band.Attribute("data-row-top")!.Value, CultureInfo.InvariantCulture);
+                double bottom = double.Parse(band.Attribute("data-row-bottom")!.Value, CultureInfo.InvariantCulture);
+                var inside = new System.Windows.Rect(15, top, width - 17, bottom - top); inside.Inflate(-3, -3);
+                double points = double.Parse(mark.Attribute("font-size")!.Value, CultureInfo.InvariantCulture);
+                var text = new System.Windows.Media.FormattedText(mark.Value, CultureInfo.InvariantCulture, System.Windows.FlowDirection.LeftToRight,
+                    new System.Windows.Media.Typeface(new System.Windows.Media.FontFamily("Arial"), System.Windows.FontStyles.Italic,
+                        System.Windows.FontWeights.Normal, System.Windows.FontStretches.Normal), points, System.Windows.Media.Brushes.Black, 1);
+                double x = double.Parse(mark.Attribute("x")!.Value, CultureInfo.InvariantCulture);
+                double baseline = double.Parse(mark.Attribute("y")!.Value, CultureInfo.InvariantCulture);
+                var box = new System.Windows.Rect(x - text.Width / 2, baseline - text.Baseline, text.Width, text.Height);
+                return inside.Contains(box);
+            });
+        }
+        Check("175 mm exclusion's full text box has a 3 pt family-band inset", FullLabelBoxesInsideBand(excludedWide));
+        Check("85 mm exclusion's full two-line box has a 3 pt family-band inset", FullLabelBoxesInsideBand(excludedNarrow));
+        var withoutB = Ref("withoutB", "Without B", new[] { ("A", "user:1"), ("B", "user:2") });
+        withoutB.Variants.Add(new() { Id = "drop", Name = "A only", Reason = "Map B to unobserved C", Mappings = new() { ["B"] = "user:3" } });
+        var dropped = ReferenceComparisonStudy.Expand(withoutB);
+        var axisHeadline = new[] { new ReferenceFamilyValue("user:1", "A", 50), new("user:2", "B", 50), new("user:3", "C", 0) };
+        var axisFigure = ReferenceComparisonFigure.Build(new[] { ReferenceComparisonStudy.Compare(dropped[0], axisHeadline) }, colours,
+            variants: new[] { ReferenceComparisonStudy.Compare(dropped[1], axisHeadline) });
+        var axisXml = System.Xml.Linq.XElement.Parse(axisFigure.Scene.BuildSvg());
+        Check("axis reaches a variant that becomes 100 percent and keeps every marker within the plot",
+            axisXml.Elements().Any(e => e.Attribute("data-axis-value")?.Value == "100")
+            && axisXml.Elements().Where(e => e.Attribute("data-marker-x") != null).All(e =>
+                double.Parse(e.Attribute("data-marker-x")!.Value, CultureInfo.InvariantCulture) is >= 95 and <= 349));
+        var axisNarrow = System.Xml.Linq.XElement.Parse(ReferenceComparisonFigure.Build(
+            new[] { ReferenceComparisonStudy.Compare(dropped[0], axisHeadline) }, colours, PublicationSize.SingleColumn,
+            variants: new[] { ReferenceComparisonStudy.Compare(dropped[1], axisHeadline) }).Scene.BuildSvg());
+        Check("85 mm axis covers the variant and keeps every marker inside its plot", axisNarrow.Elements()
+            .Any(e => e.Attribute("data-axis-value")?.Value == "100")
+            && axisNarrow.Elements().Where(e => e.Attribute("data-marker-x") != null).All(e =>
+                double.Parse(e.Attribute("data-marker-x")!.Value, CultureInfo.InvariantCulture) is >= 55 and <= 140));
+        var midpoint = new ReferenceComposition { Id = "midpoint", Name = "Midpoint", NormalizeTo = "CreditedFamilies", Rows = new()
+            { new() { Label = "A", Percent = 63.5, FamilyKey = "user:1" }, new() { Label = "B", Percent = 18.25, FamilyKey = "user:2" },
+                new() { Label = "C", Percent = 18.25, FamilyKey = "user:3" } } };
+        var midpointHeadline = new[] { new ReferenceFamilyValue("user:1", "A", 50), new("user:2", "B", 25), new("user:3", "C", 25) };
+        var midpointResult = ReferenceComparisonStudy.Compare(midpoint, midpointHeadline);
+        var midpointFigure = ReferenceComparisonFigure.Build(new[] { midpointResult }, colours);
+        var midpointSvg = System.Xml.Linq.XElement.Parse(midpointFigure.Scene.BuildSvg());
+        var midpointDocument = new ReportDocument { Sections = new[] { new ReportSection(ReportSectionIds.Results, "Results",
+            new ReportBlock[] { ReportReferenceComparison.Table(midpointResult), midpointFigure.ThreeProfileTable, midpointFigure.Inputs }) } };
+        var midpointLayout = ReportSupplementLayout.Apply(midpointDocument, new Dictionary<string, string>());
+        var midpointSheets = ReportTableSupplements.Complete(midpointLayout.Document, midpointLayout.Sheets);
+        var midpointHtml = HtmlReportPayloadBuilder.Build(midpointLayout.Document, midpointSheets,
+            context: new HtmlReportContext { ReferenceDrawings = new[] { midpointFigure } });
+        var midpointHtmlSvg = System.Xml.Linq.XElement.Parse(midpointHtml.ReferenceDrawings.Single().Svg);
+        var midpointCentre = midpointHtmlSvg.Elements().Single(e => e.Attribute("data-label")?.Value == "centre-overlap");
+        Check("86.5 overlap uses the same F0 tie rounding in static and HTML views",
+            midpointResult.Overlap == 86.5 && midpointSvg.Elements().Any(e => e.Attribute("data-label")?.Value == "centre-overlap" && e.Value == "86%")
+            && midpointHtml.Fields[midpointCentre.Attribute("data-overlap-field")!.Value].Text == "86"
+            && ReportReferenceComparison.Table(midpointResult).Rows.Any(row => row[1] == "Profile overlap (%)" && row[2] == "86.5"));
+        var clampProject = new FamilyClusterFile { MyExtendedFastaItems = new()
+        { new() { SequenceIdentifier = "clamp_a", Sequence = "ACDEFGHIK", UserID = 1, USearchID = 1 },
+            new() { SequenceIdentifier = "clamp_b", Sequence = "LMNPQRSTV", UserID = 2, USearchID = 2 } } };
+        var clampStudy = new FamilyRunSharesResult { MembershipSha256 = FamilyStudyMembership.Fingerprint(clampProject), Policy = SharedPeptidePolicy.FamilyUnique,
+            Runs = new() { new() { Run = "r1", AssignedSignal = 1 }, new() { Run = "r2", AssignedSignal = 1 } },
+            Families = new() {
+                new() { FamilyUserId = 1, MeanShare = .1, AvailableRunCount = 2,
+                    Runs = new() { new() { Run = "r1", ShareOfAssignedSignal = 0 }, new() { Run = "r2", ShareOfAssignedSignal = .2 } } },
+                new() { FamilyUserId = 2, MeanShare = .9, AvailableRunCount = 2,
+                    Runs = new() { new() { Run = "r1", ShareOfAssignedSignal = 1 }, new() { Run = "r2", ShareOfAssignedSignal = .8 } } },
+            } };
+        var clampManifest = new QuantManifest { FamilyRunShares = clampStudy };
+        var clampRef = Ref("clamp", "Clamp", new[] { ("A", "user:1"), ("B", "user:2") });
+        var clampResult = ReferenceComparisonStudy.Build(clampProject, clampManifest, clampRef);
+        var clampFigure = ReferenceComparisonFigure.Build(new[] { clampResult }, colours, project: clampProject, manifest: clampManifest);
+        var clampSvg = System.Xml.Linq.XElement.Parse(clampFigure.Scene.BuildSvg());
+        var clampedWhisker = clampSvg.Elements().Single(e => e.Attribute("data-plot-role")?.Value == "whisker"
+            && e.Attribute("data-family")?.Value == "user:1");
+        var clampRow = clampFigure.Inputs.Rows.Single(row => row[0] == "0" && row[3] == "user:1");
+        Check("negative sample-SD whisker end is clamped and visibly marked at zero",
+            double.Parse(clampRow[7], CultureInfo.InvariantCulture) < 0 && clampRow[12] == "0"
+            && clampedWhisker.Attribute("data-whisker-low")?.Value == "0"
+            && clampedWhisker.Attribute("data-whisker-lower-clamped")?.Value == "1"
+            && clampSvg.Elements().Count(e => e.Attribute("data-whisker-clamp-mark")?.Value == "1") == 2
+            && clampFigure.Caption.Contains("n - 1") && clampFigure.Caption.Contains("clamped at zero"));
+        var narrowClamp = System.Xml.Linq.XElement.Parse(ReferenceComparisonFigure.Build(new[] { clampResult }, colours,
+            PublicationSize.SingleColumn, project: clampProject, manifest: clampManifest).Scene.BuildSvg());
+        Check("85 mm lower whisker clamp stays on the axis floor", narrowClamp.Elements().Any(e =>
+            e.Attribute("data-plot-role")?.Value == "whisker" && e.Attribute("data-family")?.Value == "user:1"
+            && e.Attribute("data-whisker-low")?.Value == "0" && e.Attribute("data-whisker-lower-clamped")?.Value == "1")
+            && narrowClamp.Elements().Where(e => e.Attribute("data-marker-x") != null).All(e =>
+                double.Parse(e.Attribute("data-marker-x")!.Value, CultureInfo.InvariantCulture) is >= 55 and <= 140));
+        for (int width = 0; width < 2; width++)
+        {
+            var tiedHeadline = new[] { new ReferenceFamilyValue("user:1", "A", 1), new("user:2", "B", 1), new("user:3", "C", 1) };
+            var tiedReference = new ReferenceComposition { Id = "tie", Name = "Tie", NormalizeTo = "CreditedFamilies", Rows = new()
+                { new() { Label = "A", FamilyKey = "user:1", Percent = 1 }, new() { Label = "B", FamilyKey = "user:2", Percent = 1 },
+                    new() { Label = "C", FamilyKey = "user:3", Percent = 1 } } };
+            var same = ReferenceComparisonStudy.Compare(tiedReference, tiedHeadline);
+            var tiedSecond = Ref("tie2", "Tie two", new[] { ("A", "user:1"), ("B", "user:2"), ("C", "user:3") });
+            tiedSecond.Rows.ForEach(row => row.Percent = 1);
+            var second = ReferenceComparisonStudy.Compare(tiedSecond, tiedHeadline);
+            var coincident = new ReferenceComposition { Id = "tie:variant", SourceReferenceId = "tie", Name = "Tie variant",
+                NormalizeTo = "CreditedFamilies", Rows = tiedReference.Rows.Select(row => new ReferenceCompositionRow
+                    { Label = row.Label, FamilyKey = row.FamilyKey, Percent = row.Percent }).ToList() };
+            var variant = ReferenceComparisonStudy.Compare(coincident, tiedHeadline);
+            var tiedFigure = ReferenceComparisonFigure.Build(new[] { same, second }, colours,
+                width == 0 ? PublicationSize.DoubleColumn : PublicationSize.SingleColumn, variants: new[] { variant });
+            var marks = System.Xml.Linq.XElement.Parse(tiedFigure.Scene.BuildSvg()).Elements()
+                .Where(e => e.Attribute("data-family")?.Value == "user:1" && e.Attribute("data-marker-x") != null).ToArray();
+            bool separated = marks.Length == 4 && marks.SelectMany((a, index) => marks.Skip(index + 1).Select(b =>
+            {
+                double dx = Math.Abs(double.Parse(a.Attribute("data-marker-x")!.Value, CultureInfo.InvariantCulture)
+                    - double.Parse(b.Attribute("data-marker-x")!.Value, CultureInfo.InvariantCulture));
+                double dy = Math.Abs(double.Parse(a.Attribute("data-marker-y")!.Value, CultureInfo.InvariantCulture)
+                    - double.Parse(b.Attribute("data-marker-y")!.Value, CultureInfo.InvariantCulture));
+                double required = double.Parse(a.Attribute("data-marker-extent")!.Value, CultureInfo.InvariantCulture)
+                    + double.Parse(b.Attribute("data-marker-extent")!.Value, CultureInfo.InvariantCulture) + 1;
+                return dx >= required || dy >= required;
+            })).All(value => value);
+            Check((width == 0 ? "175" : "85") + " mm three-way tie plus coincident variant has disjoint marker bounds", separated);
+        }
     }
 
     private static void ReferenceComparisonConflictTests()

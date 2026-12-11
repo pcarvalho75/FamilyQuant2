@@ -13,7 +13,7 @@ public static class ReportReferenceComparison
     public const string Prefix = "reference-comparison:";
     public const string VariantsPrefix = "reference-variants:";
     public const string Method = "Arithmetic mean of native per-run headline shares on the selected Normalize to base. Only families with positive values on both sides enter; both profiles are rescaled to 100 over those families. Rescaling makes the comparison independent of the base's total; different per-run denominators can still change the weighting. Overlap is the sum of minima; Spearman rho uses average ranks for ties. Differences are FamilyQuant minus reference in percentage points; ratios use the rescaled values. A mapped family in assignment conflict is excluded with that reason. It is not compared as zero and it is not described as missing from the project.";
-    public static string Number(double? value) => value?.ToString("G6", CultureInfo.InvariantCulture) ?? "";
+    public static string Number(double? value) => value?.ToString("R", CultureInfo.InvariantCulture) ?? "";
 
     public static ReportTable Table(ReferenceComparisonResult result)
     {
@@ -22,6 +22,7 @@ public static class ReportReferenceComparison
             rows.Add(new[] { type, label, fq, reference, difference, ratio, details });
         var r = result.Reference;
         Row("Metadata", "Name", details: r.Name); Row("Metadata", "Citation", details: r.Citation);
+        Row("Metadata", "Figure title", details: r.FigureTitle); Row("Metadata", "Figure method subtitle", details: r.FigureSubtitle);
         Row("Metadata", "Reference basis / note", details: r.BasisNote); Row("Metadata", "Normalize to", details: result.BaseName);
         Row("Metadata", "Input numeric sum (%)", reference: Number(result.InputSum), details: "As entered; traces have no numeric value.");
         if (Math.Abs(result.InputSum - 100) > 1) Row("Warning", "Input total", details: "The input sum differs from 100 by more than 1 percentage point.");

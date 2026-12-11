@@ -6607,20 +6607,20 @@
               const chart = document.importNode(parsed.documentElement, true);
               chart.style.cssText = "display:block;width:100%;height:auto;max-width:100%";
               const marks = Array.from(chart.querySelectorAll("[data-family]"));
-              for (const centre of chart.querySelectorAll('[data-label="centre-value"], [data-label="centre-label"]')) centre.dataset.default = centre.textContent;
+              for (const centre of chart.querySelectorAll('[data-label^="centre-"]')) centre.dataset.default = centre.textContent;
               for (const mark of marks) {
                 if (mark.dataset.family && mark.getAttribute("fill") && !["none", "#FFFFFF", "#fff"].includes(mark.getAttribute("fill")))
                   colours.set(mark.dataset.family, mark.getAttribute("fill"));
               }
               function highlight(key) {
                 for (const mark of marks) mark.style.opacity = !key || !mark.dataset.family || mark.dataset.family === key ? "1" : ".16";
-                for (const centre of chart.querySelectorAll('[data-label="centre-value"], [data-label="centre-label"]')) {
-                  const match = marks.find(m => m.dataset.family === key && m.dataset.profile === centre.dataset.profile && exists(m.dataset.field));
-                  centre.textContent = match ? centre.dataset.label === "centre-value" ? text(fields[match.dataset.field].short || match.dataset.field) + "%" : text(match.dataset.nameField)
-                    : centre.dataset.default;
+                for (const centre of chart.querySelectorAll('[data-label="centre-runs"], [data-label="centre-overlap"], [data-label="centre-rho"]')) {
+                  const match = marks.find(m => m.dataset.family === key && m.dataset.profile === (centre.dataset.plotProfile || centre.dataset.profile) && exists(m.dataset.field));
+                  centre.textContent = match ? centre.dataset.label === "centre-rho" ? text(match.dataset.nameField)
+                    : text(match.dataset.displayField) + "%" : centre.dataset.default;
                 }
               }
-              for (const metric of chart.querySelectorAll('[data-label="pairwise-metrics"]')) {
+              for (const metric of chart.querySelectorAll('[data-label="centre-overlap"], [data-label="centre-rho"]')) {
                 metric.setAttribute("tabindex", "0"); metric.setAttribute("role", "button");
                 metric.setAttribute("aria-label", "Open the exact overlap, rho and n with their report sources");
                 const show = () => popup("Pairwise comparison metrics", [field(metric.dataset.overlapField, "p"), field(metric.dataset.rhoField, "p"), field(metric.dataset.nField, "p")]);
@@ -6636,7 +6636,10 @@
                 mark.addEventListener("pointerleave", () => highlight(null));
                 mark.addEventListener("focus", () => highlight(mark.dataset.family));
                 mark.addEventListener("blur", () => highlight(null));
-                mark.addEventListener("click", () => popup(text(mark.dataset.nameField), [field(id, "p")]));
+                mark.addEventListener("click", () => popup(text(mark.dataset.nameField), mark.dataset.lowField
+                  ? [field(mark.dataset.displayField, "p"), field(mark.dataset.threeProfileField, "p"), field(mark.dataset.lowField, "p"),
+                    field(mark.dataset.rawLowField, "p"), field(mark.dataset.highField, "p"), field(mark.dataset.sdField, "p"), field(mark.dataset.runsField, "p")]
+                  : [field(mark.dataset.displayField, "p"), field(mark.dataset.threeProfileField, "p")]));
                 mark.addEventListener("keydown", e => { if (e.key === "Enter" || e.key === " ") { e.preventDefault(); mark.dispatchEvent(new Event("click")); } });
               }
               card.append(chart); $("reference-native-figures").append(card);

@@ -44,11 +44,13 @@ public static class ReferenceCompositionText
                             throw new InvalidDataException("A variant overrides one row more than once.");
                         continue;
                     }
-                    if (!new[] { "name", "citation", "basis", "note", "normalize_to" }.Contains(name)) continue;
+                    if (!new[] { "name", "figure_title", "figure_subtitle", "citation", "basis", "note", "normalize_to" }.Contains(name)) continue;
                     if (header || fields.Length != 2 || !metadata.Add(name)) throw new InvalidDataException("Reference metadata needs one unique header and one value before the row header.");
                     switch (name)
                     {
                         case "name": reference.Name = fields[1]; break;
+                        case "figure_title": reference.FigureTitle = fields[1]; break;
+                        case "figure_subtitle": reference.FigureSubtitle = fields[1]; break;
                         case "citation": reference.Citation = fields[1]; break;
                         case "basis": case "note": reference.BasisNote = fields[1]; break;
                         case "normalize_to": reference.NormalizeTo = fields[1].Trim(); break;
@@ -81,7 +83,10 @@ public static class ReferenceCompositionText
     {
         var text = new StringBuilder();
         void Row(params string[] cells) => text.AppendJoin(',', cells.Select(CsvFormatting.AlwaysQuoted)).Append('\n');
-        Row("#name", reference.Name); Row("#citation", reference.Citation); Row("#basis", reference.BasisNote); Row("#normalize_to", reference.NormalizeTo);
+        Row("#name", reference.Name);
+        if (!string.IsNullOrWhiteSpace(reference.FigureTitle)) Row("#figure_title", reference.FigureTitle);
+        if (!string.IsNullOrWhiteSpace(reference.FigureSubtitle)) Row("#figure_subtitle", reference.FigureSubtitle);
+        Row("#citation", reference.Citation); Row("#basis", reference.BasisNote); Row("#normalize_to", reference.NormalizeTo);
         foreach (var variant in reference.Variants)
         {
             Row("#variant", variant.Name, variant.Reason);

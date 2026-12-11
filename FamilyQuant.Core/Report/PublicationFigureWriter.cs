@@ -17,8 +17,9 @@ public sealed class PublicationFigure
 {
     private static readonly XNamespace Svg = "http://www.w3.org/2000/svg";
     private readonly List<XElement> marks = new();
+    public double MinimumTextPoints { get; }
     public double WidthMm { get; }
-    public double HeightMm { get; }
+    public double HeightMm { get; private set; }
     public double Width => WidthMm * 72 / 25.4;
     public double Height => HeightMm * 72 / 25.4;
     public string Title { get; }
@@ -26,17 +27,25 @@ public sealed class PublicationFigure
     {
         if (!double.IsFinite(heightMm) || heightMm <= 0) throw new ArgumentOutOfRangeException(nameof(heightMm));
         WidthMm = size == PublicationSize.SingleColumn ? 85 : 175;
-        HeightMm = heightMm; Title = title;
+        HeightMm = heightMm; Title = title; MinimumTextPoints = size == PublicationSize.SingleColumn ? 6 : 7;
     }
     internal static string N(double value) => double.IsFinite(value) ? value.ToString("R", CultureInfo.InvariantCulture)
         : throw new ArgumentException("Publication geometry must be finite.");
-    public void Text(double x, double y, string text, double points = 8, string anchor = "start", string fill = "#222222", bool bold = false)
+    internal void SetHeightPoints(double height)
     {
-        if (!double.IsFinite(points) || points < 7) throw new ArgumentOutOfRangeException(nameof(points), "Publication text must be at least 7 pt.");
+        if (!double.IsFinite(height) || height <= 0) throw new ArgumentOutOfRangeException(nameof(height));
+        HeightMm = height * 25.4 / 72;
+    }
+    public void Text(double x, double y, string text, double points = 8, string anchor = "start",
+        string fill = FamilyColours.PublicationInk, bool bold = false, bool italic = false)
+    {
+        if (!double.IsFinite(points) || points < MinimumTextPoints) throw new ArgumentOutOfRangeException(nameof(points),
+            "Publication text is below the selected width's minimum print size.");
         if (anchor is not ("start" or "middle" or "end")) throw new ArgumentException("Unknown text anchor.", nameof(anchor));
         marks.Add(new XElement(Svg + "text", new XAttribute("x", N(x)), new XAttribute("y", N(y)),
             new XAttribute("font-size", N(points)), new XAttribute("text-anchor", anchor), new XAttribute("fill", fill),
-            new XAttribute("font-weight", bold ? "bold" : "normal"), text));
+            new XAttribute("font-weight", bold ? "500" : "400"), new XAttribute("font-style", italic ? "italic" : "normal"),
+            new XAttribute("font-variant-numeric", "tabular-nums"), text));
     }
     public void Line(double x1, double y1, double x2, double y2, string colour, double width = .6) =>
         marks.Add(new XElement(Svg + "line", new XAttribute("x1", N(x1)), new XAttribute("y1", N(y1)),
@@ -53,6 +62,12 @@ public sealed class PublicationFigure
         var mark = marks[^1];
         mark.SetAttributeValue("data-family", familyKey); mark.SetAttributeValue("data-label", label);
         mark.SetAttributeValue("data-value", value); mark.SetAttributeValue("data-profile", profile);
+    }
+    public void TagLastAttribute(string name, string value)
+    {
+        if (marks.Count == 0 || !name.StartsWith("data-", StringComparison.Ordinal))
+            throw new ArgumentException("Draw a mark and use a data attribute.", nameof(name));
+        marks[^1].SetAttributeValue(name, value);
     }
     public string BuildSvg() => new XDocument(new XElement(Svg + "svg",
         new XAttribute("width", N(WidthMm) + "mm"), new XAttribute("height", N(HeightMm) + "mm"),
