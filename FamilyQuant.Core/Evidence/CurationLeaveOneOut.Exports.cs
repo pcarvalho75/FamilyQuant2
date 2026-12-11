@@ -43,13 +43,13 @@ public static partial class CurationLeaveOneOut
             "true_class", "total", "right", "wrong", "abstained", "abstained_no_neighbour", "abstained_refused_neighbour", "unscorable", "shared_domain_wrong", "no_attributable_signal",
             "scorable_signal", "unscorable_signal", "signal_weighted_right_fraction", "signal_weighted_wrong_fraction",
             "signal_weighted_abstained_fraction", "annotated_identity_percent", "unannotated_identity_percent",
-            "minimum_query_residues_aligned_percent", "scope_terms", "signal_status",
+            "minimum_query_residues_aligned_percent", "scope_terms", "signal_status", "scorable",
         }, new[] { result.Counts }.Concat(result.PerClass).Select(c => (IReadOnlyList<string>)new[]
         {
             c.TrueClass, N(c.Total), N(c.Right), N(c.Wrong), N(c.Abstained), N(c.NoNeighbour), N(c.RefusedNeighbour), N(c.Unscorable), N(c.SharedDomainWrong),
             c.NoAttributableSignal is int count ? N(count) : "", R(c.ScorableSignal), R(c.UnscorableSignal), R(c.WeightedRightFraction),
             R(c.WeightedWrongFraction), R(c.WeightedAbstainedFraction), R(result.Options.AnnotatedIdentityPercent),
-            R(result.Options.UnannotatedIdentityPercent), N(result.Options.MinQueryAlignedPercent), string.Join(";", result.Options.ScopeTerms), result.SignalStatus,
+            R(result.Options.UnannotatedIdentityPercent), N(result.Options.MinQueryAlignedPercent), string.Join(";", result.Options.ScopeTerms), result.SignalStatus, N(c.Scorable),
         }));
         string[] predictions = result.Confusion.Select(c => c.PredictedClass).Distinct(StringComparer.Ordinal).Order(StringComparer.Ordinal).ToArray();
         var confusion = Table("leave_one_out_confusion.csv", "Wrong confusion", new[] { "true_class" }.Concat(predictions).ToArray(),

@@ -10,6 +10,7 @@ internal static class SuiteCommandInventory
     [
         SuiteCommandRule.Covered("--test-study-summary", "FamilyQuant.Tests.Program.StudySummaryTests()"),
         SuiteCommandRule.Excluded("--study-summary", "Stored-project arithmetic export; StudySummaryTests exercises its native path with synthetic completed studies in DefaultSuite."),
+        SuiteCommandRule.Excluded("--sister-moves-summary", "Read-only selected native moved-family CSV summary; CurationSisterAuditTests exercises the exact command with known answers and unchanged input hashes in DefaultSuite."),
         SuiteCommandRule.Covered("--test-peptide-sharing", "FamilyQuant.Tests.Program.PeptideSharingTests()"),
         SuiteCommandRule.Excluded("--peptide-sharing", "Writes a study on a supplied computed project copy; synthetic coverage is --test-peptide-sharing."),
         SuiteCommandRule.Excluded("--peptide-sharing-figure", "Read-only figure export requires a supplied stored study; the export helper is exercised by PeptideSharingPublicationTests in --test-peptide-sharing."),

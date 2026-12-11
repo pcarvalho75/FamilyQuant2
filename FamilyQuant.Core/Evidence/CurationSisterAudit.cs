@@ -192,8 +192,8 @@ public static partial class CurationSisterAudit
         bool domainSupport = other.Length == 0 && withDomains.Length > 0
             && support.All(s => s.Rows.SequenceEqual(new[] { row }, StringComparer.Ordinal) && s.Owned.Length == 0);
         if (uniProt || domainSupport)
-            return (true, (uniProt ? "every member with a UniProt family carries the row's" : "no member carries a UniProt family")
-                + (domainSupport ? "; every member with a listed domain supports the row alone, with no domain another row owns"
+            return (true, (uniProt ? UniProtJoinVerdict : DomainJoinVerdict)
+                + (domainSupport ? DomainJoinSupport
                     : withDomains.Length == 0 ? "; no member carries a listed domain" : ""));
         var reasons = new List<string>();
         if (other.Length > 0) reasons.Add(otherMembers.ToString(CultureInfo.InvariantCulture)

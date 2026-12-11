@@ -87,6 +87,8 @@ internal static partial class Program
         var text = new StringBuilder(SisterAuditSummary(resolution.Audit, input, inputHash, sharesPath, sharesHash));
         text.Append("\r\nApplied (Paulo, 12-10): same-protein-type sister families join their row\r\n");
         text.Append("Families moved: ").Append(N(resolution.Families.Count)).Append(" (proteins ").Append(N(resolution.Moves.Count)).Append(")\r\n");
+        var domainOnly = CurationSisterAudit.DomainOnlyJoinSummary(resolution);
+        text.Append("Domain-only joined families: ").Append(domainOnly.Value).Append("\r\n").Append(domainOnly.Definition).Append("\r\n");
         foreach (var change in resolution.RowChanges)
             text.Append("  ").Append(change.Row).Append(" (").Append(change.RowName).Append(") <- ").Append(N(change.Families.Count)).Append(" families into ")
                 .Append(N(change.ToFamily)).Append(": +").Append(P(change.MeanShare)).Append(" SD ").Append(P(change.ShareStandardDeviation))
@@ -294,5 +296,8 @@ internal static partial class Program
             && FileFingerprint.Sha256(applyPath) == applyHash && File.ReadAllLines(Path.Combine(applyOut, "sister_moves.csv")).Length == 4
             && File.ReadAllText(Path.Combine(applyOut, "summary.txt")).Contains("conflicts 0", StringComparison.Ordinal)
             && File.ReadAllBytes(Path.Combine(againOut, "resolved.fqproj")).SequenceEqual(File.ReadAllBytes(Path.Combine(applyOut, "resolved.fqproj"))));
+        Check("STAT2 sister summary counts domain-only family joins including the in-place holder",
+            File.ReadAllText(Path.Combine(applyOut, "summary.txt")).Contains("Domain-only joined families: 2", StringComparison.Ordinal));
+        SisterMovesSummaryTests(Path.Combine(applyOut, "sister_families_moved.csv"), output);
     }
 }
