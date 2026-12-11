@@ -46,8 +46,8 @@ internal static partial class Program
                 new JsonSerializerOptions { PropertyNameCaseInsensitive = true }) ?? throw new InvalidDataException("Missing compute configuration.");
             var evidenceScope = config.ShortWindowEvidenceScope == null ? (Homology.HomologyShortWindowEvidenceScope?)null
                 : Homology.HomologyShortWindowEvidenceScopes.Parse(config.ShortWindowEvidenceScope);
-            var domainScope = config.SharedDomainAttributionScope == null ? (Homology.HomologyShortWindowEvidenceScope?)null
-                : Homology.HomologyShortWindowEvidenceScopes.Parse(config.SharedDomainAttributionScope, nameof(config.SharedDomainAttributionScope));
+            var domainScope = config.SharedDomainAttributionScope == null ? (Homology.SharedDomainAttributionScope?)null
+                : Homology.SharedDomainAttributionScopes.Parse(config.SharedDomainAttributionScope);
             string destination = Path.GetFullPath(config.Output);
             if (Directory.Exists(destination) || File.Exists(destination)) throw new IOException("Use a fresh output directory.");
             Directory.CreateDirectory(destination); output = destination;
@@ -62,8 +62,7 @@ internal static partial class Program
                     if (domainScope is { } aScope)
                     {
                         request.Options.FamilyMappingOptions ??= Homology.HomologyDefaults.ForNewCompute();
-                        request.Options.FamilyMappingOptions.SharedDomainAttribution =
-                            (request.Options.FamilyMappingOptions.SharedDomainAttribution ?? Homology.SharedDomainAttributionDefaults.Create()).WithScope(aScope);
+                        Homology.SharedDomainAttributionScopes.Apply(request.Options.FamilyMappingOptions, aScope);
                     }
                     if (evidenceScope is { } scope)
                     {
@@ -91,7 +90,7 @@ internal static partial class Program
                 model.Filters.MinimumLength, model.Filters.StretchLength, model.Filters.StretchFloor,
                 IsotopeCeiling = model.IsotopeCount, MinimumPoints = model.MinPointsForQuant, PatternLabWins = model.PatternLabWinsScanConflicts,
                 ShortWindowEvidenceScope = (evidenceScope ?? Homology.HomologyShortWindowEvidenceDefaults.DefaultScope).ToString(),
-                SharedDomainAttributionScope = (domainScope ?? Homology.SharedDomainAttributionDefaults.DefaultScope).ToString(),
+                SharedDomainAttributionScope = domainScope?.ToString() ?? Homology.SharedDomainAttributionDefaults.DefaultScope.ToString(),
             };
             Console.WriteLine("SETTINGS " + JsonSerializer.Serialize(settings));
             var grid = new Grid(); var screen = new QuantifyControl(model); grid.Children.Add(screen);
@@ -201,6 +200,52 @@ internal static partial class Program
                 && result.manifest.FamilyMapping?.SharedDomainAttribution?.Scope == Homology.HomologyShortWindowEvidenceScope.AllRoutes);
         }
         else Check("QX4-tool optional settings and SaveProject reach the actual stored result", false);
+        config = config with { Output = Path.Combine(root, "off"), SharedDomainAttributionScope = "Off" };
+        File.WriteAllText(json, JsonSerializer.Serialize(config));
+        var offPrinted = new StringWriter(CultureInfo.InvariantCulture); bool offRequested = false;
+        int offExit;
+        try
+        {
+            Console.SetOut(offPrinted);
+            offExit = QuantifyScreenRun(json, options =>
+            {
+                SyntheticOptions(options);
+                offRequested = options.FamilyMappingOptions?.SharedDomainAttribution == null;
+            });
+        }
+        finally { Console.SetOut(console); }
+        Check("LXA-off native compute accepts Off and leaves Rule A unconfigured", offExit == 0 && offRequested);
+        Check("LXA-off SETTINGS prints the explicit Off selection", offPrinted.ToString().Contains("\"SharedDomainAttributionScope\":\"Off\"", StringComparison.Ordinal));
+        string offProject = Path.Combine(config.Output, "computed.fqproj");
+        if (offExit == 0)
+        {
+            var off = ProjectStore.ReadFqproj(offProject);
+            string mapping = JsonSerializer.Serialize(off.manifest.FamilyMapping);
+            using var record = JsonDocument.Parse(mapping);
+            Check("LXA-off saved project records Off and reopens with no Rule A", off.manifest.FamilyMapping?.SharedDomainAttribution == null
+                && Homology.HomologyDefaults.ForStoredMapping(off.manifest.FamilyMapping).SharedDomainAttribution == null
+                && record.RootElement.TryGetProperty("SharedDomainAttributionScope", out var scope) && scope.GetString() == "Off");
+        }
+        else Check("LXA-off saved project records Off and reopens with no Rule A", false);
+        config = config with { Output = Path.Combine(root, "unconfigured"), SharedDomainAttributionScope = null };
+        File.WriteAllText(json, JsonSerializer.Serialize(config));
+        int plainExit = QuantifyScreenRun(json, options =>
+        {
+            SyntheticOptions(options);
+            options.FamilyMappingOptions!.SharedDomainAttribution = null;
+        });
+        bool sameMapping = false, sameRows = false;
+        if (offExit == 0 && plainExit == 0)
+        {
+            var off = ProjectStore.ReadFqproj(offProject);
+            var plain = ProjectStore.ReadFqproj(Path.Combine(config.Output, "computed.fqproj"));
+            string offMapping = JsonSerializer.Serialize(off.manifest.FamilyMapping)
+                .Replace(",\"SharedDomainAttributionScope\":\"Off\"", "", StringComparison.Ordinal);
+            sameMapping = offMapping == JsonSerializer.Serialize(plain.manifest.FamilyMapping);
+            sameRows = JsonSerializer.Serialize(off.quant) == JsonSerializer.Serialize(plain.quant);
+        }
+        Check("LXA-off native saved mapping and credits equal an unconfigured computation apart from the receipt",
+            sameMapping && sameRows && TestFileHash.Upper(project) == hash, "mapping=" + sameMapping + ", rows=" + sameRows);
         config = config with { Output = Path.Combine(root, "invalid"), SaveProject = false, PeaksMinimumAlc = 101 };
         File.WriteAllText(json, JsonSerializer.Serialize(config));
         int refused = QuantifyScreenRun(json, SyntheticOptions);

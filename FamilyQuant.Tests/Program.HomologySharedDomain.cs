@@ -306,6 +306,37 @@ internal static partial class Program
         var historical = JsonSerializer.Deserialize<SharedDomainAttributionOptions>("{}")!;
         Check("LX1 historical unscoped A retains all-routes while absent A remains off", historical.Scope == HomologyShortWindowEvidenceScope.AllRoutes
             && HomologyDefaults.ForStoredMapping(new FamilyMappingProvenance()).SharedDomainAttribution == null);
+        var offOptions = options.Clone(); SharedDomainAttributionScopes.Apply(offOptions, SharedDomainAttributionScope.Off);
+        var unconfigured = options.Clone(); unconfigured.SharedDomainAttribution = null;
+        var off = FamilyEnvelopeQuant.BuildAttributionFromCuration(rows, file, offOptions);
+        var plain = FamilyEnvelopeQuant.BuildAttributionFromCuration(rows, file, unconfigured);
+        Check("LXA-off credits and missing-position audit match an unconfigured rule", offOptions.SharedDomainAttribution == null
+            && off.SharedDomainAudit == null && JsonSerializer.Serialize(off.IdentifiedBySequence) == JsonSerializer.Serialize(plain.IdentifiedBySequence)
+            && JsonSerializer.Serialize(off.DeNovoBySequence) == JsonSerializer.Serialize(plain.DeNovoBySequence)
+            && off.IdentifiedBySequence[LxQuery].SequenceEqual(new[] { 1 }) && off.DeNovoBySequence[LxQuery].SequenceEqual(new[] { 1 }));
+        var offMapping = FamilyEnvelopeQuant.ProvenanceForScience(file, .8, null, 7,
+            sharedDomainAttributionScope: offOptions.SharedDomainAttributionScope)!;
+        string plainMapping = JsonSerializer.Serialize(FamilyEnvelopeQuant.ProvenanceForScience(file, .8, null, 7));
+        var offJson = System.Text.Json.Nodes.JsonNode.Parse(JsonSerializer.Serialize(offMapping))!.AsObject();
+        bool recorded = offJson.Remove("SharedDomainAttributionScope");
+        Check("LXA-off mapping bytes differ from an unconfigured rule only by the explicit scope", recorded && offJson.ToJsonString() == plainMapping);
+        string offPath = Path.Combine(folder, "domain-off.fqproj");
+        ProjectStore.WriteFqproj(offPath, file, rows, new QuantManifest { FamilyMapping = offMapping });
+        var reopened = HomologyDefaults.ForStoredMapping(ProjectStore.ReadFqproj(offPath).manifest.FamilyMapping);
+        Check("LXA-off saved selection reopens and clones as Off", reopened.SharedDomainAttribution == null
+            && reopened.SharedDomainAttributionScope == SharedDomainAttributionScope.Off
+            && reopened.Clone().SharedDomainAttributionScope == SharedDomainAttributionScope.Off);
+        string offCache = Path.Combine(folder, "off-cache-" + Guid.NewGuid().ToString("N")); var offStates = new List<bool>();
+        CurationHomologyCache.GetOrSearch(rows, file, offCache, unconfigured, progress: offStates.Add);
+        CurationHomologyCache.GetOrSearch(rows, file, offCache, offOptions, progress: offStates.Add);
+        CurationHomologyCache.GetOrSearch(rows, file, offCache, reopened, progress: offStates.Add);
+        Check("LXA-off cache records explicit Off separately and reuses it after reopen", offStates.SequenceEqual(new[] { false, false, true }));
+        var backOn = offOptions.Clone(); SharedDomainAttributionScopes.Apply(backOn, SharedDomainAttributionScope.IdentifiedOnly);
+        Check("LXA-off switching back to identified-only preserves the existing credits", backOn.SharedDomainAttributionScope == null
+            && JsonSerializer.Serialize(FamilyEnvelopeQuant.BuildAttributionFromCuration(rows, file, backOn).IdentifiedBySequence)
+                == JsonSerializer.Serialize(identified.IdentifiedBySequence)
+            && SharedDomainAttributionScopes.Parse("oFf") == SharedDomainAttributionScope.Off
+            && Throws<ArgumentException>(() => SharedDomainAttributionScopes.Parse("unknown")));
     }
 
     private static void HomologyEvidenceScopeTests(string folder, FamilyClusterFile file, QuantRow[] rows)

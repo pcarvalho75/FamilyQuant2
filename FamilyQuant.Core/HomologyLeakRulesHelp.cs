@@ -14,7 +14,7 @@ public static class HomologyLeakRulesHelp
         + "do not trigger it and their counts are reported, both as query/target opportunities and distinct proteins, with per-family counts.\n\n"
         + "New computations use Rule A in " + HomologyShortWindowEvidenceScopes.Label(SharedDomainAttributionDefaults.DefaultScope)
         + " scope. Identified-only applies the domain rule to identified homology rescue while de novo keeps its own gates. "
-        + "All-routes is a recorded alternative. Missing-position counts concern only routes where the recorded domain scope is active. "
+        + "Off disables Rule A explicitly; all-routes is another recorded alternative. Missing-position counts concern only routes where the recorded domain scope is active. "
         + "Saved projects retain their recorded scope; older projects without Rule A keep it off.\n\n"
         + "New computations record Rule B in " + HomologyShortWindowEvidenceScopes.Label(HomologyShortWindowEvidenceDefaults.DefaultScope)
         + " scope: at least " + HomologyShortWindowEvidenceDefaults.Minimum.ToString("R", CultureInfo.InvariantCulture)

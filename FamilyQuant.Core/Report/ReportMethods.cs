@@ -85,7 +85,8 @@ public static class ReportMethods
             : "Not recorded; disabled for this stored mapping (legacy).");
         Add("Shared-domain homology rule", manifest.FamilyMapping?.SharedDomainAttribution is { } domainRule
             ? domainRule.Version + "; overlap >= " + Number(100 * domainRule.MinimumOverlapFraction) + "% of one domain instance"
-            : "Not recorded; disabled for this stored mapping (legacy).");
+            : manifest.FamilyMapping?.SharedDomainAttributionScope == Homology.SharedDomainAttributionScope.Off
+                ? "Off (explicit recorded selection)." : "Not recorded; disabled for this stored mapping (legacy).");
         if (manifest.FamilyMapping?.SharedDomainCoverage is { } domainCoverage)
         {
             Add("Homology target windows without usable stored domain positions", domainCoverage.NoPositionsTargetHits.ToString(CultureInfo.InvariantCulture));

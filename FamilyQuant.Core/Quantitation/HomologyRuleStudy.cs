@@ -41,6 +41,7 @@ public static class HomologyRuleStudy
         var baseline = HomologyDefaults.ForStoredMapping(manifest.FamilyMapping);
         baseline.MinimumHomologyLength ??= HomologyDefaults.StoredDeNovoMinimumLength(manifest) ?? new DeNovoFilterCriteria().MinLength;
         baseline.SharedDomainAttribution = null;
+        baseline.SharedDomainAttributionScope = null;
         baseline.ShortWindowEvidence = null;
         var evidence = manifest.FamilyMapping?.ShortWindowEvidence?.Clone() ?? HomologyShortWindowEvidenceDefaults.Create();
         var options = WithholdingLadder.RuleProfiles(baseline, evidence).Select(p => (Name: p.Key, p.Options)).ToArray();
@@ -67,7 +68,8 @@ public static class HomologyRuleStudy
             var lost = pairs.Where(p => p.First.FamilyUserIds.Count > 0 && p.Second.FamilyUserIds.Count == 0).ToArray();
             reads.Add(new(after.Name, after.Options, FamilyEnvelopeQuant.ProvenanceForScience(file, after.Options.MinIdentity,
                 after.Options.Science, after.Options.MinimumHomologyLength, shortWindowEvidence: after.Options.ShortWindowEvidence,
-                sharedDomainAttribution: after.Options.SharedDomainAttribution, sharedDomainCoverage: after.Attribution.SharedDomainAudit),
+                sharedDomainAttribution: after.Options.SharedDomainAttribution, sharedDomainCoverage: after.Attribution.SharedDomainAudit,
+                sharedDomainAttributionScope: after.Options.SharedDomainAttributionScope),
                 pairs.Count(Changed), moved.Length, moved.Sum(p => p.First.Peptide.EnvelopeSum), lost.Length,
                 lost.Sum(p => p.First.Peptide.EnvelopeSum), after.Peptides.Peptides.Sum(p => p.Peptide.EnvelopeSum)));
             foreach (int family in before.Shares.Families.Select(f => f.FamilyUserId).Union(after.Shares.Families.Select(f => f.FamilyUserId)).Order())
