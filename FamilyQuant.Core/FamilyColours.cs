@@ -109,6 +109,96 @@ public sealed class FamilyColours
     private static double F(double t) => t > 216.0 / 24389.0 ? Math.Cbrt(t) : (841.0 / 108.0) * t + 4.0 / 29.0;
     private static double FInverse(double t) => t > 6.0 / 29.0 ? t * t * t : (108.0 / 841.0) * (t - 4.0 / 29.0);
 
+    public static double Cie76(string left, string right)
+    {
+        (double l1, double a1, double b1) = Lab(left);
+        (double l2, double a2, double b2) = Lab(right);
+        double dl = l1 - l2, da = a1 - a2, db = b1 - b2;
+        return Math.Sqrt(dl * dl + da * da + db * db);
+    }
+
+    public static bool IsPalette(string colour) =>
+        Palette.Any(entry => string.Equals(entry, colour, StringComparison.OrdinalIgnoreCase));
+
+    /// <summary>Worst CIE76 among normal vision and the Machado 2009 full-severity simulations.</summary>
+    public static double Separation(string colour, IReadOnlyCollection<string> others)
+    {
+        if (others.Count == 0) return double.PositiveInfinity;
+        double min = double.PositiveInfinity;
+        foreach (string other in others)
+        {
+            min = Math.Min(min, Cie76(colour, other));
+            min = Math.Min(min, Cie76(Simulate(colour, true), Simulate(other, true)));
+            min = Math.Min(min, Cie76(Simulate(colour, false), Simulate(other, false)));
+        }
+        return min;
+    }
+
+    /// <summary>Palette entries stay. A stored extra inside the first seven's own spacing is redrawn
+    /// to the candidate with the larger worst-case separation. The stored map is not changed.</summary>
+    public static string SeparatedColour(string stored, IReadOnlyCollection<string> retained)
+    {
+        if (retained.Count == 0 || IsPalette(stored) || !TooClose(stored, retained)) return stored;
+        string best = stored;
+        double bestScore = Separation(stored, retained);
+        for (int i = 0; i < Palette.Count + 160; i++)
+        {
+            string candidate = i < Palette.Count ? Palette[i] : ExtraColour(i);
+            double score = Separation(candidate, retained);
+            if (score > bestScore)
+            {
+                best = candidate;
+                bestScore = score;
+            }
+        }
+        return best;
+    }
+
+    private static double? paletteSpacing;
+
+    private static double PaletteSpacing()
+    {
+        if (paletteSpacing.HasValue) return paletteSpacing.Value;
+        double min = double.PositiveInfinity;
+        var seven = Palette.Take(7).ToArray();
+        for (int i = 0; i < seven.Length; i++)
+            for (int j = i + 1; j < seven.Length; j++)
+                min = Math.Min(min, Cie76(seven[i], seven[j]));
+        paletteSpacing = min;
+        return min;
+    }
+
+    private static bool TooClose(string colour, IReadOnlyCollection<string> retained)
+    {
+        foreach (string other in retained)
+        {
+            if (Cie76(colour, other) < PaletteSpacing()) return true;
+            if (Cie76(Simulate(colour, true), Simulate(other, true)) < 20) return true;
+            if (Cie76(Simulate(colour, false), Simulate(other, false)) < 20) return true;
+        }
+        return false;
+    }
+
+    // Machado, Oliveira and Fernandes (2009), the same full-severity matrices the publication tests use.
+    private static string Simulate(string colour, bool protanopia)
+    {
+        double[,] matrix = protanopia
+            ? new[,] { { .152286, 1.052583, -.204868 }, { .114503, .786281, .099216 }, { -.003882, -.048116, 1.051998 } }
+            : new[,] { { .367322, .860646, -.227968 }, { .280085, .672501, .047413 }, { -.011820, .042940, .968881 } };
+        (double r, double g, double b) = Rgb(colour);
+        double[] linear = { Linear(r), Linear(g), Linear(b) };
+        byte Channel(int row)
+        {
+            double value = matrix[row, 0] * linear[0] + matrix[row, 1] * linear[1] + matrix[row, 2] * linear[2];
+            value = Math.Max(0, Math.Min(1, value));
+            double encoded = value <= .0031308 ? 12.92 * value : 1.055 * Math.Pow(value, 1 / 2.4) - .055;
+            return (byte)Math.Round(Math.Max(0, Math.Min(1, encoded)) * 255);
+        }
+        return "#" + Channel(0).ToString("X2", CultureInfo.InvariantCulture)
+            + Channel(1).ToString("X2", CultureInfo.InvariantCulture)
+            + Channel(2).ToString("X2", CultureInfo.InvariantCulture);
+    }
+
     /// <summary>Only new families get colours. Existing entries remain even when no longer ranked.</summary>
     public bool Ensure(IEnumerable<FamilyColourRank> completeHeadline)
     {

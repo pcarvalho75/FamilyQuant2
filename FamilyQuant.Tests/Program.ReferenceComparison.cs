@@ -133,6 +133,18 @@ internal static partial class Program
             .Select(r => r.Elements<DocumentFormat.OpenXml.Wordprocessing.TableCell>().Select(c => c.InnerText).ToArray()).ToArray();
         Check("Word preserves shared per-family rows and numbers", table.Rows.Where(r => r[0] == "Compared").All(row => wordRows.Any(cells => cells.SequenceEqual(row))));
         var colourMap = new FamilyColours(); colourMap.Ensure(fixture.Headline.Select(f => new FamilyColourRank(f.Key, f.HeadlinePercent)));
+        var extraGreen = new FamilyColours { ByFamily = new(StringComparer.Ordinal) };
+        for (int i = 0; i < 7; i++) extraGreen.ByFamily["user:" + (i + 1).ToString(CultureInfo.InvariantCulture)] = FamilyColours.Palette[i];
+        extraGreen.ByFamily["user:8"] = "#38B250";
+        string[] extraKeys = Enumerable.Range(1, 8).Select(i => "user:" + i.ToString(CultureInfo.InvariantCulture)).ToArray();
+        var extraShown = ReferenceComparisonFigure.DisplayColours(extraKeys, extraGreen);
+        string extraRedrawn = FamilyColours.SeparatedColour("#38B250", FamilyColours.Palette.Take(7).ToArray());
+        Check("an extra green inside the palette spacing is redrawn and stored palette entries stay",
+            extraRedrawn != "#38B250"
+            && FamilyColours.Separation(extraRedrawn, FamilyColours.Palette.Take(7).ToArray()) > FamilyColours.Separation("#38B250", FamilyColours.Palette.Take(7).ToArray())
+            && FamilyColours.Cie76(extraRedrawn, "#22C38E") > FamilyColours.Cie76("#38B250", "#22C38E")
+            && Enumerable.Range(0, 7).All(i => extraShown["user:" + (i + 1).ToString(CultureInfo.InvariantCulture)] == FamilyColours.Palette[i])
+            && extraShown["user:8"] == extraRedrawn && extraGreen.Get("user:8") == "#38B250");
         var second = new ReferenceComposition { Id = "second-seven", Name = "Shotgun, spectral counts", FigureTitle = "Shotgun",
             FigureSubtitle = "Unique-peptide spectral counts", Citation = "Synthetic Author et al. 2017", BasisNote = "Synthetic count basis", NormalizeTo = fixture.Reference.NormalizeTo,
             Rows = fixture.Headline.Take(7).Select(f => new ReferenceCompositionRow { Label = f.Label, Percent = f.HeadlinePercent, FamilyKey = f.Key }).ToList() };
@@ -156,14 +168,18 @@ internal static partial class Program
             && firstSvg.Elements().Any(e => e.Attribute("data-reference-name")?.Value == second.FigureTitle)
             && firstSvg.Elements().Any(e => e.Attribute("data-method-subtitle")?.Value == fixture.Reference.FigureSubtitle)
             && firstSvg.Elements().Any(e => e.Attribute("data-method-subtitle")?.Value == second.FigureSubtitle)
-            && firstSvg.Elements().Any(e => e.Attribute("data-citation")?.Value == fixture.Reference.Citation && e.Attribute("fill")?.Value == "#666666"));
+            && firstSvg.Elements().Any(e => e.Attribute("data-citation")?.Value == fixture.Reference.Citation && e.Attribute("fill")?.Value == "#666666"
+                && e.Value.Contains("et al.", StringComparison.Ordinal)));
         Check("figure key sits above the rows and rounded metrics sit in donut centres", firstSvg.Elements().Count(e => e.Attribute("data-legend-profile") != null) == 3
             && firstSvg.Elements().Any(e => e.Attribute("data-label")?.Value == "centre-overlap" && e.Value == "87%")
             && firstSvg.Elements().Any(e => e.Attribute("data-label")?.Value == "centre-rho" && e.Value == "ρ = 0.82, n = 7")
             && !firstSvg.Value.Contains("Common families; each displayed profile", StringComparison.Ordinal));
         var directLabels = firstSvg.Elements().Where(e => e.Attribute("data-callout")?.Value == "1").ToArray();
         var directGroups = directLabels.GroupBy(e => (Profile: e.Attribute("data-profile")?.Value, Side: e.Attribute("data-callout-side")?.Value));
-        Check("every five-percent slice has a direct name/value and a leader", directLabels.Length == drawing.Profiles.Sum(p => p.Values.Count(v => v.Percent >= 5))
+        var sharedCallouts = drawing.Profiles.SelectMany(p => p.Values).Where(v => v.Percent >= 5).Select(v => v.Key).ToHashSet(StringComparer.Ordinal);
+        Check("every five-percent slice has a direct name/value and a leader", directLabels.Length == drawing.Profiles.Sum(p => p.Values.Count(v => sharedCallouts.Contains(v.Key)))
+            && drawing.Profiles.Select((profile, index) => (profile, index)).All(item => item.profile.Values.Where(v => v.Percent >= 5).All(v =>
+                directLabels.Any(e => e.Attribute("data-family")?.Value == v.Key && e.Attribute("data-profile")?.Value == item.index.ToString(CultureInfo.InvariantCulture))))
             && firstSvg.Elements().Count(e => e.Attribute("data-leader")?.Value == "1") == directLabels.Length
             && directLabels.All(e => firstSvg.Elements().Any(other => other.Attribute("data-family")?.Value == e.Attribute("data-family")?.Value
                 && other.Attribute("data-profile")?.Value == e.Attribute("data-profile")?.Value && other.Value.EndsWith('%'))));
@@ -180,12 +196,12 @@ internal static partial class Program
             firstSvg.Elements().Any(e => e.Name.LocalName == "text" && e.Value == "Family 1†")
             && firstSvg.Elements().Any(e => e.Attribute("data-plot-role")?.Value == "variant-0"
                 && e.Attribute("stroke")?.Value != colourMap.Get(e.Attribute("data-family")!.Value))
-            && drawing.Caption.Contains("Synthetic reason", StringComparison.Ordinal));
+            && drawing.ThreeProfileTable.Caption.Contains("Synthetic reason", StringComparison.Ordinal));
         Check("a daggered removed family visibly says excluded in variant", firstSvg.Elements().Any(e =>
             e.Attribute("data-variant-excluded")?.Value == variantResult.Reference.Id && e.Value == "excluded in variant"));
-        Check("publication caption names removed variant rows and explains the shifted survivors",
-            drawing.Caption.Contains("without Published 1, Folded into first; every row moves because the variant's own three-profile common families are rescaled to 100", StringComparison.Ordinal)
-            && drawing.Caption.Contains("the dagger marks rows whose mapping differs", StringComparison.Ordinal));
+        Check("methods table names removed variant rows and explains the shifted survivors",
+            drawing.ThreeProfileTable.Caption.Contains("without Published 1, Folded into first; every row moves because the variant's own three-profile common families are rescaled to 100", StringComparison.Ordinal)
+            && drawing.ThreeProfileTable.Caption.Contains("the dagger marks rows whose mapping differs", StringComparison.Ordinal));
         var axisTicks = firstSvg.Elements().Where(e => e.Attribute("data-axis-value") != null)
             .Select(e => double.Parse(e.Attribute("data-axis-value")!.Value, CultureInfo.InvariantCulture)).ToArray();
         Check("dot plot ends on the round tick covering every variant value", axisTicks.SequenceEqual(new[] { 0d, 10d, 20d, 30d, 40d }));
@@ -204,8 +220,24 @@ internal static partial class Program
                     return y - extent >= top && y + extent <= bottom;
                 });
             }));
-        Check("value-column short names stay whole on a single line", firstSvg.Elements().Count(e => e.Attribute("data-value-header") != null) == drawing.Profiles.Count
-            && firstSvg.Elements().Where(e => e.Attribute("data-value-header") != null).All(e => e.Value == e.Attribute("data-value-header")!.Value));
+        var valueHeaders = firstSvg.Elements().Where(e => e.Attribute("data-value-header") != null).ToArray();
+        double headerBaseline = valueHeaders.Max(e => double.Parse(e.Attribute("y")!.Value, CultureInfo.InvariantCulture));
+        Check("value-column short names stay whole on a single line", valueHeaders.Length == drawing.Profiles.Count
+            && valueHeaders.All(e => e.Value == e.Attribute("data-value-header")!.Value));
+        Check("value-column headers share one baseline over their columns", valueHeaders.GroupBy(e => e.Attribute("data-value-header")!.Value)
+            .All(group => group.Any(e => Math.Abs(double.Parse(e.Attribute("y")!.Value, CultureInfo.InvariantCulture) - headerBaseline) < .01))
+            && valueHeaders.Select(e => e.Attribute("x")!.Value).Distinct().Count() == drawing.Profiles.Count);
+        Check("overlap is named on the figure and pale variants have a legend entry",
+            firstSvg.Elements().Any(e => e.Attribute("data-overlap-definition")?.Value == "shared families" && e.Value == "overlap")
+            && firstSvg.Elements().Any(e => e.Value == "shared families")
+            && firstSvg.Elements().Any(e => e.Attribute("data-legend-variant")?.Value == "1")
+            && firstSvg.Elements().Any(e => e.Value == "Mapping variant"));
+        Check("figure legend stays short and the methods table keeps the headline base",
+            drawing.Caption.Length <= 1200 && drawing.Scene.Caption == drawing.Caption && drawing.Inputs.Caption == drawing.Caption
+            && !drawing.Caption.Contains("..", StringComparison.Ordinal) && !drawing.Caption.Contains("Family 1", StringComparison.Ordinal)
+            && drawing.Caption.Contains("Overlap is the percent of signal in families present in both profiles", StringComparison.Ordinal)
+            && drawing.ThreeProfileTable.Caption.Contains("percentages of the signal credited to families", StringComparison.Ordinal)
+            && !drawing.ThreeProfileTable.Caption.Contains("..", StringComparison.Ordinal));
         Check("exclusion labels are centred grey italics within the family variant band", firstSvg.Elements()
             .Where(e => e.Attribute("data-variant-excluded") != null).All(e => e.Attribute("font-style")?.Value == "italic"
                 && e.Attribute("fill")?.Value == FamilyColours.PublicationMuted && e.Attribute("text-anchor")?.Value == "middle"
@@ -223,8 +255,11 @@ internal static partial class Program
                 && e.Attribute("font-weight")?.Value is "400" or "500"));
         var figurePaths = ReferenceComparisonFigure.Write(drawing, Path.Combine(folder, "comparison-first"));
         Console.WriteLine("First comparison SVG: " + figurePaths.Svg); Console.WriteLine("First comparison PNG: " + figurePaths.Png);
-        Check("caption carries methods and full reference provenance beside figure", File.ReadAllText(Path.Combine(folder, "caption.txt")).Contains(fixture.Reference.Citation)
-            && File.ReadAllText(Path.Combine(folder, "caption.txt")).Contains("Points: mean of per-run shares"));
+        string writtenCaption = File.ReadAllText(Path.Combine(folder, "caption.txt"));
+        Check("caption file is the short legend and the methods table keeps provenance", writtenCaption.Contains("Overlap is the percent of signal in families present in both profiles")
+            && writtenCaption.Length <= 1200 && !writtenCaption.Contains("..", StringComparison.Ordinal)
+            && drawing.ThreeProfileTable.Caption.Contains(fixture.Reference.Citation)
+            && drawing.ThreeProfileTable.Caption.Contains("Points: mean of per-run shares"));
         var picture = System.Windows.Media.Imaging.BitmapDecoder.Create(new Uri(figurePaths.Png),
             System.Windows.Media.Imaging.BitmapCreateOptions.PreservePixelFormat, System.Windows.Media.Imaging.BitmapCacheOption.OnLoad).Frames[0];
         var pixels = new System.Windows.Media.Imaging.FormatConvertedBitmap(picture, System.Windows.Media.PixelFormats.Bgra32, null, 0);
@@ -373,8 +408,8 @@ internal static partial class Program
             && Math.Abs(headlinePoint - 40) > 4);
         Check("sample whisker is about one print pixel and uses quiet grey", whisker.Attribute("stroke")?.Value == FamilyColours.PublicationMuted
             && double.Parse(whisker.Attribute("stroke-width")!.Value, CultureInfo.InvariantCulture) <= .35);
-        Check("whisker method and run count are stated in caption", spreadFigure.Caption.Contains("whiskers: +- 1 sample SD of each run's shares after that run is rescaled to the default common families (n runs, denominator n - 1), centred on the plotted headline point")
-            && spreadFigure.Caption.Contains("Complete runs for whiskers: 2"));
+        Check("whisker method and run count are stated in the methods table", spreadFigure.ThreeProfileTable.Caption.Contains("whiskers: +- 1 sample SD of each run's shares after that run is rescaled to the default common families (n runs, denominator n - 1), centred on the plotted headline point")
+            && spreadFigure.ThreeProfileTable.Caption.Contains("Complete runs for whiskers: 2"));
         double[] shifts = { 4, -4, 2, -2, 1, -1, 0 };
         var visualStudy = new FamilyRunSharesResult { MembershipSha256 = FamilyStudyMembership.Fingerprint(file), Policy = SharedPeptidePolicy.FamilyUnique,
             Runs = new() { new() { Run = "visual_run1", AssignedSignal = 100 }, new() { Run = "visual_run2", AssignedSignal = 100 } },
@@ -393,7 +428,9 @@ internal static partial class Program
         var finalNarrowFiles = ReferenceComparisonFigure.Write(finalNarrow, Path.Combine(narrowFolder, "figure"));
         Check("final three-profile figure writes whiskers and caption at both widths",
             new[] { finalWideFiles, finalNarrowFiles }.All(paths => File.Exists(paths.Svg) && File.Exists(paths.Png) && File.Exists(paths.Pdf))
-            && new[] { wideFolder, narrowFolder }.All(dir => File.ReadAllText(Path.Combine(dir, "caption.txt")).Contains("centred on the plotted headline point"))
+            && new[] { finalWide, finalNarrow }.All(figure => figure.ThreeProfileTable.Caption.Contains("centred on the plotted headline point"))
+            && new[] { wideFolder, narrowFolder }.All(dir => File.ReadAllText(Path.Combine(dir, "caption.txt")).Contains("Overlap is the percent of signal in families present in both profiles")
+                && File.ReadAllText(Path.Combine(dir, "caption.txt")).Length <= 1200)
             && System.Xml.Linq.XElement.Parse(finalWide.Scene.BuildSvg()).Elements()
                 .Count(e => e.Attribute("data-plot-role")?.Value == "whisker") == 7
             && System.Xml.Linq.XElement.Parse(finalWide.Scene.BuildSvg()).Elements()
@@ -427,6 +464,13 @@ internal static partial class Program
         string exportedHtml = File.ReadAllText(Path.Combine(cliOutput, "comparison.html"));
         Check("named mapping variants are reported together", exportedHtml.Contains("mapping variants", StringComparison.Ordinal)
             && Directory.GetFiles(Path.Combine(cliOutput, "comparison_data"), "reference_variants_*.csv").Length == 1);
+        string figureDir = Path.Combine(cliOutput, "figures");
+        Check("command writes stable 175 mm and 85 mm figure names",
+            File.Exists(Path.Combine(figureDir, "reference_comparison_175mm.svg"))
+            && File.Exists(Path.Combine(figureDir, "reference_comparison_85mm.svg"))
+            && File.Exists(Path.Combine(figureDir, "reference_comparison_175mm.png"))
+            && File.Exists(Path.Combine(figureDir, "reference_comparison_85mm.png"))
+            && !Directory.GetFiles(figureDir).Any(path => System.Text.RegularExpressions.Regex.IsMatch(Path.GetFileName(path), "^reference_\\d+_")));
         Check("command writes four outputs and a reference-bearing project copy", File.Exists(Path.Combine(cliOutput, "comparison.docx")) && File.Exists(Path.Combine(cliOutput, "comparison.html"))
             && File.Exists(Path.Combine(cliOutput, "comparison_supplement.xlsx")) && Directory.GetFiles(Path.Combine(cliOutput, "comparison_data"), "reference_comparison_*.csv").Length == 2
             && Directory.GetFiles(Path.Combine(cliOutput, "comparison_data"), "three_profile_comparison_*.csv").Length == 1
@@ -467,7 +511,7 @@ internal static partial class Program
             left.Families.Single(f => f.Key == "user:2").ReferencePercent == 50
             && right.Families.Single(f => f.Key == "user:2").ReferencePercent == 50
             && three.ThreeProfileTable.Rows.Count(row => row[0] == "Default" && row[2] == "user:2" && row[5] == "100.0") == 3
-            && three.Caption.Contains("pairwise comparison tables") && three.Caption.Contains("three-profile comparison table"));
+            && three.ThreeProfileTable.Caption.Contains("pairwise comparison tables") && three.ThreeProfileTable.Caption.Contains("three-profile comparison table"));
         var threeCsv = ReportCsvTable.Build(three.ThreeProfileTable.Id, three.ThreeProfileTable.Title,
             ReportReferenceComparison.Csv(three.ThreeProfileTable), three.ThreeProfileTable.Caption);
         Check("three-profile counterexample table and CSV cells agree", threeCsv.Rows.Zip(three.ThreeProfileTable.Rows)
@@ -617,7 +661,7 @@ internal static partial class Program
             && clampedWhisker.Attribute("data-whisker-low")?.Value == "0"
             && clampedWhisker.Attribute("data-whisker-lower-clamped")?.Value == "1"
             && clampSvg.Elements().Count(e => e.Attribute("data-whisker-clamp-mark")?.Value == "1") == 2
-            && clampFigure.Caption.Contains("n - 1") && clampFigure.Caption.Contains("clamped at zero"));
+            && clampFigure.ThreeProfileTable.Caption.Contains("n - 1") && clampFigure.ThreeProfileTable.Caption.Contains("clamped at zero"));
         var narrowClamp = System.Xml.Linq.XElement.Parse(ReferenceComparisonFigure.Build(new[] { clampResult }, colours,
             PublicationSize.SingleColumn, project: clampProject, manifest: clampManifest).Scene.BuildSvg());
         Check("85 mm lower whisker clamp stays on the axis floor", narrowClamp.Elements().Any(e =>
