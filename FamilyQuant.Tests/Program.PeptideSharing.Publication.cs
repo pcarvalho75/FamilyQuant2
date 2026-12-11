@@ -38,7 +38,7 @@ internal static partial class Program
             Check("PU1 figure contains no title, subtitle, E notation or bold text " + size,
                 xml.Descendants(svg + "text").All(t => !t.Value.Contains("Protein-unique against", StringComparison.Ordinal)
                     && !t.Value.Contains("PSM only", StringComparison.Ordinal) && !Regex.IsMatch(t.Value, @"\d(?:\.\d+)?E[+-]\d+")
-                    && t.Attribute("font-weight")?.Value == "normal"));
+                    && t.Attribute("font-weight")?.Value == "400"));
             Check("PU1 direct residual labels replace the legend and number block " + size,
                 new[] { "shared 30.0", "unattributed 15.0", "contaminants 25.0" }.All(label => xml.Descendants(svg + "text").Any(t => t.Value == label))
                 && xml.Descendants(svg + "text").All(t => !t.Value.Contains('±') && t.Value != "Shared" && t.Value != "Family-only"));
@@ -66,7 +66,7 @@ internal static partial class Program
                 && xml.Descendants(svg + "text").Any(t => t.Value == "kept by")
                 && xml.Descendants(svg + "text").Any(t => t.Value.Contains("family-unique", StringComparison.Ordinal) && (t.Value.Contains('/') || t.Value.Contains('%'))));
             Check("PU1 ranked family ratios use primary ink " + size,
-                xml.Descendants(svg + "text").Single(t => t.Value == "33%").Attribute("fill")?.Value == "#222222");
+                xml.Descendants(svg + "text").Single(t => t.Value == "33%").Attribute("fill")?.Value == FamilyColours.PublicationInk);
             var selected = PeptideSharingPublication.SelectRows(study, project, size);
             Check("PU1 figure uses canonical headline families and an Others row " + size,
                 selected.Count == 2 && selected[0].FamilyIds.SequenceEqual(new[] { 1 }) && selected[^1].IsOthers

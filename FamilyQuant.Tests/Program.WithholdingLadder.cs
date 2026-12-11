@@ -226,8 +226,8 @@ internal static partial class Program
     private const string KoP7 = "GMEFRCWTDK", KoP9 = "KCTGYEFWHN", KoU1 = "WWYYCCMMHH";
     // Twelve residues: one homolog at 11 of 12 (92%), another at 10 of 12 (83%), both past the 80% gate.
     private const string KoP10 = "RCYDTHWGENMK", KoP10a = "RCYDTHWGQNMK", KoP10b = "RCYDTHWGQNMR";
-    // Identified with an N-terminal modification written "n[...]", which the sequence normalizer reads as a leading N:
-    // its proteins carry it by their best homologous window, not by exact containment.
+    // NT1 removes the lowercase N-terminal modification marker, so this is exact containment
+    // of KoP12; an uppercase N before the annotation would remain a residue.
     private const string KoP12 = "YHGSDWMKFT", KoP12h = "YHGSDWMKYT", KoP12Modified = "n[42.0106]" + KoP12;
 
     private static FastaItemExtended KoProtein(string id, string description, int family, params string[] peptides) => new()
@@ -384,7 +384,8 @@ internal static partial class Program
         Check("KO1 the stored de novo options are used: with the recorded best-score tier only the closer homolog's family is credited",
             KoNear(KoLeak(tieredResult, 1, 9, Family(10), 0), 1) && KoNear(KoLeak(tieredResult, 1, 9, Family(10), 1), 1));
         Check("KO1 an identified peptide the database never contained exactly is routed by its full-database targets, and counted",
-            result.Counts.All(c => c.IdentifiedContainedInFullDatabase == 10 && c.IdentifiedSequences == 12)
+            DeNovoReconciler.NormalizeSequence(KoP12Modified) == KoP12
+            && result.Counts.All(c => c.IdentifiedContainedInFullDatabase == 11 && c.IdentifiedSequences == 12)
             && result.Leak.Where(c => c.Step == 1 && c.FromFamily == 1).All(c => c.IdentifiedKept == 0),
             string.Join(",", result.Counts.Select(c => c.IdentifiedContainedInFullDatabase + "/" + c.IdentifiedSequences)));
         WithholdingRecallSummary? recall = result.RecallSummary.SingleOrDefault(r => r.Step == 1 && r.FamilyUserId == 1);
