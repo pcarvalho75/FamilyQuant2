@@ -39,6 +39,7 @@ public static class FamilyStudyMembership
     {
         if (manifest.FamilyRunShares != null) yield return ("Per-run family shares", manifest.FamilyRunShares);
         if (manifest.FamilyProteinCounts != null) yield return ("Protein explanation counts", manifest.FamilyProteinCounts);
+        if (manifest.PeptideSharing != null) yield return ("Peptide sharing", manifest.PeptideSharing);
         if (manifest.FamilySubclassParts != null) yield return ("Subclass parts", manifest.FamilySubclassParts);
         if (manifest.FamilyDomainParts != null) yield return ("Domain and product parts", manifest.FamilyDomainParts);
         if (manifest.FamilyPeptideLocalization != null) yield return ("Peptide localization", manifest.FamilyPeptideLocalization);

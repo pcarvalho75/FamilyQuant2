@@ -197,6 +197,7 @@ public static class ReportMethods
         if (manifest.EffectivePanelFamilies is { } effective) Add("Effective panel-family studies", effective.Method
             + " Source membership SHA-256: " + effective.MembershipSha256 + ". Panel-map SHA-256: " + effective.PanelMapSha256 + ".");
         if (manifest.FamilyProteinCounts is { } proteinStudy) Add("Database-protein diversity", proteinStudy.Method);
+        if (manifest.PeptideSharing is { } sharingStudy) Add("Protein-unique against family-unique signal", sharingStudy.Method + " " + sharingStudy.DeNovoHitSource);
         if (manifest.FamilySubclassParts is { } subclassStudy) Add("Pooled subclass allocation", subclassStudy.Method);
         if (manifest.FamilyDomainParts is { } domainStudy) Add("Pooled domain and mature-product allocation", domainStudy.Method);
         if (manifest.FamilySensitivity is { } sensitivityStudy) Add("Stored sensitivity comparison", sensitivityStudy.Method);

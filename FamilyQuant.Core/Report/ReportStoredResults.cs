@@ -11,6 +11,8 @@ public static class ReportStoredResults
     public static ReportResultPacket Apply(ReportResultPacket current, QuantManifest manifest,
         IReadOnlyDictionary<int, string> familyLabels, FamilyReportThresholdResult? grouping = null, FamilyClusterFile? curation = null)
     {
+        if (manifest.PeptideSharing is { } sharing)
+            current = PeptideSharingReport.Apply(current, sharing, curation == null ? familyLabels : PeptideSharingReport.Labels(sharing, curation));
         var exports = new Dictionary<string, string>(current.CsvExports, StringComparer.Ordinal);
         var sections = current.Sections.ToDictionary(s => s.Id, s => s.Blocks.ToList(), StringComparer.Ordinal);
         var results = sections[ReportSectionIds.Results];

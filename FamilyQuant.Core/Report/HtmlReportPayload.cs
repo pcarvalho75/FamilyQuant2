@@ -15,6 +15,7 @@ public sealed record HtmlReportPayload
     public HtmlComposition Composition { get; init; } = new();
     public HtmlCoverageCatalog? CoverageCatalog { get; init; } // U1
     public HtmlFamilyFigures FamilyFigures { get; init; } = new(); // U3c native Families plots.
+    public HtmlPeptideSharingTable? PeptideSharing { get; init; }
     public HtmlSensitivityFigures SensitivityFigures { get; init; } = new(); // U3d native Sensitivity plots.
     public IReadOnlyList<HtmlRunCredit> CreditedRuns { get; init; } = Array.Empty<HtmlRunCredit>();
     public IReadOnlyList<HtmlGapRow> DatabaseGap { get; init; } = Array.Empty<HtmlGapRow>();

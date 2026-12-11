@@ -188,6 +188,10 @@ namespace FamilyQuant
         [System.Text.Json.Serialization.JsonIgnore(Condition = System.Text.Json.Serialization.JsonIgnoreCondition.WhenWritingNull)]
         public FamilyRunSharesResult? FamilyRunShares { get; set; }
 
+        /// <summary>PU1 measured peptide sharing and protein/family-unique comparison. Optional until computed.</summary>
+        [System.Text.Json.Serialization.JsonIgnore(Condition = System.Text.Json.Serialization.JsonIgnoreCondition.WhenWritingNull)]
+        public PeptideSharingResult? PeptideSharing { get; set; }
+
         /// <summary>Deterministic greedy database-protein cover and unique-peptide support. Absent until computed.</summary>
         [System.Text.Json.Serialization.JsonIgnore(Condition = System.Text.Json.Serialization.JsonIgnoreCondition.WhenWritingNull)]
         public FamilyProteinCountsResult? FamilyProteinCounts { get; set; }

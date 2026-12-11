@@ -139,6 +139,7 @@ namespace FamilyQuant.Tests
             suite.Add(() => WordClusterTests());
             suite.AddWithApplication(() => DeNovoSourceProposalTests());
             suite.AddWithApplication(() => FamilyStudyMembershipTests());
+            suite.Add(() => PeptideSharingTests());
             suite.Add(() => QuantifyViewModelTests(workDir));
             suite.Add(() => BusyOperationTests(workDir));
             suite.Add(() => ShellDialogTests(workDir));

@@ -8,6 +8,9 @@ internal static class SuiteCommandInventory
 {
     internal static IReadOnlyList<SuiteCommandRule> Entries { get; } =
     [
+        SuiteCommandRule.Covered("--test-peptide-sharing", "FamilyQuant.Tests.Program.PeptideSharingTests()"),
+        SuiteCommandRule.Excluded("--peptide-sharing", "Writes a study on a supplied computed project copy; synthetic coverage is --test-peptide-sharing."),
+        SuiteCommandRule.Excluded("--peptide-sharing-figure", "Read-only figure export requires a supplied stored study; the export helper is exercised by PeptideSharingPublicationTests in --test-peptide-sharing."),
         SuiteCommandRule.Covered("--test-html-ring-remainder-display", "FamilyQuant.Tests.Program.HtmlRingRemainderDisplayTests(System.String)"),
         SuiteCommandRule.Covered("--test-signal-base-names", "FamilyQuant.Tests.Program.SignalBaseNameTests(System.String)"),
         SuiteCommandRule.Covered("--test-review-nonempty-tabs", "FamilyQuant.Tests.Program.ReviewNonemptyTabTests(System.String)"),
