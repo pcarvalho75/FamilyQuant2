@@ -619,8 +619,9 @@ internal static partial class ScreenHarness
                 bar.Kind == FamilyContributionBarKind.Family ? FontWeights.Normal : FontWeights.Bold, FontStretches.Normal), 10, Brushes.Black, 96).Width)
             .DefaultIfEmpty(0).Max();
         double right = Math.Min(chart.ActualWidth, trackRight + 8 + values + 6);
+        // The last row ends at the legend band, so 4 units below it keep its outline whole (PF3b); the legend starts 6 below.
         return new Rect(bounds.Left - 6, bounds.Top + FamilyContributionPlot.TopBand - 8, right + 6,
-            chart.ActualHeight - FamilyContributionPlot.TopBand - FamilyContributionPlot.LegendBand + 8);
+            chart.ActualHeight - FamilyContributionPlot.TopBand - FamilyContributionPlot.LegendBand + 8 + 4);
     }
 
     /// <summary>The smallest client width, from <see cref="NarrowestClientWidth"/> in steps of 20, at which the panel's right
