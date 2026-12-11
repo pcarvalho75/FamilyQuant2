@@ -103,8 +103,12 @@ internal static partial class ScreenHarness
                 Console.WriteLine("    " + small.Key.Size.ToString("0.#", CultureInfo.InvariantCulture) + " units: \"" + small.Key.Text + "\" (" + small.First().Kind + ")");
         }
 
-        string selectedFamily = string.Empty;
+        string selectedFamily = string.Empty, selectedName = string.Empty, chartHeading = string.Empty;
+        int selectedProteins = 0;
+        double measuredEnvelope = 0;
+        bool chartPercent = false;
         var settings = new List<(string Name, string Value)>();
+        var shownBars = new List<FamilyContributionBar>();
         var main = new MainWindow();
         ShowOffScreen(main);
         try
@@ -123,6 +127,8 @@ internal static partial class ScreenHarness
             CurationFamilyRow? row = curation.ViewModel.Families.FirstOrDefault(f => f.FamilyId == largest) ?? curation.ViewModel.Families.FirstOrDefault();
             curation.ViewModel.SelectedFamily = row;
             selectedFamily = row?.FamilyId.ToString(CultureInfo.InvariantCulture) ?? string.Empty;
+            selectedName = row?.Name ?? string.Empty;
+            selectedProteins = row?.Proteins ?? 0;
             Pump();
             var familyGrid = (DataGrid)curation.FindName("DataGridFamilies");
             // The family pane is widened as a user drags its splitter.
@@ -175,17 +181,21 @@ internal static partial class ScreenHarness
             var patternLab = (FrameworkElement)quantify.FindName("CheckBoxPatternLabWinsScanConflicts");
             var source = Walk(quantify).OfType<FrameworkElement>().First(e => e.Name == "ComboBoxDeNovoSource");
             var points = (FrameworkElement)quantify.FindName("IntegerUpDownMinPoints");
+            TextBlock filters = Walk(quantify).OfType<Expander>().Where(e => e.IsExpanded).SelectMany(e => Walk(e).OfType<TextBlock>())
+                .First(t => t.Text == "Length and local confidence");
             Capture("quantify", main, QuantifyClientWidth,
                 content =>
                 {
-                    // The card from the RAW folder to PatternLab wins, cut at the right of the length and confidence filters;
-                    // the recorded paths are long, and the caption names the inputs.
+                    // The card's settings, from the de novo source to PatternLab wins, cut at the right of the length and
+                    // confidence filters. The input paths above them are left out (a user's path does not belong in a published
+                    // figure); the caption names the input files.
                     Rect card = BoundsIn(content, CommonAncestor(raw, patternLab));
+                    double top = BoundsIn(content, source).Top - 10;
                     double right = Walk(quantify).OfType<Expander>().Where(e => e.IsExpanded).SelectMany(e => Walk(e).OfType<TextBox>())
                         .Where(b => b.IsVisible).Select(b => BoundsIn(content, b).Right).DefaultIfEmpty(card.Right).Max() + 12;
-                    return new[] { new Rect(card.Left - 6, card.Top - 6, Math.Min(card.Width, right - card.Left) + 6, card.Height + 12) };
+                    return new[] { new Rect(card.Left - 6, top, Math.Min(card.Width, right - card.Left) + 6, card.Bottom + 6 - top) };
                 },
-                content => new[] { Beside(content, raw, -1), Beside(content, source, -1), Beside(content, points, 1) });
+                content => new[] { Beside(content, source, -1), AfterText(content, filters), Beside(content, points, 1) });
             // The caption states the settings the screen shows, read from the same view model.
             var model = (ComputeXicViewModel)quantify.DataContext;
             settings.AddRange(new[]
@@ -210,6 +220,12 @@ internal static partial class ScreenHarness
             Capture("results", main, ResultsClientWidth,
                 content => new[] { ChartCrop(content, Chart()) },
                 content => ChartAnchors(content, Chart()), ChartTextUnits);
+            // The readings D shows: the rows the chart draws at its height, and the base its percents divide by.
+            FamilyContributionChart chart = Chart();
+            shownBars.AddRange(chart.BarsAtHeight(chart.ActualHeight));
+            chartHeading = chart.Heading;
+            measuredEnvelope = chart.MeasuredEnvelope;
+            chartPercent = chart.PercentApplies;
         }
         finally { main.Close(); }
         if (FileHash(projectPath) != before) throw new InvalidOperationException("The project changed during the workflow figure.");
@@ -217,17 +233,22 @@ internal static partial class ScreenHarness
         int families = fcf.MyExtendedFastaItems.Where(i => !SequenceLabels.IsDecoy(i.SequenceIdentifier ?? string.Empty)).Select(i => i.UserID).Distinct().Count();
         int proteins = fcf.MyExtendedFastaItems.Count(i => !SequenceLabels.IsDecoy(i.SequenceIdentifier ?? string.Empty));
         int runs = manifest.PerRunTic.Count;
+        // The input files by name only, as the project records them (scientific inputs and de novo exports).
+        string[] inputFiles = manifest.ScientificInputFingerprints.Keys.Concat(manifest.DeNovoInputs.Select(input => input.FilePath))
+            .Select(Path.GetFileName).OfType<string>().Where(name => name.Length > 0).Distinct(StringComparer.OrdinalIgnoreCase)
+            .Order(StringComparer.OrdinalIgnoreCase).ToArray();
+        double? selectedShare = manifest.FamilyRunShares?.Families.FirstOrDefault(f => f.FamilyUserId.ToString(CultureInfo.InvariantCulture) == selectedFamily)?.MeanShare;
         var panels = new[]
         {
             new WorkflowPanel("A", "families", "Families from sequence clustering",
-                "the family table: families built by sequence clustering and grouped with the user's family list, shown with the names the curation holds",
+                "the family table: families built by sequence clustering and grouped with the user's family list, shown with the names the curation holds (the family list's own names)",
                 new[] { "family name", "member proteins" }),
             new WorkflowPanel("B", "family-evidence", "Domain evidence places proteins in list families",
                 "the selected family's member proteins with their Pfam domains, beside the Group by evidence steps",
                 new[] { "Pfam domains of the fetched evidence", "fetch evidence", "group by evidence" }),
             new WorkflowPanel("C", "quantify", "Quantify with the recorded settings",
-                "the Quantify screen with the inputs and settings recorded in the project",
-                new[] { "recorded inputs: RAW folder, PatternLab result, de novo export", "de novo source and cutoffs", "isotope ceiling and minimum points per peak" }),
+                "the Quantify screen's settings recorded in the project (its input fields, above them, are left out; the input files are named below)",
+                new[] { "de novo source and confidence cutoffs", "length and local confidence filters", "isotope ceiling and minimum points per peak" }),
             new WorkflowPanel("D", "results", "Family shares of the measured signal",
                 "the Results family chart with the ten largest families and the rows that close the measured signal (other families, contaminants, shared and unattributed)",
                 new[] { "a family's identified and de novo signal", "the rows that close the measured signal" }),
@@ -249,34 +270,12 @@ internal static partial class ScreenHarness
         double heightPoints = 2 * labelBand + rowHeight[0] + rowHeight[1] + gap;
         var figure = new PublicationFigure(PublicationSize.DoubleColumn, heightPoints * 25.4 / 72, "FamilyQuant workflow");
         static string P(double value) => value.ToString("R", CultureInfo.InvariantCulture);
-        for (int i = 0; i < panels.Length; i++)
-        {
-            double s = scale[i / 2];
-            double x = i % 2 == 0 ? 0 : Units(i - 1, true) * s + gap, y = i / 2 * (labelBand + rowHeight[0] + gap);
-            double panelWidth = Units(i, true) * s, panelHeight = Units(i, false) * s;
-            figure.Text(x, y + 9, panels[i].Letter, 9, bold: true);
-            figure.Text(x + 10, y + 9, panels[i].Title, 8);
-            figure.Image(x, y + labelBand, panelWidth, panelHeight, rendered[panels[i].File].Png, panels[i].Title);
-            figure.Path("M" + P(x) + " " + P(y + labelBand) + "h" + P(panelWidth) + "v" + P(panelHeight) + "h" + P(-panelWidth) + "z",
-                "none", FamilyColours.Neutral("unattributed"), .5);
-            // Numbered callouts in figure type, on the named controls' edges, kept inside the panel.
-            Callout[] anchors = rendered[panels[i].File].Anchors;
-            for (int c = 0; c < anchors.Length; c++)
-            {
-                double cx = Math.Clamp(x + anchors[c].At.X * s + anchors[c].Side * (CalloutRadius + 1), x + CalloutRadius, x + panelWidth - CalloutRadius);
-                double cy = Math.Clamp(y + labelBand + anchors[c].At.Y * s, y + labelBand + CalloutRadius, y + labelBand + panelHeight - CalloutRadius);
-                // A badge, not a data marker: a filled round path under its number (circles are markers to the geometry gate).
-                figure.Path("M" + P(cx - CalloutRadius) + " " + P(cy) + "a" + P(CalloutRadius) + " " + P(CalloutRadius) + " 0 1 0 " + P(2 * CalloutRadius)
-                    + " 0a" + P(CalloutRadius) + " " + P(CalloutRadius) + " 0 1 0 " + P(-2 * CalloutRadius) + " 0z", FamilyColours.PublicationInk);
-                figure.Text(cx, cy + CalloutPoints * .35, (c + 1).ToString(CultureInfo.InvariantCulture), CalloutPoints, "middle",
-                    FamilyColours.PublicationPaper, bold: true);
-            }
-        }
-        PublicationFigureFiles files = PublicationFigureWriter.Write(figure, Path.Combine(output, "workflow_175mm"));
+        static double? Number(string text) => double.TryParse(text, NumberStyles.Float, CultureInfo.InvariantCulture, out double value) ? value : null;
+        double? Share(double value) => chartPercent ? value / measuredEnvelope : null;
 
         static string Pt(double value) => value.ToString("0.0", CultureInfo.InvariantCulture);
         var caption = new StringBuilder();
-        caption.Append("Figure 1. The FamilyQuant workflow, shown in the program's own screens on one project.\r\n\r\n");
+        caption.Append("Figure 1. The FamilyQuant workflow, shown in the program's own screens on one project.\n\n");
         caption.Append("Each panel is FamilyQuant 2's window rendered from the saved project ").Append(Path.GetFileName(projectPath))
             .Append(" (").Append(proteins.ToString("N0", CultureInfo.InvariantCulture)).Append(" target proteins in ")
             .Append(families.ToString("N0", CultureInfo.InvariantCulture)).Append(" families; ").Append(runs.ToString(CultureInfo.InvariantCulture))
@@ -292,16 +291,75 @@ internal static partial class ScreenHarness
                 .Append(mapping.MinimumHomologyLength is int minimum ? ", homology credits of at least " + minimum.ToString(CultureInfo.InvariantCulture) + " residues" : "")
                 .Append(mapping.SharedDomainAttribution != null ? ", shared-domain windows kept shared (Rule A)" : "")
                 .Append(mapping.ShortWindowEvidence is { } rule ? ", " + rule.Method : "");
-        caption.Append(". Panel D's chart reads the stored family-unique quantitation; its values are in the program's Results export. ");
+        caption.Append(". Input files: ").Append(inputFiles.Length == 0 ? "none recorded" : string.Join(", ", inputFiles)).Append(". ");
+        caption.Append("Panel D's chart reads the stored family-unique quantitation (").Append(chartHeading).Append("); its readings are in the source data. ");
         if (fcf.ReportFamilyNames == ReportFamilyNameChoice.OtherLanguageName)
-            caption.Append("D names the families by the project's display labels (its family names for reports); A shows the names the curation holds. ");
+            caption.Append("D names the families by the display labels chosen for reports, so A and D can name one family differently. ");
         caption.Append("Screen text prints at ").Append(Pt(12 * scale[0])).Append(" pt in A and B and ").Append(Pt(12 * scale[1]))
             .Append(" pt in C and D for the program's 12-unit captions. The screens are the light theme at an ")
             .Append(FigureClientHeight.ToString(CultureInfo.InvariantCulture)).Append("-unit-high client view (")
             .Append(FamiliesClientWidth.ToString(CultureInfo.InvariantCulture)).Append(", ").Append(QuantifyClientWidth.ToString(CultureInfo.InvariantCulture))
             .Append(" and ").Append(ResultsClientWidth.ToString(CultureInfo.InvariantCulture))
-            .Append(" units wide for Curate families, Quantify and Results), rendered at twice the pixel density and cropped to the controls each panel shows.\r\n");
-        File.WriteAllText(Path.Combine(output, "caption.txt"), caption.ToString(), new UTF8Encoding(false));
+            .Append(" units wide for Curate families, Quantify and Results), rendered at twice the pixel density and cropped to the controls each panel shows.");
+        figure.Caption = caption.ToString();
+
+        // FIGD source data: the recorded settings, the selected family and D's shown readings, each panel image tied to its
+        // study, each callout to its text. The label key lists the abbreviation of each family D shows, from the project's
+        // display labels, as the other figures print them in tight space.
+        figure.RegisterStudy("project", new { File = Path.GetFileName(projectPath), Sha256 = before, TargetProteins = proteins, Families = families, Runs = runs, InputFiles = inputFiles });
+        figure.RegisterStudy("recorded_settings", settings.ToDictionary(s => s.Name, s => s.Value));
+        figure.RegisterStudy("selected_family", new { FamilyUserId = selectedFamily, CurationName = selectedName, Proteins = selectedProteins, StoredMeanShare = selectedShare });
+        figure.RegisterStudy("results_chart", new
+        {
+            Heading = chartHeading, MeasuredEnvelope = measuredEnvelope, Percent = chartPercent,
+            Rows = shownBars.Select(bar => new { bar.Kind, bar.FamilyUserId, bar.FamilyCount, bar.Label, bar.Identified, bar.DeNovo,
+                IdentifiedShare = Share(bar.Identified), DeNovoShare = Share(bar.DeNovo) }),
+        });
+        figure.RegisterStudy("callouts", panels.ToDictionary(panel => panel.Letter, panel => panel.Callouts));
+        var displayLabels = ReportFamilyNames.SourceLabels(fcf);
+        foreach (FamilyContributionBar bar in shownBars.Where(bar => bar.Kind == FamilyContributionBarKind.Family))
+            if (bar.FamilyUserId is int id && displayLabels.TryGetValue(id, out string? label)) figure.FamilyLabel(label, "", 0, CalloutPoints, tight: true);
+        PublicationDatum PanelSource(int i) => panels[i].Letter switch
+        {
+            "A" or "B" => new(panels[i].Letter, "screen", panels[i].Title, null, "screen image", "selected_family", "FamilyUserId " + selectedFamily,
+                Values: new Dictionary<string, double?> { ["member proteins"] = selectedProteins, ["stored mean share of the measured signal"] = selectedShare }),
+            "C" => new("C", "screen", panels[i].Title, null, "screen image", "recorded_settings", "settings",
+                Values: settings.Where(setting => Number(setting.Value) != null).ToDictionary(setting => setting.Name, setting => Number(setting.Value))),
+            _ => new("D", "screen", panels[i].Title, null, chartPercent ? "share of the measured signal" : "measured envelope", "results_chart", "Rows",
+                Values: shownBars.SelectMany(bar => new[] { (bar.Label + " | identified", chartPercent ? Share(bar.Identified) : bar.Identified),
+                    (bar.Label + " | de novo", chartPercent ? Share(bar.DeNovo) : bar.DeNovo) }).GroupBy(pair => pair.Item1).ToDictionary(g => g.Key, g => g.First().Item2)),
+        };
+        for (int i = 0; i < panels.Length; i++)
+        {
+            double s = scale[i / 2];
+            double x = i % 2 == 0 ? 0 : Units(i - 1, true) * s + gap, y = i / 2 * (labelBand + rowHeight[0] + gap);
+            double panelWidth = Units(i, true) * s, panelHeight = Units(i, false) * s;
+            figure.Text(x, y + 9, panels[i].Letter, 9, bold: true);
+            figure.Text(x + 10, y + 9, panels[i].Title, 8);
+            using (figure.Source(PanelSource(i)))
+                figure.Image(x, y + labelBand, panelWidth, panelHeight, rendered[panels[i].File].Png, panels[i].Title);
+            figure.Path("M" + P(x) + " " + P(y + labelBand) + "h" + P(panelWidth) + "v" + P(panelHeight) + "h" + P(-panelWidth) + "z",
+                "none", FamilyColours.Neutral("unattributed"), .5);
+            // Numbered callouts in figure type, on the named controls' edges, kept inside the panel.
+            Callout[] anchors = rendered[panels[i].File].Anchors;
+            for (int c = 0; c < anchors.Length; c++)
+            {
+                double cx = Math.Clamp(x + anchors[c].At.X * s + anchors[c].Side * (CalloutRadius + 1), x + CalloutRadius, x + panelWidth - CalloutRadius);
+                double cy = Math.Clamp(y + labelBand + anchors[c].At.Y * s, y + labelBand + CalloutRadius, y + labelBand + panelHeight - CalloutRadius);
+                string number = (c + 1).ToString(CultureInfo.InvariantCulture);
+                using (figure.Source(new PublicationDatum(panels[i].Letter, "callout", number + ", " + panels[i].Callouts[c], null, "callout", "callouts",
+                    panels[i].Letter + "[" + c.ToString(CultureInfo.InvariantCulture) + "]", Cell: "callout " + panels[i].Letter + number)))
+                {
+                    // A badge, not a data marker: a filled round path under its number (circles are markers to the geometry gate).
+                    figure.Path("M" + P(cx - CalloutRadius) + " " + P(cy) + "a" + P(CalloutRadius) + " " + P(CalloutRadius) + " 0 1 0 " + P(2 * CalloutRadius)
+                        + " 0a" + P(CalloutRadius) + " " + P(CalloutRadius) + " 0 1 0 " + P(-2 * CalloutRadius) + " 0z", FamilyColours.PublicationInk);
+                    figure.Text(cx, cy + CalloutPoints * .35, number, CalloutPoints, "middle", FamilyColours.PublicationPaper, bold: true);
+                }
+            }
+        }
+        PublicationFigureFiles files = PublicationFigureWriter.Write(figure, Path.Combine(output, "workflow_175mm"));
+
+        File.Copy(files.Caption, Path.Combine(output, "caption.txt"));
         File.WriteAllText(Path.Combine(output, "workflow-figure.json"), JsonSerializer.Serialize(new
         {
             Project = projectPath, ProjectSha256 = before, ProjectUnchanged = true, SelectedFamilyUserId = selectedFamily,
@@ -311,7 +369,7 @@ internal static partial class ScreenHarness
                 rendered[p.File].ClientWidth, rendered[p.File].PixelWidth, rendered[p.File].PixelHeight,
                 Crops = rendered[p.File].Crops.Select(c => new[] { c.X, c.Y, c.Width, c.Height }),
                 SmallestTextUnits = rendered[p.File].SmallestTextUnits, SmallestTextPoints = rendered[p.File].SmallestTextUnits * scale[i / 2] }),
-            Figure = new[] { files.Svg, files.Png, files.Pdf }.Select(Path.GetFileName),
+            Figure = new[] { files.Svg, files.Png, files.Pdf, files.SourceData, files.SourceStudy, files.LabelKey, files.Caption }.Select(Path.GetFileName),
         }, new JsonSerializerOptions { WriteIndented = true }), new UTF8Encoding(false));
         Console.WriteLine("Workflow figure: " + files.Png);
         return 0;
