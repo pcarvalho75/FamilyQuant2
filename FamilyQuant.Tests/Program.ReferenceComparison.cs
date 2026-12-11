@@ -544,6 +544,28 @@ internal static partial class Program
                 && excludedNarrow.Elements().Any(band => band.Attribute("data-row-family")?.Value == mark.Attribute("data-variant-row")?.Value
                     && double.Parse(mark.Attribute("y")!.Value, CultureInfo.InvariantCulture) > double.Parse(band.Attribute("data-row-top")!.Value, CultureInfo.InvariantCulture)
                     && double.Parse(mark.Attribute("y")!.Value, CultureInfo.InvariantCulture) < double.Parse(band.Attribute("data-row-bottom")!.Value, CultureInfo.InvariantCulture))));
+        bool FullLabelBoxesInsideBand(System.Xml.Linq.XElement svg)
+        {
+            double width = double.Parse(svg.Attribute("viewBox")!.Value.Split(' ')[2], CultureInfo.InvariantCulture);
+            var labels = svg.Elements().Where(mark => mark.Attribute("data-variant-excluded") != null).ToArray();
+            return labels.Length > 0 && labels.All(mark =>
+            {
+                var band = svg.Elements().Single(row => row.Attribute("data-row-family")?.Value == mark.Attribute("data-variant-row")?.Value);
+                double top = double.Parse(band.Attribute("data-row-top")!.Value, CultureInfo.InvariantCulture);
+                double bottom = double.Parse(band.Attribute("data-row-bottom")!.Value, CultureInfo.InvariantCulture);
+                var inside = new System.Windows.Rect(15, top, width - 17, bottom - top); inside.Inflate(-3, -3);
+                double points = double.Parse(mark.Attribute("font-size")!.Value, CultureInfo.InvariantCulture);
+                var text = new System.Windows.Media.FormattedText(mark.Value, CultureInfo.InvariantCulture, System.Windows.FlowDirection.LeftToRight,
+                    new System.Windows.Media.Typeface(new System.Windows.Media.FontFamily("Arial"), System.Windows.FontStyles.Italic,
+                        System.Windows.FontWeights.Normal, System.Windows.FontStretches.Normal), points, System.Windows.Media.Brushes.Black, 1);
+                double x = double.Parse(mark.Attribute("x")!.Value, CultureInfo.InvariantCulture);
+                double baseline = double.Parse(mark.Attribute("y")!.Value, CultureInfo.InvariantCulture);
+                var box = new System.Windows.Rect(x - text.Width / 2, baseline - text.Baseline, text.Width, text.Height);
+                return inside.Contains(box);
+            });
+        }
+        Check("175 mm exclusion's full text box has a 3 pt family-band inset", FullLabelBoxesInsideBand(excludedWide));
+        Check("85 mm exclusion's full two-line box has a 3 pt family-band inset", FullLabelBoxesInsideBand(excludedNarrow));
         var withoutB = Ref("withoutB", "Without B", new[] { ("A", "user:1"), ("B", "user:2") });
         withoutB.Variants.Add(new() { Id = "drop", Name = "A only", Reason = "Map B to unobserved C", Mappings = new() { ["B"] = "user:3" } });
         var dropped = ReferenceComparisonStudy.Expand(withoutB);

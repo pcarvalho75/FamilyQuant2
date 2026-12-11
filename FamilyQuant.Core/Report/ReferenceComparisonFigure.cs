@@ -303,7 +303,9 @@ public static class ReferenceComparisonFigure
             var variantOffsets = new double[variantPlots.Count];
             for (int v = 0; v < variantOffsets.Length; v++)
             {
-                double extent = variantMaps[v].ContainsKey(key) ? 3.15 : narrow ? 7.5 : 4;
+                // Exclusion text needs its full typographic line box, not just its
+                // baseline, plus a visible inset from the family-band boundary.
+                double extent = variantMaps[v].ContainsKey(key) ? 3.15 : narrow ? 11 : 8;
                 variantOffsets[v] = bottom + 1.05 + extent;
                 bottom = variantOffsets[v] + extent;
             }
