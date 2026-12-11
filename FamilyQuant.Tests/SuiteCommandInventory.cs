@@ -8,6 +8,8 @@ internal static class SuiteCommandInventory
 {
     internal static IReadOnlyList<SuiteCommandRule> Entries { get; } =
     [
+        SuiteCommandRule.Covered("--test-ladder-summary", "FamilyQuant.Tests.Program.LadderSummaryTests()"),
+        SuiteCommandRule.Excluded("--ladder-summary", "Read-only arithmetic over selected stored ladder outputs; LadderSummaryTests exercises the native folder/project route with synthetic data in DefaultSuite."),
         SuiteCommandRule.Covered("--test-study-summary", "FamilyQuant.Tests.Program.StudySummaryTests()"),
         SuiteCommandRule.Excluded("--study-summary", "Stored-project arithmetic export; StudySummaryTests exercises its native path with synthetic completed studies in DefaultSuite."),
         SuiteCommandRule.Covered("--test-peptide-sharing", "FamilyQuant.Tests.Program.PeptideSharingTests()"),
