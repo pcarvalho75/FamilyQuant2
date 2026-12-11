@@ -12,19 +12,22 @@ namespace FamilyQuant.Tests;
 internal static partial class Program
 {
     private sealed record QuantifyCloseReading(bool HasButton, string? Caption, bool Displayed, bool HasStyle,
-        int Clicks, bool Closed, bool? ModalResult, bool Offscreen, bool TookFocus);
+        int Clicks, bool Closed, bool? ModalResult, bool Offscreen, bool TookFocus, string Placement);
 
     private static QuantifyCloseReading ReadQuantifyClose(Window window, bool modal)
     {
         window.Left = -30000; window.Top = -30000; window.ShowActivated = false; window.ShowInTaskbar = false;
         window.WindowStartupLocation = WindowStartupLocation.Manual;
         Button? button = window.FindName("ButtonClose") as Button;
-        bool displayed = false, styled = false, closed = false, focused = false;
+        bool displayed = false, styled = false, closed = false, focused = false, offscreen = false;
         int clicks = 0;
+        string placement = "not shown";
         window.Closed += (_, _) => closed = true;
         if (button != null) button.Click += (_, _) => clicks++;
         void CloseFromDisplayedButton()
         {
+            placement = ProofWindowPlacementDetail(window);
+            offscreen = HasProofWindowPlacement(window);
             focused |= window.IsActive || GetForegroundWindow() == new WindowInteropHelper(window).Handle;
             displayed = button?.IsVisible == true && PresentationSource.FromVisual(button) != null;
             styled = button?.Style != null;
@@ -44,7 +47,7 @@ internal static partial class Program
                 if (!closed) throw new InvalidOperationException("The nonmodal Close proof did not finish.");
             }
             return new(button != null, button?.Content as string, displayed, styled, clicks, closed, result,
-                window.Left == -30000 && window.Top == -30000 && !window.ShowActivated && !window.ShowInTaskbar, focused);
+                offscreen, focused, placement);
         }
         finally { if (!closed) window.Close(); }
     }
@@ -78,7 +81,7 @@ internal static partial class Program
                     && (!modal || observed.ModalResult == true), System.Text.Json.JsonSerializer.Serialize(observed));
                 Check(prefix + " Close retains the completed rows and manifest for the caller", window.Computed
                     && ReferenceEquals(window.ResultRows, result.Rows) && ReferenceEquals(window.ResultManifest, result.Manifest));
-                Check(prefix + " proof window stays offscreen without activation or a taskbar entry", observed.Offscreen && !observed.TookFocus);
+                Check(prefix + " proof window stays offscreen without activation or a taskbar entry", observed.Offscreen && !observed.TookFocus, observed.Placement);
             }
         }
         finally { Themes.ThemeManager.Apply(savedTheme); }

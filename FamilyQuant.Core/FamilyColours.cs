@@ -46,6 +46,69 @@ public sealed class FamilyColours
         return index >= 0 ? Neutrals[index] : throw new ArgumentException("Unknown neutral bucket.", nameof(bucket));
     }
 
+    public static double ContrastRatio(string left, string right)
+    {
+        double hi = Math.Max(RelativeLuminance(left), RelativeLuminance(right));
+        double lo = Math.Min(RelativeLuminance(left), RelativeLuminance(right));
+        return (hi + .05) / (lo + .05);
+    }
+
+    public static string TextVariant(string colour)
+    {
+        if (ContrastRatio(colour, PublicationPaper) >= 4.5) return colour;
+        (double l, double a, double b) = Lab(colour);
+        while (l > 0)
+        {
+            l = Math.Max(0, l - 1);
+            string candidate = FromLab(l, a, b);
+            if (ContrastRatio(candidate, PublicationPaper) >= 4.5) return candidate;
+        }
+        return "#000000";
+    }
+
+    private static double RelativeLuminance(string colour)
+    {
+        (double r, double g, double b) = Rgb(colour);
+        return .2126 * Linear(r) + .7152 * Linear(g) + .0722 * Linear(b);
+    }
+
+    private static double Linear(double channel) => channel <= .04045 ? channel / 12.92 : Math.Pow((channel + .055) / 1.055, 2.4);
+
+    private static (double L, double A, double B) Lab(string colour)
+    {
+        (double r, double g, double b) = Rgb(colour);
+        r = Linear(r); g = Linear(g); b = Linear(b);
+        double x = (.4124564 * r + .3575761 * g + .1804375 * b) / .95047;
+        double y = .2126729 * r + .7151522 * g + .0721750 * b;
+        double z = (.0193339 * r + .1191920 * g + .9503041 * b) / 1.08883;
+        double fx = F(x), fy = F(y), fz = F(z);
+        return (116 * fy - 16, 500 * (fx - fy), 200 * (fy - fz));
+    }
+
+    private static string FromLab(double l, double a, double b)
+    {
+        double fy = (l + 16) / 116, fx = fy + a / 500, fz = fy - b / 200;
+        double x = FInverse(fx) * .95047, y = FInverse(fy), z = FInverse(fz) * 1.08883;
+        double r = 3.2404542 * x - 1.5371385 * y - .4985314 * z;
+        double g = -.969256 * x + 1.8760108 * y + .041556 * z;
+        double blue = .0556434 * x - .2040259 * y + 1.0572252 * z;
+        int Channel(double value)
+        {
+            double clipped = Math.Max(0, Math.Min(1, value));
+            double srgb = clipped <= .0031308 ? 12.92 * clipped : 1.055 * Math.Pow(clipped, 1 / 2.4) - .055;
+            return (int)Math.Round(srgb * 255);
+        }
+        return "#" + string.Concat(new[] { r, g, blue }.Select(value => Channel(value).ToString("X2", CultureInfo.InvariantCulture)));
+    }
+
+    private static (double R, double G, double B) Rgb(string colour) => (
+        byte.Parse(colour.Substring(1, 2), NumberStyles.HexNumber, CultureInfo.InvariantCulture) / 255d,
+        byte.Parse(colour.Substring(3, 2), NumberStyles.HexNumber, CultureInfo.InvariantCulture) / 255d,
+        byte.Parse(colour.Substring(5, 2), NumberStyles.HexNumber, CultureInfo.InvariantCulture) / 255d);
+
+    private static double F(double t) => t > 216.0 / 24389.0 ? Math.Cbrt(t) : (841.0 / 108.0) * t + 4.0 / 29.0;
+    private static double FInverse(double t) => t > 6.0 / 29.0 ? t * t * t : (108.0 / 841.0) * (t - 4.0 / 29.0);
+
     /// <summary>Only new families get colours. Existing entries remain even when no longer ranked.</summary>
     public bool Ensure(IEnumerable<FamilyColourRank> completeHeadline)
     {

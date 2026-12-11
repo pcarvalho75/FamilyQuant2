@@ -53,6 +53,15 @@ public sealed class PublicationFigure
     public void Circle(double x, double y, double radius, string fill, string stroke = "none", double width = .8) =>
         marks.Add(new XElement(Svg + "circle", new XAttribute("cx", N(x)), new XAttribute("cy", N(y)), new XAttribute("r", N(radius)),
             new XAttribute("fill", fill), new XAttribute("stroke", stroke), new XAttribute("stroke-width", N(width))));
+    /// <summary>An embedded PNG (a rendered program screen, for example), scaled into the box with its aspect kept.
+    /// The geometry check measures text and shapes, not images.</summary>
+    public void Image(double x, double y, double width, double height, byte[] png, string description)
+    {
+        ArgumentNullException.ThrowIfNull(png);
+        marks.Add(new XElement(Svg + "image", new XAttribute("x", N(x)), new XAttribute("y", N(y)), new XAttribute("width", N(width)),
+            new XAttribute("height", N(height)), new XAttribute("preserveAspectRatio", "xMidYMid meet"),
+            new XAttribute("href", "data:image/png;base64," + Convert.ToBase64String(png)), new XElement(Svg + "desc", description)));
+    }
     public void Path(string path, string fill, string stroke = "none", double width = .8) =>
         marks.Add(new XElement(Svg + "path", new XAttribute("d", path), new XAttribute("fill", fill),
             new XAttribute("stroke", stroke), new XAttribute("stroke-width", N(width)), new XAttribute("stroke-linejoin", "round")));

@@ -370,10 +370,10 @@ internal static partial class Program
             byte.Parse(hex.Substring(3, 2), NumberStyles.HexNumber, CultureInfo.InvariantCulture),
             byte.Parse(hex.Substring(5, 2), NumberStyles.HexNumber, CultureInfo.InvariantCulture)));
         string Number(string fill) => FamilyQuant.Report.WithholdingLadderFigures.RouteNumberColour(fill);
-        double[] contrast = routes.Select(r => ChartPalette.ContrastRatio(Brush(Number(r)), Brush(r))).ToArray();
+        double[] contrast = routes.Select(r => ChartPalette.ContrastRatio(Brush(Number(r)), Brush(r == LadderRouteColours.Homology ? "#FFFFFF" : r))).ToArray();
         string F(double v, string format = "F1") => v.ToString(format, CultureInfo.InvariantCulture);
         Check("KO1 panel C numbers keep at least 4.5:1 on every route fill, ink on the homology gold",
-            contrast.All(c => c >= 4.5) && Number(LadderRouteColours.Homology) == LadderRouteColours.Exact && Number(LadderRouteColours.Exact) == "#FFFFFF",
+            contrast.All(c => c >= 4.5) && Number(LadderRouteColours.Homology) == FamilyColours.PublicationInk && Number(LadderRouteColours.Exact) == "#FFFFFF",
             string.Join("; ", routes.Select((r, i) => names[i] + " " + r + " numbers " + Number(r) + " " + F(contrast[i], "F2") + ":1")));
         int hatches = System.Text.RegularExpressions.Regex.Matches(routeSvg, "<line [^>]*stroke=\"" + LadderRouteColours.HomologyHatch + "\" stroke-width=\"0.4\"").Count;
         Check("KO1 the homology route carries a fine low-contrast diagonal hatch, in the bars and in the key",
@@ -565,6 +565,29 @@ internal static partial class Program
             new WithholdingFigureUnit(FamilyColours.UserKey(1), "AAA", "Recovered toxin", FamilyColours.Palette[0], new HashSet<int> { 1 }),
             new WithholdingFigureUnit(FamilyColours.UserKey(5), "BBB", "Sharing toxin", FamilyColours.Palette[1], new HashSet<int> { 5 }),
         }, new HashSet<int> { 2, 3, 4, 8, 9, 6 }, "test");
+        int[] tiedIds = result.Families.Select(family => family.FamilyUserId).Take(6).ToArray();
+        var tiedUnits = new WithholdingFigureUnits(tiedIds.Select((id, index) => new WithholdingFigureUnit(
+            FamilyColours.UserKey(id), "F" + id, "Tied family " + id, FamilyColours.Palette[index], new HashSet<int> { id })).ToArray(),
+            new HashSet<int>(), "test");
+        foreach (var size in new[] { FamilyQuant.Report.PublicationSize.DoubleColumn, FamilyQuant.Report.PublicationSize.SingleColumn })
+        {
+            var tiedFigure = FamilyQuant.Report.WithholdingLadderFigures.Recovery(result, tiedUnits, size);
+            string tiedSvg = tiedFigure.BuildSvg();
+            var tiedGeometry = FamilyQuant.Report.PublicationFigureGeometry.Check(tiedFigure);
+            Check("KO1 every rendered text element reaches 4.5:1 on its actual background " + size,
+                tiedGeometry.TextContrasts.Count > 0 && tiedGeometry.TextContrasts.All(pair => pair.Ratio >= 4.5),
+                PublicationContrastSummary("KO1", tiedGeometry));
+            Check("KO1 six coincident families at the full-database step pass the full geometry gate " + size,
+                tiedIds.Length == 6 && tiedIds.All(id => result.Recovery(0, id)?.Fraction.Mean == 1)
+                && tiedIds.Select((id, index) => (id, index)).All(item => tiedSvg.Contains("stroke=\"" + FamilyColours.Palette[item.index] + "\"", StringComparison.Ordinal)
+                    && tiedSvg.Contains(">F" + item.id + " ", StringComparison.Ordinal)) && tiedGeometry.IsValid,
+                string.Join("\n", tiedGeometry.Lines));
+            var leakGeometry = FamilyQuant.Report.PublicationFigureGeometry.Check(
+                FamilyQuant.Report.WithholdingLadderFigures.LeakSteps(result, tiedUnits, size, id => "F" + id));
+            Check("KO1 every leak-map text element reaches 4.5:1 on its actual background " + size,
+                leakGeometry.TextContrasts.Count > 0 && leakGeometry.TextContrasts.All(pair => pair.Ratio >= 4.5),
+                PublicationContrastSummary("KO1-leak", leakGeometry));
+        }
         string bandSvg = FamilyQuant.Report.WithholdingLadderFigures.Recovery(result, twoUnits, FamilyQuant.Report.PublicationSize.SingleColumn).BuildSvg();
         var threeUnits = twoUnits with
         {

@@ -36,7 +36,8 @@ public static partial class WithholdingLadderFigures
             for (int r = 0; r < rows.Count; r++)
             {
                 var row = rows[r]; double y = top + 29 + r * rowHeight;
-                if (narrow || index == 0) figure.Text(left - 5, y + .72 * rowHeight, row.Label, font, "end", row.Colour);
+                if (narrow || index == 0) figure.Text(left - 5, y + .72 * rowHeight, row.Label, font, "end",
+                    row.Pooled ? FamilyColours.PublicationMuted : FamilyColours.TextVariant(row.Colour));
                 var values = WithholdingLadder.UnitLeak(result, step, row.Members, row.Pooled);
                 for (int c = 0; c < columns.Length; c++)
                 {
@@ -50,7 +51,7 @@ public static partial class WithholdingLadderFigures
                     figure.Path("M " + N(x) + " " + N(y) + " h " + N(cell) + " v " + N(rowHeight) + " h " + N(-cell) + " Z",
                         fill, FamilyColours.PublicationPaper, .6);
                     string text = value is null ? "n/a" : WithholdingLadder.CellPercent(value);
-                    figure.Text(x + cell / 2, y + .72 * rowHeight, text, font, "middle", strength > .7 ? Paper : FamilyColours.PublicationInk);
+                    figure.Text(x + cell / 2, y + .72 * rowHeight, text, font, "middle", HeatNumberColour(fill));
                     figure.TagLast(row.Key, row.Label, value?.ToString("R", CultureInfo.InvariantCulture) ?? "unavailable", result.RuleKey);
                 }
             }

@@ -256,6 +256,15 @@ internal static partial class Program
                 cell.Value == expected && (leak < .25 || fill == FamilyColours.Palette[1]) && (leak >= .25 || fill != FamilyColours.Palette[1]),
                 cell.Value + " " + fill);
         }
+        var brightUnits = units with { Units = new[] { units.Units[0] with { Colour = FamilyColours.Palette[3] } } };
+        foreach (var size in new[] { Report.PublicationSize.SingleColumn, Report.PublicationSize.DoubleColumn })
+        {
+            var comparison = Report.WithholdingLadderFigures.RuleComparison(Leaking("before", .25), Leaking("after", .25), brightUnits, 1, size);
+            var contrast = Report.PublicationFigureGeometry.Check(comparison);
+            Check("LX1 merged before-after labels and warm cells pass measured contrast and geometry " + size,
+                contrast.IsValid && contrast.TextContrasts.Count > 0 && contrast.TextContrasts.All(pair => pair.Ratio >= 4.5),
+                string.Join("\n", contrast.Lines));
+        }
         Check("LX1 comparison caption names the half-overlap rule and stored position release",
             WithholdingLadder.RuleComparisonCaption(hr1, aOnly, 1).Contains("50%", StringComparison.Ordinal)
             && WithholdingLadder.RuleComparisonCaption(hr1, aOnly, 1).Contains("fixture-release", StringComparison.Ordinal));
