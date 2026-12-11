@@ -580,6 +580,7 @@ internal static partial class Program
             && WithholdingLadder.FamilyFigureName(twins, new QuantManifest(), 22) == "Twin toxin (P0DTW2)",
             WithholdingLadder.FamilyFigureName(curation, manifest, 3) + " / " + WithholdingLadder.FamilyFigureName(twins, new QuantManifest(), 22));
         LadderRouteColourTests(bandSvg);
+        LeakDetailTests();
         // KO1-fig5: a column is left out only when every cell of its map is exactly 0, the same rule for shared and contaminants.
         var oneUnit = new WithholdingFigureUnits(new[]
         {

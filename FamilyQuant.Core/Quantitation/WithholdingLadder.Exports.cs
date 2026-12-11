@@ -97,6 +97,92 @@ namespace FamilyQuant
         private static string N(int value) => CsvFormatting.Number(value);
         private static string N(int? value) => value is int v ? N(v) : string.Empty;
 
+        /// <summary>KO1-leak: a family enters the leak-detail table when its leak to other families reaches this share of
+        /// its full-database family-unique signal at a step under either rule; the maps letter the same leaks.</summary>
+        public const double LeakDetailFloor = .01;
+
+        /// <summary>A leak resting on this many distinct sequences or fewer lists each one.</summary>
+        public const int LeakDetailListedSequences = 10;
+
+        private static readonly string[] LeakDetailColumns =
+        {
+            "row", "step", "step_label", "rule", "source_family_user_id", "source_family", "source_full_share_mean", "source_full_share_sd",
+            "leak_to_other_families_mean", "leak_to_other_families_sd", "destination_family_user_id", "destination_family",
+            "destination_share_mean", "destination_share_sd", "identified_representatives", "de_novo_representatives", "distinct_sequences",
+            "shared_pfam", "shared_pfam_ids", "sequence", "window_length", "identities", "route", "destination_accessions", "destination_window",
+        };
+
+        private static IEnumerable<(WithholdingLadderResult Rule, string Name)> Rules(WithholdingLadderResult result) =>
+            new[] { (result.WithoutMinimumLength, RuleName(null)), (result, RuleName(result.MinimumHomologyLength)) }
+                .Where(r => r.Item1 != null).Select(r => (r.Item1!, r.Item2));
+
+        /// <summary>KO1-leak: the families whose leak to other families reaches <see cref="LeakDetailFloor"/> at a step under
+        /// either homology rule, largest leak first.</summary>
+        public static IReadOnlyList<int> LeakDetailSources(WithholdingLadderResult result)
+        {
+            ArgumentNullException.ThrowIfNull(result);
+            var largest = new Dictionary<int, double>();
+            foreach (var (rule, _) in Rules(result))
+                foreach (WithholdingFamily family in rule.Families)
+                    foreach (WithholdingStep step in rule.Plan.Steps.Skip(1))
+                    {
+                        double leak = UnitLeak(rule, step.Index, new HashSet<int> { family.FamilyUserId }, pooledOthers: false)[1].Mean ?? 0;
+                        if (leak >= LeakDetailFloor) largest[family.FamilyUserId] = Math.Max(largest.GetValueOrDefault(family.FamilyUserId), leak);
+                    }
+            return largest.OrderByDescending(p => p.Value).ThenBy(p => p.Key).Select(p => p.Key).ToList();
+        }
+
+        /// <summary>The Pfam accessions two families share in stored evidence, as LO1 intersects them (ordinal, ordered);
+        /// null when either family has no Pfam accession on record.</summary>
+        public static IReadOnlyList<string>? SharedPfam(WithholdingLadderResult result, int a, int b)
+        {
+            ArgumentNullException.ThrowIfNull(result);
+            if (!result.FamilyPfam.TryGetValue(a, out string[]? first) || !result.FamilyPfam.TryGetValue(b, out string[]? second)
+                || first.Length == 0 || second.Length == 0) return null;
+            return first.Intersect(second, StringComparer.Ordinal).Order(StringComparer.Ordinal).ToArray();
+        }
+
+        /// <summary>The leak-detail rows: per source family, rule and step a "source" row (its full-database share of the
+        /// measured signal and its leak to other families), then a "destination" row per receiving family (its share of the
+        /// source's signal, the representatives and distinct sequences behind it, shared Pfam domains) and, when the leak
+        /// rests on <see cref="LeakDetailListedSequences"/> distinct sequences or fewer, a "sequence" row for each.</summary>
+        private static IEnumerable<IReadOnlyList<string>> LeakDetailRows(WithholdingLadderResult result)
+        {
+            var steps = result.Plan.Steps;
+            foreach (int x in LeakDetailSources(result))
+                foreach (var (rule, name) in Rules(result))
+                {
+                    WithholdingStatistic? fullShare = rule.CompositionSummary.FirstOrDefault(c => c.Step == 0 && c.FamilyUserId == x)?.FullShare;
+                    foreach (WithholdingStep step in steps.Skip(1))
+                    {
+                        WithholdingStatistic leak = UnitLeak(rule, step.Index, new HashSet<int> { x }, pooledOthers: false)[1];
+                        string[] Row(string kind) => new[] { kind, N(step.Index), step.Label, name, N(x), Label(result, x), R(fullShare?.Mean),
+                            R(fullShare?.StandardDeviation), R(leak.Mean), R(leak.StandardDeviation) };
+                        yield return Row("source").Concat(Enumerable.Repeat(string.Empty, LeakDetailColumns.Length - 10)).ToArray();
+                        foreach (WithholdingLeakSummary to in rule.LeakSummary.Where(s => s.Step == step.Index && s.FromFamily == x
+                                && s.ToFamily is int y && y != x && (s.Fraction.Mean ?? 0) > 0)
+                            .OrderByDescending(s => s.Fraction.Mean).ThenBy(s => s.ToFamily))
+                        {
+                            int y = to.ToFamily!.Value;
+                            List<WithholdingLeakPeptide> peptides = rule.LeakPeptides.Where(p => p.Step == step.Index && p.FromFamily == x && p.ToFamily == y)
+                                .OrderByDescending(p => p.Signal).ThenBy(p => p.Sequence, StringComparer.Ordinal).ThenBy(p => p.Route, StringComparer.Ordinal).ToList();
+                            int distinct = peptides.Select(p => p.Sequence).Distinct(StringComparer.Ordinal).Count();
+                            IReadOnlyList<string>? shared = SharedPfam(result, x, y);
+                            string[] destination = Row("destination").Concat(new[] { N(y), Label(result, y), R(to.Fraction.Mean), R(to.Fraction.StandardDeviation),
+                                N(peptides.Sum(p => p.IdentifiedRepresentatives)), N(peptides.Sum(p => p.DeNovoRepresentatives)), N(distinct),
+                                shared == null ? "no Pfam on record" : shared.Count > 0 ? "yes" : "no", string.Join(" ", shared ?? Array.Empty<string>()) }).ToArray();
+                            yield return destination.Concat(Enumerable.Repeat(string.Empty, LeakDetailColumns.Length - destination.Length)).ToArray();
+                            if (distinct > LeakDetailListedSequences) continue;
+                            foreach (WithholdingLeakPeptide p in peptides)
+                                yield return Row("sequence").Concat(new[] { N(y), Label(result, y), string.Empty, string.Empty,
+                                    N(p.IdentifiedRepresentatives), N(p.DeNovoRepresentatives), string.Empty, string.Empty, string.Empty,
+                                    p.Sequence, N(p.WindowLength), p.Identities is int i ? N(i) + " of " + N(p.WindowLength) : "not found again", p.Route,
+                                    string.Join(" ", p.DestinationAccessions), p.DestinationWindow }).ToArray();
+                        }
+                    }
+                }
+        }
+
         /// <summary>Every readout as a table. Numbers are round-trip invariant; fractions are of the stated base.</summary>
         public static IReadOnlyList<ExportTable> Tables(WithholdingLadderResult result)
         {
@@ -188,6 +274,9 @@ namespace FamilyQuant
                     RuleFullDatabase(result).Select(c => (IReadOnlyList<string>)new[] { c.Run, c.Part, N(c.Family), FamilyLabel(c.Family),
                         R(c.Without), R(c.With), R(c.ChangePoints) }).ToArray()),
 
+                new("leak_detail.csv", "Leak detail: every family whose leak to other families reaches 1% at a step under either homology rule, "
+                    + "its destinations, the peptides behind each leak and shared Pfam domains", LeakDetailColumns, LeakDetailRows(result).ToArray()),
+
                 new("coherence.csv", "Subcompositional coherence: Aitchison distance between the full and step subcompositions",
                     new[] { "step", "step_label", "run", "families_at_both", "families_lost", "aitchison_distance" },
                     result.Coherence.Select(c => (IReadOnlyList<string>)new[] { N(c.Step), StepLabel(c.Step), c.Run, N(c.FamiliesAtBoth),
@@ -226,6 +315,7 @@ namespace FamilyQuant
             Add("rule", "Attribution rules", "Rule definitions", Get("rule_definitions.csv"));
             Add("rule", "Attribution rules", "Rule position coverage", Get("rule_position_coverage.csv"));
             Add("rule", "Attribution rules", "Rule position sources", Get("rule_position_sources.csv"));
+            Add("leak-detail", "Leak detail", "Leak detail", Get("leak_detail.csv"));
             var document = new ReportDocument { Title = "Withholding ladder", Sections = sections };
             return ReportSupplementWorkbook.BuildBytes(document, sheets);
         }

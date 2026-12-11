@@ -37,6 +37,8 @@ public static partial class WithholdingLadder
                 + " (" + source + "). " + SharedDomainCaption(result);
             results.Add(result);
         }
+        var pfam = FamilyPfam(curation, results);
+        foreach (var result in results) result.FamilyPfam = pfam;
         var primary = results[^1];
         primary.RuleRuns = results; primary.WithoutMinimumLength = results[0];
         return primary;

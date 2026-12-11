@@ -125,6 +125,40 @@ internal static partial class Program
             && Homology.HomologyDefaults.ForStoredMapping(legacy).MinimumHomologyLength == null
             && Homology.HomologyDefaults.ForStoredMapping(null).MinimumHomologyLength == null,
             recorded?.Method ?? "no provenance");
+        // HR1-fix: a sensitivity variant records the minimum its numbers used (FQRevK), and its numbers use it.
+        var sensitivitySource = new QuantManifest
+        {
+            IsotopeCount = 6, MinPointsForQuant = 3, Ppm = 10, Ms1Tolerance = 2,
+            PerRunTic = new() { ["hr_run_01.raw"] = 1000, ["hr_run_02.raw"] = 1000 },
+            ScientificInputFingerprints = new() { ["raw"] = new string('B', 64) },
+            FamilyMapping = recorded,
+        };
+        FamilySensitivityResult sensitivityStudy = FamilySensitivityStudy.Build(rows, sensitivitySource, curation);
+        FamilySensitivityVariant variant = sensitivityStudy.Variants.Single();
+        double? familyTwo = variant.Policies.Single(p => p.Policy == SharedPeptidePolicy.FamilyUnique).Families.SingleOrDefault(f => f.FamilyUserId == 2)?.Signal;
+        Check("HR1 a sensitivity variant records the minimum homology length its numbers used, and the numbers use it",
+            variant.Mapping?.MinimumHomologyLength == 7 && variant.Mapping.Method == recorded!.Method && familyTwo == 26,
+            (variant.Mapping?.MinimumHomologyLength?.ToString(System.Globalization.CultureInfo.InvariantCulture) ?? "none") + "; family 2 signal " + familyTwo);
+        // HR1-fix: the spectrum table's re-join, when no current attribution can be reused, follows the recorded mapping:
+        // with the stored score tier a de novo peptide contained in A and 9 of 10 like B is A's alone; without it, shared.
+        var pair = new FamilyClusterFile { MyExtendedFastaItems = new List<FastaItemExtended>
+        {
+            new() { SequenceIdentifier = "sp|Q0RJ01|A", Sequence = "MAACDEFGHMNPPPPPP", UserID = 1 },
+            new() { SequenceIdentifier = "sp|Q0RJ02|B", Sequence = "MAACDEFGHMNWPPPPP", UserID = 2 },
+        } };
+        var pairQuant = new List<QuantRow> { new() { Side = NativeQuantFractions.SideDeNovo, Run = "hr_run_01.raw", Scan = 1, Charge = 2, PrecursorMz = 600,
+            Sequence = "ACDEFGHMNP", IsotopeAreas = new[] { 1.0 }, EnvelopeSum = 1 } };
+        var tier = new Homology.HomologyScienceOptions { QueryRole = Homology.HomologyQueryRole.DeNovo,
+            ScoreTier = new Homology.HomologyScoreTierOptions { Enabled = true, MaximumPamScoreDrop = 0 } };
+        string Rejoined(FamilyMappingProvenance? mapping)
+        {
+            var spectra = new List<SpectrumComparisonRow> { new() { QuantSide = NativeQuantFractions.SideDeNovo, QuantSequence = "ACDEFGHMNP" } };
+            string? note = ShellProjectOperations.RefreshSpectrumFamilies(spectra, new QuantManifest { FamilyMapping = mapping }, pair, pairQuant, () => null, null);
+            return (note ?? "") + spectra[0].FamilyUserIds;
+        }
+        string tiered = Rejoined(FamilyEnvelopeQuant.ProvenanceForScience(pair, .8, tier, 7)), untiered = Rejoined(FamilyEnvelopeQuant.ProvenanceForScience(pair, .8, null, 7));
+        Check("HR1 the spectrum re-join reads the recorded mapping: its score tier and minimum length, not the identity alone",
+            tiered == "1" && untiered != "1" && untiered.Contains('2'), "tiered " + tiered + "; without the tier " + untiered);
         var manifestWithDeNovo = new QuantManifest { DeNovoScoreDistribution = new DeNovoScoreDistribution { MinLength = 9 } };
         Check("HR1 a project's stored de novo minimum length is the one the ladder reads when its mapping recorded none",
             Homology.HomologyDefaults.StoredDeNovoMinimumLength(manifestWithDeNovo) == 9
