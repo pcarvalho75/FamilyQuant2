@@ -285,8 +285,7 @@ namespace FamilyQuant.Evidence
                 release = currentRelease;
                 if (cache != null && saved == null) await cache.StoreAsync(url, body, null, cancellationToken).ConfigureAwait(false);
                 var featureSource = Positions.ProteinPositionFetcher.Source("UniProt", currentRelease,
-                    Endpoint + string.Join(",", batch), body);
-                featureSource.RetrievedAtUtc = cache?.RetrievedAtUtc ?? options?.UtcNow() ?? featureSource.RetrievedAtUtc;
+                    Endpoint + string.Join(",", batch), body, cache?.RetrievedAtUtc ?? options?.UtcNow());
                 foreach (var evidence in parsed.Values.Distinct())
                     if (evidence.Positions != null) evidence.Positions.FeatureSource = featureSource;
             }
