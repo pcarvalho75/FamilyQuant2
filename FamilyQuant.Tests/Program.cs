@@ -348,6 +348,7 @@ namespace FamilyQuant.Tests
             suite.AddWithApplication(() => ProteinDomainsTests(workDir));
             suite.Add(() => EvidenceStorageTests(workDir));
             suite.Add(() => DomainPositionTests(Path.Combine(workDir, "domain-positions")));
+            suite.Add(() => DomainPositionFetchTests());
             suite.Add(() => PanelSpreadsheetTests(Path.Combine(workDir, "panel-spreadsheet")));
             suite.Add(() => PanelImportGracefulTests(Path.Combine(workDir, "panel-import-graceful")));
             suite.Add(() => PanelImportSeveralTests(Path.Combine(workDir, "panel-import-several")));

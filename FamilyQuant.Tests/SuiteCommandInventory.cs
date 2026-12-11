@@ -404,6 +404,8 @@ internal static class SuiteCommandInventory
         SuiteCommandRule.Covered("--test-dispatch", "FamilyQuant.Tests.Program.CommandRegistryTests()"),
         SuiteCommandRule.Covered("--test-document", "FamilyQuant.Tests.Program.CuratedAttributionTests()", "FamilyQuant.Tests.Program.RecordedDenominatorTests(System.String)", "FamilyQuant.Tests.Program.RoundTripTests(System.String)", "FamilyQuant.Tests.Program.ScoreTests()"),
         SuiteCommandRule.Covered("--test-domain-positions", "FamilyQuant.Tests.Program.DomainPositionTests(System.String)"),
+        SuiteCommandRule.Covered("--test-domain-position-fetch", "FamilyQuant.Tests.Program.DomainPositionFetchTests()"),
+        SuiteCommandRule.Excluded("--fetch-domain-positions", "POS1 fetches InterPro positions for a selected saved project into a fresh output (network); DomainPositionFetchTests covers it with a stubbed provider."),
         SuiteCommandRule.Covered("--test-effective-panel-families", "FamilyQuant.Tests.Program.EffectivePanelFamiliesTests(System.String)"),
         SuiteCommandRule.Covered("--test-evidence-coverage", "FamilyQuant.Tests.Program.EvidenceCoverageTests()"),
         SuiteCommandRule.Covered("--test-evidence-coverage-ui", "FamilyQuant.Tests.Program.EvidenceCoverageUiTests(System.String)"),
