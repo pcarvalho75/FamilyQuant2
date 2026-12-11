@@ -3,6 +3,7 @@ using System.Collections.Generic;
 using System.Globalization;
 using System.Linq;
 using System.Text;
+using FamilyQuant.Report;
 
 namespace FamilyQuant.Evidence
 {
@@ -26,19 +27,19 @@ namespace FamilyQuant.Evidence
         /// <summary>The evidence exports a report bundle carries: the audit of the applied grouping, one row per
         /// protein placed with its reason (an "Added by hand" reason carries the user's note), when a recipe
         /// placed any protein; nothing otherwise.</summary>
-        public static IReadOnlyList<(string File, string Csv)> ReportFiles(FamilyClusterFile file)
+        public static IReadOnlyList<(string File, ReportCsvContent Csv)> ReportFiles(FamilyClusterFile file)
         {
             ArgumentNullException.ThrowIfNull(file);
             return file.EvidenceRecipe?.Assignments.Count > 0
-                ? new[] { (ReportAuditFile, BuildAuditCsv(file)) } : Array.Empty<(string, string)>();
+                ? new[] { (ReportAuditFile, BuildAuditCsv(file)) } : Array.Empty<(string, ReportCsvContent)>();
         }
 
         /// <summary>The proteins the stored recipe placed, by family number and then locus; empty with no recipe.</summary>
-        public static string BuildAuditCsv(FamilyClusterFile file)
+        public static ReportCsvContent BuildAuditCsv(FamilyClusterFile file)
         {
-            var csv = new StringBuilder(string.Join(",", AuditColumns.Select(Field)) + "\r\n");
+            using var csv = new ReportCsvBuilder(string.Join(",", AuditColumns.Select(Field)) + "\r\n");
             EvidenceRecipe? recipe = file.EvidenceRecipe;
-            if (recipe == null) return csv.ToString();
+            if (recipe == null) return csv.Complete();
             IReadOnlyList<string> scope = recipe.Options.ScopeTerms;
             foreach (EvidenceAssignment a in recipe.Assignments.OrderBy(a => a.FamilyId).ThenBy(a => a.Identifier, StringComparer.Ordinal))
             {
@@ -60,7 +61,7 @@ namespace FamilyQuant.Evidence
                     EvidenceClassifier.IsInScope(evidence, scope) ? "yes" : "no", evidence?.FamilyAnnotation ?? string.Empty,
                 }.Select(Field))).Append("\r\n");
             }
-            return csv.ToString();
+            return csv.Complete();
         }
 
         private static string YesNo(bool? value) => value == null ? string.Empty : value.Value ? "yes" : "no";

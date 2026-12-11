@@ -583,6 +583,7 @@ internal static class SuiteCommandInventory
         SuiteCommandRule.Covered("--test-report-study-boundary", "FamilyQuant.Tests.Program.ReportStudyBoundaryTests()"),
         SuiteCommandRule.Covered("--test-report-study-figures", "FamilyQuant.Tests.Program.ReportStudyFigureTests(System.String)"),
         SuiteCommandRule.Covered("--test-report-supplement", "FamilyQuant.Tests.Program.ReportSupplementTests(System.String[])"),
+        SuiteCommandRule.Covered("--test-report-table-streaming", "FamilyQuant.Tests.Program.ReportTableStreamingTests(System.Boolean)"),
         SuiteCommandRule.Excluded("--test-report-supplement-excel", "Requires installed native Excel COM automation and previously generated culture-specific workbook files; run as a separate integration check."),
         SuiteCommandRule.Covered("--test-report-table-sheets", "FamilyQuant.Tests.Program.ReportTableSheetTests(System.String)"),
         SuiteCommandRule.Covered("--test-report-threshold", "FamilyQuant.Tests.Program.ReportThresholdTests()"),

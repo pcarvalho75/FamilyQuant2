@@ -25,7 +25,10 @@ public static class ReportSupplementLayout
         ["findings-numbers"] = ReportFindings.CsvFile,
     };
 
-    public static ReportSupplementLayoutResult Apply(ReportDocument source, IReadOnlyDictionary<string, string> csvExports)
+    public static ReportSupplementLayoutResult Apply(ReportDocument source, IReadOnlyDictionary<string, string> csvExports) =>
+        Apply(source, csvExports.ToDictionary(pair => pair.Key, pair => ReportCsvContent.From(pair.Value), StringComparer.Ordinal));
+
+    public static ReportSupplementLayoutResult Apply(ReportDocument source, IReadOnlyDictionary<string, ReportCsvContent> csvExports)
     {
         var sheets = new List<ReportSupplementSheet>();
         var listSheets = new List<ReportSupplementSheet>();
@@ -37,7 +40,7 @@ public static class ReportSupplementLayout
             {
                 if (block is not ReportTable table || !MoveToWorkbook(table)) return block;
                 ReportTable full = table;
-                if (TableFiles.TryGetValue(table.Id, out string? file) && csvExports.TryGetValue(file, out string? csv))
+                if (TableFiles.TryGetValue(table.Id, out string? file) && csvExports.TryGetValue(file, out ReportCsvContent? csv))
                 {
                     full = ReportCsvTable.Build(table.Id, table.Title, csv, table.Caption);
                     usedFiles.Add(file);

@@ -682,6 +682,7 @@ namespace FamilyQuant.Tests
             suite.AddWithApplication(() => RunReportSelectionTests());
             suite.Add(() => ReportSupplementTests(new[] { "--test-report-supplement",
                 Path.Combine(workDir, "report-workbook-" + Guid.NewGuid().ToString("N")) }));
+            suite.Add(() => ReportTableStreamingTests(false));
             suite.AddWithApplication(() => J34dTests());
             suite.AddWithApplication(() => K16LayoutTests());
             suite.Section("Native fixture processes and UI lifetime");

@@ -371,7 +371,7 @@ public sealed partial class CurationQuantitationViewModel : ScreenViewModel
 
     /// <summary>The family composition the Full XIC column stands on, as CSV, or null without a full XIC.
     /// Public so the export is testable without a file dialog.</summary>
-    public string? FullXicCompositionCsv()
+    public FamilyQuant.Report.ReportCsvContent? FullXicCompositionCsv()
     {
         RefreshFullXicShares();
         if (!HasFullXic || fullXicResult == null) return null;

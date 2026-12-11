@@ -6,7 +6,11 @@ using System.Linq;
 
 namespace FamilyQuant.Report;
 
-public sealed record ReportResultPacket(IReadOnlyList<ReportSection> Sections, IReadOnlyDictionary<string, string> CsvExports);
+public sealed record ReportResultPacket(IReadOnlyList<ReportSection> Sections, IReadOnlyDictionary<string, ReportCsvContent> CsvExports)
+{
+    public ReportResultPacket(IReadOnlyList<ReportSection> sections, IReadOnlyDictionary<string, string> exports)
+        : this(sections, exports.ToDictionary(pair => pair.Key, pair => ReportCsvContent.From(pair.Value), StringComparer.Ordinal)) { }
+}
 
 /// <summary>Draft results from existing program exports. Missing new studies remain explicit.</summary>
 public static class ReportCurrentResults
@@ -15,11 +19,11 @@ public static class ReportCurrentResults
         SharedPeptidePolicy policy = SharedPeptidePolicy.FamilyUnique, FamilyReportThresholdResult? grouping = null,
         IReadOnlyDictionary<int, string>? familyLabels = null, IReadOnlySet<int>? contaminantFamilyIds = null)
     {
-        var exports = new SortedDictionary<string, string>(StringComparer.Ordinal);
+        var exports = new SortedDictionary<string, ReportCsvContent>(StringComparer.Ordinal);
         var results = new List<ReportBlock>(); var quality = new List<ReportBlock>();
         var sensitivity = new List<ReportBlock>(); var gap = new List<ReportBlock>();
         var supplement = new List<ReportBlock>(); var summary = new List<ReportBlock>();
-        ReportTable Export(string id, string title, string file, string csv, string caption, params string[] columns)
+        ReportTable Export(string id, string title, string file, ReportCsvContent csv, string caption, params string[] columns)
         {
             exports.Add(file, csv);
             return ReportCsvTable.Build(id, title, csv, caption, columns);
@@ -62,7 +66,7 @@ public static class ReportCurrentResults
             }
         }
         else results.Add(new ReportParagraph("composition-unavailable", "Family composition: not computed in this project."));
-        string runCsv = AnalyticsCsv.BuildSummaryCsv(data.Fractions, data.Grouped);
+        ReportCsvContent runCsv = AnalyticsCsv.BuildSummaryCsv(data.Fractions, data.Grouped);
         results.Add(Export("signal-summary", "Signal recovery by run", "signal_by_run.csv", runCsv,
             "Fractions use each run's recorded RAW TIC. Primary recovery and M+0 sensitivity have distinct signal bases. The grouped row pools signal and TIC rather than averaging fractions.",
             "run", "grouped", "recovered_fraction_reference_calibrated", "recovered_fraction_m0", "resolved_isotope_series_fraction_diagnostic")
@@ -86,7 +90,7 @@ public static class ReportCurrentResults
         var world = manifest.FamilyWorldResult?.ForLength(manifest.DatabaseGapMinimumTagLength ?? FamilyWorldOptions.DefaultMinimumTagLength);
         if (world != null)
         {
-            string csv = world.BuildCsv();
+            ReportCsvContent csv = world.BuildCsv();
             quality.Add(ReportWordMembership.FilterWorld(Export("quality-family-world", "UniProt families support and rates", "family_world_rates.csv", csv,
                 "Decoy ratio is decoy signal divided by credited signal. Right rate is correct known credits divided by known credits and remains unavailable below the stored evidence floor.",
                 "family", "decoy_rate", "known_credited", "known_credited_true", "right_rate", "evidence")
@@ -125,7 +129,7 @@ public static class ReportCurrentResults
 
     // Preserve the original audit verbatim, then expose the two stored source counts as integer cells.
     // Empty denominators keep raw PSM counts distinct from precursor-qualified agreement rates.
-    private static string ConcordanceAuditCsv(IdentificationConcordanceSummary summary) =>
+    private static ReportCsvContent ConcordanceAuditCsv(IdentificationConcordanceSummary summary) =>
         IdentificationConcordanceStudy.BuildCsv(summary)
         + "PatternLab_vs_PEAKS_database,patternlab_psm_rows," + summary.PatternLabPsmRows.ToString(CultureInfo.InvariantCulture)
         + ",,\"Stored PatternLab database-search PSM rows; source audit only, not a comparable-pair denominator\"\n"

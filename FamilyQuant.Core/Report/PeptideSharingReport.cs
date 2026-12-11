@@ -35,11 +35,11 @@ public static class PeptideSharingReport
             : s.DisplayName));
     }
 
-    public static string Csv(PeptideSharingResult study, IReadOnlyDictionary<int, string> labels)
+    public static ReportCsvContent Csv(PeptideSharingResult study, IReadOnlyDictionary<int, string> labels)
     {
         if (study.FormatVersion != PeptideSharingStudy.CurrentFormatVersion)
             throw new InvalidDataException("Refresh the peptide-sharing study with the current FamilyQuant build before reporting assignment conflicts and fallback parity.");
-        var text = new StringBuilder();
+        using var text = new ReportCsvBuilder();
         void Row(IEnumerable<string> values) => text.AppendJoin(',', values.Select(CsvFormatting.AlwaysQuoted)).Append('\n');
         Row(Columns);
         var closure = ClosedDisplays(study);
@@ -75,19 +75,19 @@ public static class PeptideSharingReport
                 foreach (var reading in series.Runs) Emit("Per run", reading.Run, reading.Numerator, reading.Base, reading.Fraction, null);
             }
         }
-        return text.ToString();
+        return text.Complete();
     }
 
     /// <summary>Study-constant texts, once per export. Field keys keep the former column names.</summary>
-    public static string ProvenanceCsv(PeptideSharingResult study)
+    public static ReportCsvContent ProvenanceCsv(PeptideSharingResult study)
     {
-        var text = new StringBuilder();
+        using var text = new ReportCsvBuilder();
         void Row(string field, string value) => text.Append(CsvFormatting.AlwaysQuoted(field)).Append(',').Append(CsvFormatting.AlwaysQuoted(value)).Append('\n');
         Row("field", "value");
         Row("definition", study.Method);
         Row("homology_source", study.DeNovoHitSource);
         Row("attribution_source", study.FamilyAttributionSource);
-        return text.ToString();
+        return text.Complete();
     }
 
     private static Dictionary<(string Basis, string Statistic, string Run, string Metric), string> ClosedDisplays(PeptideSharingResult study)
@@ -125,7 +125,7 @@ public static class PeptideSharingReport
             .ThenByDescending(s => s.FamilyUserId.HasValue ? ranks.GetValueOrDefault(s.FamilyUserId.Value) : 0).ThenBy(s => s.FamilyUserId);
     }
 
-    public static ReportTable Summary(string csv)
+    public static ReportTable Summary(ReportCsvContent csv)
     {
         var table = ReportCsvTable.Build(Id, Title, csv,
             "PSM only is the headline. PSM and de novo is supplementary. Percentage values use each run's measured envelope base; their sample SD is in percentage points. " +
@@ -135,15 +135,15 @@ public static class PeptideSharingReport
         return table with
         {
             Columns = new[] { "Base", "Population / family", "Rule", "Mean / pooled", "Sample SD", "Runs" },
-            Rows = table.Rows.Where(r => r[3] != "Per run").Select(r => (IReadOnlyList<string>)new[]
-                { r[0], r[1] + (r[3] == "Across runs" ? " across runs" : ""), r[2] + " (" + r[5] + ")", r[4], r[6], r[7] }).ToArray(),
+            Rows = ReportDiskRows.Create(table.Rows.Where(r => r[3] != "Per run").Select(r => (IReadOnlyList<string>)new[]
+                { r[0], r[1] + (r[3] == "Across runs" ? " across runs" : ""), r[2] + " (" + r[5] + ")", r[4], r[6], r[7] })),
         };
     }
 
     public static ReportResultPacket Apply(ReportResultPacket original, PeptideSharingResult study, IReadOnlyDictionary<int, string> labels)
     {
-        string csv = Csv(study, labels);
-        var exports = new Dictionary<string, string>(original.CsvExports, StringComparer.Ordinal)
+        ReportCsvContent csv = Csv(study, labels);
+        var exports = new Dictionary<string, ReportCsvContent>(original.CsvExports, StringComparer.Ordinal)
         {
             [CsvFile] = csv,
             [ProvenanceFile] = ProvenanceCsv(study),
@@ -166,11 +166,11 @@ public static class PeptideSharingReport
         var layout = ReportSupplementLayout.Apply(new ReportDocument { Title = Title, Sections = packet.Sections }, packet.CsvExports);
         var sheets = ReportTableSupplements.Complete(layout.Document, layout.Sheets);
         var utf8 = new UTF8Encoding(false);
-        File.WriteAllText(Path.Combine(outputDirectory, CsvFile), packet.CsvExports[CsvFile], utf8);
-        File.WriteAllText(Path.Combine(outputDirectory, ProvenanceFile), packet.CsvExports[ProvenanceFile], utf8);
+        packet.CsvExports[CsvFile].WriteTo(Path.Combine(outputDirectory, CsvFile));
+        packet.CsvExports[ProvenanceFile].WriteTo(Path.Combine(outputDirectory, ProvenanceFile));
         WordReportWriter.Write(word, layout.Document);
         ReportSupplementWorkbook.Write(ReportSupplementWorkbook.PathForReport(word), layout.Document, sheets);
-        var html = HtmlReportPayloadBuilder.Build(layout.Document, sheets, wordFileName: Path.GetFileName(word));
+        var html = HtmlReportPayloadBuilder.Build(layout.Document, sheets, context: new() { CsvDirectoryName = "" }, wordFileName: Path.GetFileName(word));
         HtmlReportWriter.Write(HtmlReportWriter.PathForReport(word), html);
         return html;
     }

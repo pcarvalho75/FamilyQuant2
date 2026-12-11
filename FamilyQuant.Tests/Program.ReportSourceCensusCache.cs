@@ -74,7 +74,7 @@ internal static partial class Program
         Check("J39 cached and uncached source census objects are byte-identical", NativeCensus(directFamilies).SequenceEqual(NativeCensus(exactCold))
             && NativeCensus(directFamilies).SequenceEqual(NativeCensus(exactWarm)) && Mode(exactProgress, "hit"));
         bool SameCsv(ReportProjectExport x, ReportProjectExport y) => x.CsvExports.Count == y.CsvExports.Count
-            && x.CsvExports.All(kv => y.CsvExports.TryGetValue(kv.Key, out string? value) && value == kv.Value);
+            && x.CsvExports.All(kv => y.CsvExports.TryGetValue(kv.Key, out var value) && value.Equals(kv.Value));
         Check("J39 warm and cold report CSVs equal the independent uncached census", SameCsv(cold.Export, warm.Export) && SameCsv(direct, warm.Export));
         var previousCulture = CultureInfo.CurrentCulture;
         try

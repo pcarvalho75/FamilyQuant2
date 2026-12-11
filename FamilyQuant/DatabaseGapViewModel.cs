@@ -1,4 +1,5 @@
 using FamilyQuant.Evidence;
+using FamilyQuant.Report;
 using System;
 using System.Collections.Generic;
 using System.Globalization;
@@ -160,7 +161,7 @@ public sealed class DatabaseGapViewModel : ScreenViewModel
         { candidates.Clear(); FastaProblem = ex.Message; }
     }
 
-    public string BuildCsv() => HasData ? Summary!.BuildCompositionCsv()
+    public ReportCsvContent BuildCsv() => HasData ? Summary!.BuildCompositionCsv()
         : throw new InvalidOperationException(EmptyMessage);
 
     public string BuildSuggestedFasta()

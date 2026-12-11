@@ -1,3 +1,4 @@
+using FamilyQuant.Report;
 using System;
 using System.Collections.Generic;
 using System.Globalization;
@@ -33,10 +34,10 @@ public static class FamilySensitivityTable
         }
     }
 
-    public static string BuildCsv(FamilySensitivityResult result)
+    public static ReportCsvContent BuildCsv(FamilySensitivityResult result)
     {
         var rows = Rows(result);
-        var text = new StringBuilder("family_id,family,policy,variant,source_sha256,signal,measured_signal,share_of_measured_signal,status\n");
+        using var text = new ReportCsvBuilder("family_id,family,policy,variant,source_sha256,signal,measured_signal,share_of_measured_signal,status\n");
         foreach (var row in rows)
             for (int i = 0; i < 2; i++)
             {
@@ -51,7 +52,7 @@ public static class FamilySensitivityTable
                     share?.ToString("R", CultureInfo.InvariantCulture) ?? "", share.HasValue ? "computed" : variant == null ? "not computed" : "zero measured denominator" };
                 text.AppendJoin(',', fields.Select(Quote)).Append('\n');
             }
-        return text.ToString();
+        return text.Complete();
     }
 
     public static void Validate(FamilySensitivityResult result)

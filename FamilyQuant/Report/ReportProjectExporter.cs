@@ -10,13 +10,28 @@ using System.Text;
 
 namespace FamilyQuant.Report;
 
-public sealed record ReportProjectExport(ReportDocument Document, IReadOnlyDictionary<string, string> CsvExports,
-    IReadOnlyList<ReportPlacedFigure> Figures)
+public sealed record ReportProjectExport(ReportDocument Document, IReadOnlyDictionary<string, ReportCsvContent> CsvExports,
+    IReadOnlyList<ReportPlacedFigure> Figures) : IDisposable
 {
+    public ReportProjectExport(ReportDocument document, IReadOnlyDictionary<string, string> exports, IReadOnlyList<ReportPlacedFigure> figures)
+        : this(document, exports.ToDictionary(pair => pair.Key, pair => ReportCsvContent.From(pair.Value), StringComparer.Ordinal), figures) { }
     public IReadOnlyList<PublicationGeometryResult> PublicationGeometry { get; init; } = Array.Empty<PublicationGeometryResult>();
     public IReadOnlyList<ReportSupplementSheet> SupplementSheets { get; init; } = Array.Empty<ReportSupplementSheet>();
     public ReportSelection? Selection { get; init; }
     public HtmlReportContext HtmlContext { get; init; } = new();
+
+    public void Dispose()
+    {
+        var resources = new HashSet<IDisposable>(ReferenceEqualityComparer.Instance);
+        foreach (var csv in CsvExports.Values) resources.Add(csv);
+        foreach (var table in Document.Sections.SelectMany(s => s.Blocks).OfType<ReportTable>().Concat(SupplementSheets.Select(s => s.Table)))
+        {
+            if (table.Rows is IDisposable rows) resources.Add(rows);
+            if (table.SupplementSource is { } source) resources.Add(source.Csv);
+            foreach (var column in table.ListColumns) if (column.Items is IDisposable items) resources.Add(items);
+        }
+        foreach (var resource in resources) resource.Dispose();
+    }
 }
 
 /// <summary>Program-owned saved-project route shared by the shell and reproducibility command.</summary>
@@ -78,7 +93,7 @@ public static class ReportProjectExporter
             var referenceSections = result.Sections.Select(s => s.Id == ReportSectionIds.Results
                 ? s with { Blocks = s.Blocks.Concat(referenceDrawings.Select(d => (ReportBlock)d.ThreeProfileTable))
                     .Concat(referenceDrawings.Select(d => (ReportBlock)d.Inputs)).ToArray() } : s).ToArray();
-            var referenceExports = new Dictionary<string, string>(result.CsvExports, StringComparer.Ordinal);
+            var referenceExports = new Dictionary<string, ReportCsvContent>(result.CsvExports, StringComparer.Ordinal);
             for (int i = 0; i < referenceDrawings.Count; i++)
                 referenceExports.Add("three_profile_comparison_" + (i + 1).ToString(CultureInfo.InvariantCulture) + ".csv",
                     ReportReferenceComparison.Csv(referenceDrawings[i].ThreeProfileTable));
@@ -96,7 +111,7 @@ public static class ReportProjectExporter
                     .Where(group => group.Key != null).ToDictionary(group => group.Key!, group => group.Sum(pair => pair.Value), StringComparer.Ordinal),
             };
             var findings = ReportFindings.Build(panelFindings);
-            var selectedExports = new Dictionary<string, string>(result.CsvExports, StringComparer.Ordinal)
+            var selectedExports = new Dictionary<string, ReportCsvContent>(result.CsvExports, StringComparer.Ordinal)
             {
                 ["panel_family_report_findings.csv"] = findings.Csv,
             };
@@ -196,7 +211,7 @@ public static class ReportProjectExporter
                 ? "Read across each row using the named columns and units" : t.Caption,
                 SummaryColumns: Array.Empty<int>()), StringComparer.Ordinal);
         document = ReportCaptionBuilder.WithCaptions(document, figureCaptions, tableCaptions);
-        var exports = new Dictionary<string, string>(result.CsvExports, StringComparer.Ordinal)
+        var exports = new Dictionary<string, ReportCsvContent>(result.CsvExports, StringComparer.Ordinal)
         {
             ["protein_audit.csv"] = PanelAuditCsv.BuildCsv(curation, curation.PanelProteinAssignments == null
                 ? Array.Empty<PanelFamilyAuditEvidence>()
@@ -256,16 +271,6 @@ public static class ReportProjectExporter
     public static void Write(ReportProjectExport export, string docxPath, ReportSelection? selection = null, OperationContext? operation = null)
     {
         selection ??= export.Selection;
-        string folder = Path.Combine(Path.GetDirectoryName(Path.GetFullPath(docxPath))!, Path.GetFileNameWithoutExtension(docxPath) + "_data");
-        Directory.CreateDirectory(folder);
-        operation?.Report("report-csv", "Writing native report CSV files", 0, export.CsvExports.Count);
-        int written = 0;
-        foreach (var csv in export.CsvExports)
-        {
-            operation?.Report("report-csv", "CSV " + (++written).ToString(CultureInfo.InvariantCulture) + " of "
-                + export.CsvExports.Count.ToString(CultureInfo.InvariantCulture) + ": " + csv.Key, written, export.CsvExports.Count);
-            File.WriteAllText(Path.Combine(folder, csv.Key), csv.Value, new UTF8Encoding(false));
-        }
         string destination = Path.GetFullPath(docxPath);
         string parent = Path.GetDirectoryName(destination)!;
         string stage = Path.Combine(parent, ".fq-report-" + Guid.NewGuid().ToString("N"));
@@ -275,11 +280,11 @@ public static class ReportProjectExporter
         {
             string word = Path.Combine(stage, Path.GetFileName(destination));
             string workbook = ReportSupplementWorkbook.PathForReport(word);
-            File.WriteAllBytes(workbook, operation == null ? ReportSupplementWorkbook.BuildBytes(export.Document, export.SupplementSheets, selection)
-                : ReportSupplementWorkbook.BuildBytes(export.Document, export.SupplementSheets, selection, operation));
+            var native = StageCsv(export, word, destination, operation);
+            ReportSupplementWorkbook.WriteStaged(workbook, export.Document, export.SupplementSheets, selection, operation);
             File.WriteAllBytes(word, WordReportWriter.BuildBytes(export.Document, selection, operation));
             WriteHtml(export, word, selection, operation);
-            ReportArtifactPublication.Publish(word, workbook, destination, operation ?? new OperationContext());
+            ReportArtifactPublication.Publish(word, workbook, destination, operation ?? new OperationContext(), companionFiles: native);
         }
         catch (ReportPublicationRecoveryException) { recovery = true; throw; }
         finally
@@ -288,6 +293,24 @@ public static class ReportProjectExporter
                 && Path.GetFileName(stage).StartsWith(".fq-report-", StringComparison.Ordinal))
                 try { Directory.Delete(stage, true); } catch (IOException) { } catch (UnauthorizedAccessException) { }
         }
+    }
+
+    public static IReadOnlyList<(string Source, string Destination)> StageCsv(ReportProjectExport export, string stagedWord,
+        string destinationWord, OperationContext? operation = null)
+    {
+        string Folder(string word) => Path.Combine(Path.GetDirectoryName(Path.GetFullPath(word))!, Path.GetFileNameWithoutExtension(word) + "_data");
+        string stage = Folder(stagedWord), destination = Folder(destinationWord); Directory.CreateDirectory(stage);
+        var files = new List<(string, string)>(); int written = 0;
+        operation?.Report("report-csv", "Writing native report CSV files", 0, export.CsvExports.Count);
+        foreach (var csv in export.CsvExports)
+        {
+            if (Path.GetFileName(csv.Key) != csv.Key) throw new InvalidDataException("A native report export needs a file name without a directory.");
+            operation?.Report("report-csv", "CSV " + (++written).ToString(CultureInfo.InvariantCulture) + " of "
+                + export.CsvExports.Count.ToString(CultureInfo.InvariantCulture) + ": " + csv.Key, written, export.CsvExports.Count);
+            string path = Path.Combine(stage, csv.Key); csv.Value.WriteTo(path, operation?.CancellationToken ?? default);
+            files.Add((path, Path.Combine(destination, csv.Key)));
+        }
+        return files;
     }
 
     public static void WriteHtml(ReportProjectExport export, string wordPath, ReportSelection? selection = null, OperationContext? operation = null)

@@ -1,3 +1,4 @@
+using FamilyQuant.Report;
 using System.Collections.Generic;
 using System.Globalization;
 using System.Linq;
@@ -44,15 +45,15 @@ namespace FamilyQuant
         /// callers that have no mode to declare; the share column then says so rather than implying
         /// one.
         /// </summary>
-        public static string Build(IEnumerable<FastaItemExtended> items)
+        public static ReportCsvContent Build(IEnumerable<FastaItemExtended> items)
         {
             return Build(items, null);
         }
 
-        public static string Build(IEnumerable<FastaItemExtended> items, NormalizationMode? mode,
+        public static ReportCsvContent Build(IEnumerable<FastaItemExtended> items, NormalizationMode? mode,
                                    string? fullXicHeader = null)
         {
-            var csv = new StringBuilder();
+            using var csv = new ReportCsvBuilder();
 
             csv.AppendLine(string.Join(",", HeadersFor(mode, fullXicHeader).Select(Field)));
 
@@ -75,7 +76,7 @@ namespace FamilyQuant
                 csv.AppendLine(string.Join(",", row));
             }
 
-            return csv.ToString();
+            return csv.Complete();
         }
 
         /// <summary>
@@ -86,20 +87,20 @@ namespace FamilyQuant
         /// overlap, which the basis column says. "Not attributed to any family" closes the total. Fractions
         /// are of <paramref name="denominator"/>, named in <paramref name="basis"/>.
         /// </summary>
-        public static string BuildFamilyComposition(FamilyEnvelopeQuantResult result, SharedPeptidePolicy policy,
+        public static ReportCsvContent BuildFamilyComposition(FamilyEnvelopeQuantResult result, SharedPeptidePolicy policy,
                                                     double denominator, string basis)
             => BuildFamilyComposition(result, policy, denominator, basis, null);
 
         /// <summary>New output callers may format only the name field; the historical overload keeps its bytes.</summary>
-        public static string BuildFamilyComposition(FamilyEnvelopeQuantResult result, SharedPeptidePolicy policy,
+        public static ReportCsvContent BuildFamilyComposition(FamilyEnvelopeQuantResult result, SharedPeptidePolicy policy,
                                                     double denominator, string basis, System.Func<string?, string>? formatName)
             => BuildFamilyComposition(result, policy, denominator, basis, formatName, null);
 
-        public static string BuildFamilyComposition(FamilyEnvelopeQuantResult result, SharedPeptidePolicy policy,
+        public static ReportCsvContent BuildFamilyComposition(FamilyEnvelopeQuantResult result, SharedPeptidePolicy policy,
             double denominator, string basis, System.Func<string?, string>? formatName, IReadOnlyDictionary<int, string>? familyLabels,
             IReadOnlySet<int>? contaminantFamilyIds = null)
         {
-            var csv = new StringBuilder();
+            using var csv = new ReportCsvBuilder();
             csv.AppendLine(string.Join(",", new[]
             {
                 "family_user_id", "description", "signal_primary_estimate", "fraction", "basis",
@@ -138,7 +139,7 @@ namespace FamilyQuant
                 Num(result.UnattributedTotalEnvelopeReferenceCalibrated),
                 Fraction(result.UnattributedTotalEnvelopeReferenceCalibrated), basisField));
 
-            return csv.ToString();
+            return csv.Complete();
         }
 
         /// <summary>

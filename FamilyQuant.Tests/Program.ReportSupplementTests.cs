@@ -28,7 +28,7 @@ internal static partial class Program
         {
             new() { SequenceIdentifier = "sheet_target", Sequence = "PEPTIDEK", Description = "Sheet fixture", UserID = 1, USearchID = 1 }
         } };
-        var csvs = new[]
+        var csvs = new (string, string, string, ReportCsvContent)[]
         {
             ("proteins", "results", "Per protein", PanelAuditCsv.BuildCsv(file)),
             ("peptides", "results", "Per peptide", AnalyticsCsv.BuildPeptideCsv(data.Peptides)),

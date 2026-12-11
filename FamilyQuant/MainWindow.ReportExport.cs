@@ -52,6 +52,7 @@ public partial class MainWindow
         string scratch = Path.Combine(scratchParent, Guid.NewGuid().ToString("N"));
         string? publicationStage = null, publicationParent = null;
         bool keepPublicationStage = false;
+        ReportProjectExport? prepared = null;
         DateTimeOffset exportStarted = DateTimeOffset.UtcNow;
         try
         {
@@ -59,7 +60,6 @@ public partial class MainWindow
             FamilyClusterFile snapshot;
             QuantRow[] capturedRows;
             ReportDocument document;
-            ReportProjectExport prepared;
             using (var operation = Operations.Begin("Prepare report", exportStarted, ReportExportLogPath))
             {
                 operation.Context.Report("report-attribution", "Waiting for family attribution", 0, 1);
@@ -128,6 +128,7 @@ public partial class MainWindow
             {
                 if (threshold != previousThreshold)
                 {
+                    prepared.Dispose();
                     prepared = await PrepareReportDocumentAsync(capturedRows, manifest, snapshot, Path.Combine(scratch, "selected"), operation.Context);
                     document = prepared.Document;
                 }
@@ -139,6 +140,7 @@ public partial class MainWindow
                 Directory.CreateDirectory(publicationStage);
                 string stage = Path.Combine(publicationStage, Path.GetFileName(fullPath));
                 string workbookStage = ReportSupplementWorkbook.PathForReport(stage);
+                IReadOnlyList<(string Source, string Destination)> nativeFiles = Array.Empty<(string, string)>();
                 var stager = ReportFileStagerOverride;
                 operation.Context.Report("report-write", "Writing the selected Word report, supplement workbook and HTML report", 0, 1);
                 await Task.Run(() =>
@@ -153,7 +155,8 @@ public partial class MainWindow
                         File.WriteAllBytes(stage, WordReportWriter.BuildBytes(document, selected, operation.Context));
                     }
                     operation.Context.ThrowIfCancellationRequested();
-                    File.WriteAllBytes(workbookStage, ReportSupplementWorkbook.BuildBytes(document, prepared.SupplementSheets, selected, operation.Context));
+                    nativeFiles = ReportProjectExporter.StageCsv(prepared, stage, fullPath, operation.Context);
+                    ReportSupplementWorkbook.WriteStaged(workbookStage, document, prepared.SupplementSheets, selected, operation.Context);
                     ReportProjectExporter.WriteHtml(prepared, stage, selected, operation.Context);
                 });
                 operation.Context.ThrowIfCancellationRequested();
@@ -163,7 +166,7 @@ public partial class MainWindow
                 {
                     operation.Context.Report("report-publish", step == 1 ? "Published Word report" : step == 2 ? "Published supplement workbook" : "Published HTML report", step, 3);
                     ReportPublicationStepOverride?.Invoke(step);
-                });
+                }, companionFiles: nativeFiles);
                 StatusModel.ShowMessage("Report exported to " + fullPath + " with " + Path.GetFileName(ReportSupplementWorkbook.PathForReport(fullPath))
                     + " and " + Path.GetFileName(HtmlReportWriter.PathForReport(fullPath))
                     + ". Save the project to keep any changed report details or choices.");
@@ -195,6 +198,7 @@ public partial class MainWindow
         }
         finally
         {
+            prepared?.Dispose();
             if (!keepPublicationStage && publicationStage != null && publicationParent != null
                 && string.Equals(Path.GetDirectoryName(Path.GetFullPath(publicationStage)), Path.GetFullPath(publicationParent), StringComparison.OrdinalIgnoreCase)
                 && Path.GetFileName(publicationStage).StartsWith(".fq-report-", StringComparison.Ordinal))

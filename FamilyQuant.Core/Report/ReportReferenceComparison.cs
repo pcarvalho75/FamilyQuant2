@@ -45,12 +45,12 @@ public static class ReportReferenceComparison
             "Reference: " + r.Citation + ". " + r.BasisNote + ". Normalize to: " + result.BaseName + ". " + Method);
     }
 
-    public static string Csv(ReportTable table)
+    public static ReportCsvContent Csv(ReportTable table)
     {
-        var text = new StringBuilder();
+        using var text = new ReportCsvBuilder();
         void Row(IReadOnlyList<string> row) => text.AppendJoin(',', row.Select(CsvFormatting.AlwaysQuoted)).Append('\n');
         Row(table.Columns); foreach (var row in table.Rows) Row(row);
-        return text.ToString();
+        return text.Complete();
     }
 
     public static IReadOnlyList<ReferenceComparisonResult> Build(FamilyClusterFile project, QuantManifest manifest) =>
