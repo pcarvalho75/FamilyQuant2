@@ -14,7 +14,7 @@ namespace FamilyQuant.Report;
 /// with a hatch on the homology route.
 /// Text is the writer's default ink, regular weight except the panel letters, never below 7 pt.
 /// </summary>
-public static class WithholdingLadderFigures
+public static partial class WithholdingLadderFigures
 {
     private const double Points = 7, LabelPoints = 8;
     private static readonly string Secondary = FamilyColours.Neutral("contaminants");

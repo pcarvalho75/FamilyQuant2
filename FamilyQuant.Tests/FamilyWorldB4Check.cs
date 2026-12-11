@@ -50,7 +50,7 @@ namespace FamilyQuant.Tests
                 ", hash " + snapshot.ContentSha256 + "; clade " + snapshot.Task.Proposal.Clade.ScientificName + "; " + N(own) +
                 " entries of the sample's taxa " + string.Join(",", taxa) + " or database, left out of the known-answer world");
 
-            FamilyWorldAnalysisResult analysis = FamilyWorldAnalysis.Run(quant, sample, manifest.SpectrumComparisonRows, world, snapshot.Release);
+            FamilyWorldAnalysisResult analysis = FamilyWorldAnalysis.Run(quant, sample, manifest.SpectrumComparisonRows, world, snapshot.Release, manifest: manifest);
             FamilyWorldSummary table = analysis.Summary;
             Log("analysis done");
             double Share(string outcome) => table.ResidualEnvelope <= 0 ? 0

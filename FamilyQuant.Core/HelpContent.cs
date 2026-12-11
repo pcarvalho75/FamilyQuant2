@@ -464,6 +464,7 @@ namespace FamilyQuant
             sb.AppendLine(HelpWorkflowFacts.FilesAndNavigation);
             sb.AppendLine(HelpWorkflowFacts.Families);
             sb.AppendLine(DeNovoWorkflowHelp.Build());
+            sb.AppendLine(HomologyLeakRulesHelp.Build());
             sb.AppendLine();
             sb.AppendLine(PanelReportHelp.Build());
             sb.AppendLine();

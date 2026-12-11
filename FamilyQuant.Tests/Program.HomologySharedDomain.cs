@@ -147,5 +147,64 @@ internal static partial class Program
         Check("LX1 A ladder exports named rules, position coverage and source receipts", WithholdingLadder.Tables(ladder)
             .Any(t => t.FileName == "rule_position_coverage.csv") && WithholdingLadder.RuleSensitivityRows(ladder)
             .Select(r => r.Rule).Distinct().Order().SequenceEqual(new[] { "HR1", "HR1+A", "old" }.Order()));
+        var units = new WithholdingFigureUnits(new[] { new WithholdingFigureUnit("user:1", "F1", "Fixture family", FamilyColours.Palette[0], new HashSet<int> { 1 }) },
+            new HashSet<int>(), "synthetic");
+        foreach (var size in new[] { Report.PublicationSize.SingleColumn, Report.PublicationSize.DoubleColumn })
+        {
+            var figure = Report.WithholdingLadderFigures.RuleComparison(hr1, aOnly, units, 1, size);
+            var svg = System.Xml.Linq.XDocument.Parse(figure.BuildSvg());
+            var text = svg.Descendants().Where(e => e.Name.LocalName == "text").ToArray();
+            Check("LX1 before-after figure keeps both rule cells, stored family colour and print text " + size,
+                text.Count(e => (string?)e.Attribute("data-profile") == "HR1") == 5
+                && text.Count(e => (string?)e.Attribute("data-profile") == "HR1+A") == 5
+                && text.Any(e => (string?)e.Attribute("fill") == FamilyColours.Palette[0])
+                && text.All(e => double.Parse((string)e.Attribute("font-size")!, System.Globalization.CultureInfo.InvariantCulture) >= figure.MinimumTextPoints));
+            var fullLeak = text.Single(e => (string?)e.Attribute("data-profile") == "HR1" && (string?)e.Attribute("data-value") == "1");
+            var zeroCell = text.First(e => (string?)e.Attribute("data-profile") == "HR1" && (string?)e.Attribute("data-value") == "0");
+            Check("LX1 before-after fill scales encode zero as paper and full leak as warm colour " + size,
+                (string?)fullLeak.ElementsBeforeSelf().Last(e => e.Name.LocalName == "path").Attribute("fill") == FamilyColours.Palette[1]
+                && (string?)zeroCell.ElementsBeforeSelf().Last(e => e.Name.LocalName == "path").Attribute("fill") == FamilyColours.PublicationPaper);
+            if (size == Report.PublicationSize.DoubleColumn)
+                Report.PublicationFigureWriter.Write(figure, Path.Combine(workDir, "rule-before-after-175-" + Guid.NewGuid().ToString("N")));
+        }
+        Check("LX1 comparison caption names the half-overlap rule and stored position release",
+            WithholdingLadder.RuleComparisonCaption(hr1, aOnly, 1).Contains("50%", StringComparison.Ordinal)
+            && WithholdingLadder.RuleComparisonCaption(hr1, aOnly, 1).Contains("fixture-release", StringComparison.Ordinal));
+        HomologyStoredFallbackTests(workDir, rows.ToList());
+    }
+
+    private static void HomologyStoredFallbackTests(string workDir, List<QuantRow> rows)
+    {
+        var file = LxDomainFixture();
+        var manifest = new QuantManifest { DerivedMethod = NativeQuantFractions.Method, IsotopeCount = 1,
+            FamilyMapping = FamilyEnvelopeQuant.ProvenanceForScience(file, .8, null, 11) };
+        var proposal = new EvidenceTaskProposal { Provider = "UniProt", Release = "fixture",
+            Clade = new() { TaxonId = 1, ScientificName = "Synthetic", Rank = "family" },
+            SourceFingerprint = (string)typeof(EvidenceTaskDiscovery).GetMethod("SourceFingerprint",
+                System.Reflection.BindingFlags.Static | System.Reflection.BindingFlags.NonPublic)!.Invoke(null, new object[] { file })! };
+        var snapshot = new FamilyWorldSnapshot { Provider = "UniProt", Release = "fixture",
+            Task = EvidenceTaskDiscovery.Confirm(file, proposal, new[] { "fixture" }), Families = new() { "source-fixture" },
+            Entries = new() { new() { Accession = "P00999", Sequence = "WWWWWWWWWWWWWWWW", TaxonId = 3, LineageTaxonIds = new() { 1 },
+                FromReviewedPanel = true, Evidence = new() { Reviewed = true, Family = "source-fixture" } } },
+            Queries = new() { new() { Family = "source-fixture", Partition = "reviewed" }, new() { Family = "source-fixture", Partition = "clade" } },
+        };
+        snapshot.ContentSha256 = FamilyWorldFetcher.ContentHash(snapshot);
+        file.EvidenceSource = new() { FamilyWorld = snapshot };
+        var fromStored = FamilyWorldAnalysis.FromStoredWorld(rows, file, Array.Empty<SpectrumComparisonRow>(), manifest: manifest);
+        Check("D158 stored-world analysis first pass honors the recorded homology minimum", fromStored.Summary.UnattributedIdentifiedEnvelope == 100
+            && fromStored.Summary.ResidualEnvelope == 50);
+        var world = FamilyWorld.FromSnapshot(snapshot);
+        var pass = FamilyWorldPass.Run(rows, file, world, manifest: manifest);
+        Check("D158 project-to-world pass honors the recorded homology minimum", pass.ResidualEnvelope == 50);
+        EnsureApplication();
+        var model = new AnalyticsViewModel(rows, manifest, file);
+        Check("D158 Results without supplied attribution honors the stored mapping", model.Families?.UnattributedTotalEnvelopeReferenceCalibrated == 150);
+        string current = Path.Combine(workDir, "recorded-figures-" + Guid.NewGuid().ToString("N"));
+        string legacy = Path.Combine(workDir, "legacy-figures-" + Guid.NewGuid().ToString("N"));
+        AnalyticsFigures.SaveFromProject(rows, manifest, file, current);
+        AnalyticsFigures.SaveFromProject(rows, new QuantManifest { DerivedMethod = NativeQuantFractions.Method, IsotopeCount = 1 }, file, legacy);
+        Check("D158 project-to-figure fallback uses recorded gates while legacy remains unchanged",
+            !File.ReadAllBytes(Path.Combine(current, AnalyticsFigures.FamilyContributionFile))
+                .SequenceEqual(File.ReadAllBytes(Path.Combine(legacy, AnalyticsFigures.FamilyContributionFile))));
     }
 }

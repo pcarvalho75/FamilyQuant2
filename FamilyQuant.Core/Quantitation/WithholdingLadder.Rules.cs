@@ -51,4 +51,20 @@ public static partial class WithholdingLadder
         ? "D154 Rule A: homology-only aligned windows overlapping at least " + (100 * rule.MinimumOverlapFraction).ToString("0.###", CultureInfo.InvariantCulture)
             + "% of one Pfam instance carried by two or more full-curation families remain shared. Only source-sequence-verified stored positions are used; unavailable positions do not trigger the rule and are counted. Exact containment is unchanged."
         : "D154 Rule A is off for this rule set.";
+
+    public static string RuleComparisonCaption(WithholdingLadderResult before, WithholdingLadderResult after, int step)
+    {
+        var coverage = after.DomainCoverage.FirstOrDefault(c => c.Step == step)?.Audit;
+        string sources = coverage == null ? "Position coverage is unavailable."
+            : "Usable positions were absent on " + coverage.DistinctTargetsWithoutPositions.ToString(CultureInfo.InvariantCulture)
+                + " distinct retained homology hit targets (" + coverage.NoPositionsTargetHits.ToString(CultureInfo.InvariantCulture)
+                + " side/sequence/target opportunities); Rule A did not fire for those windows. Sources are recorded in rule_position_sources.csv: "
+                + string.Join("; ", coverage.PositionSources.Where(s => s.Source != null).Select(s => s.Source!).Select(s => s.Provider
+                    + (s.Release.Length > 0 ? " release " + s.Release : "; release not reported, retrieved " + s.RetrievedAtUtc.ToString("O", CultureInfo.InvariantCulture)))
+                    .Distinct(StringComparer.Ordinal));
+        return "Before: " + before.RuleKey + ". After: " + after.RuleKey + ". "
+            + "The same measured features and curated families are used. Cells are arithmetic mean per-run destination fractions of each rule's full-database family-unique signal; "
+            + "different full-database bases are disclosed in rule_full_database.csv and n/a is never zero. "
+            + SharedDomainCaption(after) + " " + sources;
+    }
 }

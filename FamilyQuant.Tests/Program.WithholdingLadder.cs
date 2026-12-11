@@ -132,6 +132,19 @@ internal static partial class Program
                 step => FamilyQuant.Report.WithholdingLadderFigures.LeakColumns(result, units, step), Abbreviation), new UTF8Encoding(false));
             files.Add("leak_by_step.caption.txt");
         }
+        var beforeRules = WithholdingLadder.RuleResults(result).FirstOrDefault(r => r.RuleKey == "HR1");
+        var compareStep = result.Plan.Steps.FirstOrDefault(s => s.Rank == "genus") ?? result.Plan.Steps.FirstOrDefault(s => s.Index > 0);
+        if (beforeRules != null && compareStep != null)
+        {
+            var compareUnits = WithholdingLadder.FigureUnits(beforeRules, curation, manifest);
+            if (compareUnits.Units.Count > 0)
+            {
+                figures.Add(FamilyQuant.Report.PublicationFigureWriter.Write(FamilyQuant.Report.WithholdingLadderFigures.RuleComparison(
+                    beforeRules, result, compareUnits, compareStep.Index, FamilyQuant.Report.PublicationSize.DoubleColumn), Path.Combine(output, "leak_rules_before_after")));
+                File.WriteAllText(Path.Combine(output, "leak_rules_before_after.caption.txt"), WithholdingLadder.RuleComparisonCaption(beforeRules, result, compareStep.Index), new UTF8Encoding(false));
+                files.Add("leak_rules_before_after.caption.txt");
+            }
+        }
         files.AddRange(figures.SelectMany(f => new[] { f.Svg, f.Png, f.Pdf }).Select(path => Path.GetFileName(path)));
         File.WriteAllText(Path.Combine(output, "summary.json"), JsonSerializer.Serialize(new
         {

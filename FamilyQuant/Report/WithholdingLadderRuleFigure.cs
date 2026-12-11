@@ -1,0 +1,60 @@
+using System;
+using System.Globalization;
+using System.Linq;
+
+namespace FamilyQuant.Report;
+
+public static partial class WithholdingLadderFigures
+{
+    /// <summary>The same family units and scales before/after. At 85 mm the panels stack; at
+    /// 175 mm they sit side by side. Unavailable fractions remain unavailable.</summary>
+    public static PublicationFigure RuleComparison(WithholdingLadderResult before, WithholdingLadderResult after,
+        WithholdingFigureUnits units, int step, PublicationSize size)
+    {
+        bool narrow = size == PublicationSize.SingleColumn;
+        double font = narrow ? 6 : 7, width = narrow ? 85 * 72 / 25.4 : 175 * 72 / 25.4;
+        var rows = units.Units.Select(u => (u.Key, Label: u.Abbreviation, u.Colour, u.Members, Pooled: false)).ToList();
+        if (units.Others.Count > 0) rows.Add(("others", "other (n=" + units.Others.Count.ToString(CultureInfo.InvariantCulture) + ")",
+            FamilyColours.Neutral("others"), units.Others, true));
+        if (rows.Count == 0) throw new InvalidOperationException("No family units are available for the rule-comparison figure.");
+        double labelWidth = Math.Min(narrow ? 65 : 78, rows.Max(r => r.Label.Length) * font * .57 + 8);
+        double gap = narrow ? 0 : 14, panelWidth = narrow ? width - 8 : (width - labelWidth - gap - 8) / 2;
+        double cell = narrow ? (panelWidth - labelWidth) / 5 : panelWidth / 5;
+        double rowHeight = narrow ? 12 : 14, panelHeight = 36 + rows.Count * rowHeight;
+        double height = 22 + (narrow ? 2 * panelHeight + 18 : panelHeight) + 26;
+        var figure = new PublicationFigure(size, height * 25.4 / 72, "Homology leak maps: before and after");
+        figure.Text(4, 11, "Homology rules: before | after", narrow ? 8 : 9, bold: true);
+        var selected = before.Plan.Steps.Single(s => s.Index == step);
+        figure.Text(4, 22, selected.Label + " withheld; mean per-run shares (%)", font, fill: FamilyColours.PublicationMuted);
+        string[] columns = { "Same", "Other", "Shared", "Unattr.", "Contam." };
+        foreach (var (result, index, title) in new[] { (before, 0, "Before: " + before.RuleKey), (after, 1, "After: " + after.RuleKey) })
+        {
+            double top = 28 + (narrow ? index * (panelHeight + 16) : 0);
+            double left = narrow ? 4 + labelWidth : 4 + labelWidth + index * (panelWidth + gap);
+            figure.Text(left + 2.5 * cell, top + 9, title, font, "middle", bold: true);
+            for (int c = 0; c < columns.Length; c++) figure.Text(left + cell * (c + .5), top + 23, columns[c], font, "middle");
+            for (int r = 0; r < rows.Count; r++)
+            {
+                var row = rows[r]; double y = top + 29 + r * rowHeight;
+                if (narrow || index == 0) figure.Text(left - 5, y + .72 * rowHeight, row.Label, font, "end", row.Colour);
+                var values = WithholdingLadder.UnitLeak(result, step, row.Members, row.Pooled);
+                for (int c = 0; c < columns.Length; c++)
+                {
+                    double? value = values[c].Mean;
+                    string fill = value is double v ? Mix(c == 1 ? FamilyColours.Palette[1] : FamilyColours.Neutral("unattributed"), Math.Clamp(v, 0, 1))
+                        : FamilyColours.PublicationRowBand;
+                    double x = left + c * cell;
+                    figure.Path("M " + N(x) + " " + N(y) + " h " + N(cell) + " v " + N(rowHeight) + " h " + N(-cell) + " Z",
+                        fill, FamilyColours.PublicationPaper, .6);
+                    string text = value is not double f ? "n/a" : f > 0 && f < .01 ? "<1" : (100 * f).ToString("0", CultureInfo.InvariantCulture);
+                    figure.Text(x + cell / 2, y + .72 * rowHeight, text, font, "middle", RouteNumberColour(fill));
+                    figure.TagLast(row.Key, row.Label, value?.ToString("R", CultureInfo.InvariantCulture) ?? "unavailable", result.RuleKey);
+                }
+            }
+        }
+        double footer = height - 15;
+        figure.Text(4, footer, "Each rule uses its full-database family-unique base; n/a = no base.", font, fill: FamilyColours.PublicationMuted);
+        figure.Text(4, footer + font + 3, "Other-family leak: warm scale. Other cells: neutral scale.", font, fill: FamilyColours.PublicationMuted);
+        return figure;
+    }
+}
