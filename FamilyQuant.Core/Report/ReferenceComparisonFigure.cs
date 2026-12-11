@@ -23,13 +23,13 @@ public static class ReferenceComparisonFigure
     private const string Paper = FamilyColours.PublicationPaper;
 
     public static IReadOnlyList<ReferenceComparisonDrawing> All(IReadOnlyList<ReferenceComparisonResult> results,
-        FamilyColours colours, FamilyClusterFile? project = null, QuantManifest? manifest = null)
+        FamilyColours colours, FamilyClusterFile? project = null, QuantManifest? manifest = null, bool allVariants = false)
     {
         var groups = results.GroupBy(r => r.Reference.SourceReferenceId ?? r.Reference.Id, StringComparer.Ordinal).ToArray();
         var drawings = new List<ReferenceComparisonDrawing>();
         if (groups.Length == 1)
             drawings.Add(Build(new[] { groups[0].First() }, colours, project: project, manifest: manifest,
-                variants: groups[0].Skip(1).ToArray()));
+                variants: groups[0].Skip(1).ToArray(), allVariants: allVariants));
         else
             for (int i = 0; i < groups.Length; i++)
                 for (int j = i + 1; j < groups.Length; j++)
@@ -37,17 +37,17 @@ public static class ReferenceComparisonFigure
                     var first = groups[i].First(); var second = groups[j].First();
                     if (first.Reference.NormalizeTo != second.Reference.NormalizeTo) continue;
                     drawings.Add(Build(new[] { first, second }, colours, project: project, manifest: manifest,
-                        variants: groups[i].Skip(1).Concat(groups[j].Skip(1)).ToArray()));
+                        variants: groups[i].Skip(1).Concat(groups[j].Skip(1)).ToArray(), allVariants: allVariants));
                 }
         // A reference on a different base still receives its own figure.
         foreach (var group in groups.Where(g => !drawings.Any(d => d.Comparisons.Any(c => c.Reference.Id == g.First().Reference.Id))))
-            drawings.Add(Build(new[] { group.First() }, colours, project: project, manifest: manifest, variants: group.Skip(1).ToArray()));
+            drawings.Add(Build(new[] { group.First() }, colours, project: project, manifest: manifest, variants: group.Skip(1).ToArray(), allVariants: allVariants));
         return drawings;
     }
 
     public static ReferenceComparisonDrawing Build(IReadOnlyList<ReferenceComparisonResult> comparisons, FamilyColours colours,
         PublicationSize size = PublicationSize.DoubleColumn, FamilyClusterFile? project = null, QuantManifest? manifest = null,
-        IReadOnlyList<ReferenceComparisonResult>? variants = null)
+        IReadOnlyList<ReferenceComparisonResult>? variants = null, bool allVariants = false)
     {
         var profiles = ReferenceComparisonStudy.PlotProfiles(comparisons);
         variants ??= Array.Empty<ReferenceComparisonResult>();
@@ -57,11 +57,12 @@ public static class ReferenceComparisonFigure
             .ToDictionary(value => value.Key, StringComparer.Ordinal)).ToArray();
         var nativeLabels = comparisons.Concat(variants).SelectMany(comparison => comparison.Families)
             .GroupBy(family => family.Key, StringComparer.Ordinal).ToDictionary(group => group.Key, group => group.First(), StringComparer.Ordinal);
-        string[] rowKeys = profiles[0].Values.Select(value => value.Key)
+        string[] allRowKeys = profiles[0].Values.Select(value => value.Key)
             .Concat(variantPlots.SelectMany(plot => plot.Profiles[0].Values.Select(value => value.Key)))
             .Distinct(StringComparer.Ordinal).OrderByDescending(key => nativeLabels[key].HeadlinePercent)
             .ThenBy(key => key, StringComparer.Ordinal).ToArray();
-        var displayColours = DisplayColours(rowKeys, colours);
+        string[] rowKeys = allVariants ? allRowKeys : allRowKeys.Where(key => defaultMaps[0].ContainsKey(key)).ToArray();
+        var displayColours = DisplayColours(allRowKeys, colours);
         bool narrow = size == PublicationSize.SingleColumn;
         int count = rowKeys.Length;
         double width = (narrow ? 85 : 175) * 72 / 25.4;
@@ -75,6 +76,8 @@ public static class ReferenceComparisonFigure
         var sourceProfiles = profiles.Concat(variantPlots.Select(plot => plot.Profiles[plot.ReplacedProfileIndex])).ToArray();
         scene.RegisterStudy("profiles", sourceProfiles);
         scene.RegisterStudy("pairwise", comparisons);
+        scene.RegisterStudy("common_families", new { Count = profiles[0].Values.Count });
+        scene.RegisterStudy("figure_view", new { AllVariants = allVariants });
         IReadOnlyDictionary<string, ReferencePlotSpread> sourceSpreads = new Dictionary<string, ReferencePlotSpread>();
         string N(double value) => PublicationFigure.N(value);
         string Colour(string key) => displayColours[key];
@@ -114,26 +117,20 @@ public static class ReferenceComparisonFigure
             if (value.Length > 0) lines.Add(value);
             return lines.ToArray();
         }
-        string ShortCitation(string citation)
+        string ShortCitation(ReferenceComposition reference)
         {
+            string citation = Regex.IsMatch(reference.Name, @"\bet\s+al\.?\s*,?\s*\(?(?:19|20)\d{2}", RegexOptions.IgnoreCase | RegexOptions.CultureInvariant)
+                ? reference.Name : reference.Citation;
             string trimmed = citation.Trim();
             var year = Regex.Match(trimmed, @"\b(?:19|20)\d{2}\b", RegexOptions.CultureInvariant);
             if (!year.Success) return trimmed;
-            string before = trimmed[..year.Index].Trim().TrimEnd(',', ';');
-            int at = before.IndexOf("et al", StringComparison.OrdinalIgnoreCase);
-            if (at >= 0)
-            {
-                int end = at + 5;
-                if (end < before.Length && before[end] == '.') end++;
-                before = before[..end].TrimEnd();
-                if (!before.EndsWith('.')) before += ".";
-            }
-            else
-            {
-                before = before.TrimEnd('.');
-                if (before.Contains(',')) before = before[..before.IndexOf(',')];
-            }
-            return before.Trim() + ", " + year.Value;
+            string before = trimmed[..year.Index].Trim(' ', ',', ';', '(', ')');
+            var etAl = Regex.Match(before, @"\bet\s+al\.?", RegexOptions.IgnoreCase | RegexOptions.CultureInvariant);
+            int at = etAl.Success ? etAl.Index : -1;
+            bool multiple = at >= 0 || before.Contains(',') || before.Contains(';') || before.Contains(" and ", StringComparison.OrdinalIgnoreCase);
+            string author = (at >= 0 ? before[..at] : before).Split(new[] { ',', ';' }, 2)[0].Trim();
+            author = Regex.Replace(author, @"\s+(?:[A-Z]{1,4}\.?|(?:[A-Z]\.){1,4})$", "", RegexOptions.CultureInvariant).TrimEnd('.', ' ');
+            return author + (multiple ? " et al." : "") + " " + year.Value;
         }
         string FigureTitle(ReferenceComposition reference)
         {
@@ -201,13 +198,14 @@ public static class ReferenceComparisonFigure
             double cy = narrow ? 112 + p * 170 : 126;
             panelABottom = Math.Max(panelABottom, cy + radius);
             string title = p == 0 ? "FamilyQuant" : FigureTitle(comparisons[p - 1].Reference);
-            string subtitle = p == 0 ? "Mean of per-run shares" : FigureSubtitle(comparisons[p - 1].Reference);
-            string citation = p == 0 ? "Mean of per-run shares" : ShortCitation(comparisons[p - 1].Reference.Citation);
+            string subtitle = p == 0 ? "Rescaled to the " + profiles[0].Values.Count.ToString(CultureInfo.InvariantCulture) + " families in common" : FigureSubtitle(comparisons[p - 1].Reference);
+            string citation = p == 0 ? "" : ShortCitation(comparisons[p - 1].Reference);
             double titleTop = narrow ? 35 + p * 170 : 24;
             scene.Text(cx, titleTop, title, narrow ? 8 : 10, "middle", Ink, bold: true);
             scene.TagLastAttribute("data-reference-name", title);
             scene.Text(cx, titleTop + 15, subtitle, narrow ? 6 : 7, "middle", Muted);
             scene.TagLastAttribute("data-method-subtitle", subtitle);
+            if (p == 0) scene.SourceLast(new("A", "FamilyQuant", "common families", profiles[0].Values.Count, "families", "common_families", "Count"));
             if (p > 0)
             {
                 scene.Text(cx, titleTop + 26, citation, narrow ? 6 : 7, "middle", Muted);
@@ -325,17 +323,21 @@ public static class ReferenceComparisonFigure
         double widestLabel = rowKeys.Length == 0 ? 0 : rowKeys.Max(key => GlyphWidth(FamilyLabel(key, true), labelFont));
         double x0 = Math.Max(keyOrigin, 17 + widestLabel + 8);
         string[] keyNames = profiles.Select((_, index) => index == 0 ? "FamilyQuant" : FigureTitle(comparisons[index - 1].Reference)).ToArray();
+        string[] headerNames = keyNames.Select((name, index) => index == 0 ? name : name.Split(' ', StringSplitOptions.RemoveEmptyEntries).First()).ToArray();
+        var repeatedHeaders = headerNames.Skip(1).GroupBy(name => name, StringComparer.Ordinal).Where(group => group.Count() > 1).Select(group => group.Key).ToHashSet(StringComparer.Ordinal);
+        for (int column = 1; column < headerNames.Length; column++)
+            if (repeatedHeaders.Contains(headerNames[column])) headerNames[column] = keyNames[column].Split(' ', StringSplitOptions.RemoveEmptyEntries).Last();
         double headerFont = narrow ? 6 : 7;
-        // Share numbers stay on the reviewed anchors. A wide title wraps inside its own column.
+        // Share numbers stay on the reviewed anchors; compact metadata headings occupy one line.
         double[] valueColumns = narrow ? new[] { 148d, 206d, width - 3 } : new[] { 361d, 438d, 487d };
         // The single-column axis keeps its reviewed 53 pt span when the label gutter grows, and stops short of the value column.
         double x1 = narrow ? Math.Min(128, Math.Max(108, x0 + 53)) : 302;
-        int HeaderLimit(double gap) => Math.Max(1, (int)Math.Floor((gap - 2) / (headerFont * 0.48)));
-        double max = profiles.SelectMany(p => p.Values).Concat(variantPlots.SelectMany(plot => plot.Profiles[plot.ReplacedProfileIndex].Values))
+        double sourceMax = profiles.SelectMany(p => p.Values).Concat(variantPlots.SelectMany(plot => plot.Profiles[plot.ReplacedProfileIndex].Values))
             .Select(v => v.Percent).DefaultIfEmpty(0).Max();
+        double max = allVariants ? sourceMax : profiles.SelectMany(p => p.Values).Select(v => v.Percent).DefaultIfEmpty(0).Max();
         foreach (var value in profiles[0].Values)
-            if (spreads.TryGetValue(value.Key, out var spread)) max = Math.Max(max, value.Percent + spread.SampleSdPercent);
-        double sourceAxisMax = (Math.Floor(max / 10) + 1) * 10;
+            if (spreads.TryGetValue(value.Key, out var spread)) { max = Math.Max(max, value.Percent + spread.SampleSdPercent); sourceMax = Math.Max(sourceMax, value.Percent + spread.SampleSdPercent); }
+        double sourceAxisMax = (Math.Floor(sourceMax / 10) + 1) * 10;
         double axisMax = Math.Max(10, Math.Ceiling(max / 10) * 10);
         scene.RegisterStudy("axis", new { Maximum = axisMax, TickStep = 10 });
         double X(double value) => x0 + value / axisMax * (x1 - x0);
@@ -351,8 +353,8 @@ public static class ReferenceComparisonFigure
             for (int first = 0; first < order.Length;)
             {
                 int last = first + 1;
-                while (last < order.Length && X(defaults[order[last]]!.Percent) - X(defaults[order[last - 1]]!.Percent)
-                    < Extent(order[last]) + Extent(order[last - 1]) + 1) last++;
+                while (last < order.Length && Enumerable.Range(first, last - first).Any(prior =>
+                    X(defaults[order[last]]!.Percent) - X(defaults[order[prior]]!.Percent) < Extent(order[last]) + Extent(order[prior]) + 1)) last++;
                 if (last - first > 1)
                     for (int rank = 0; rank < last - first; rank++)
                         offsets[order[first + rank]] = (rank - (last - first - 1) / 2d) * 9.6;
@@ -361,7 +363,7 @@ public static class ReferenceComparisonFigure
             double top = present.Select(p => offsets[p] - Extent(p)).DefaultIfEmpty(-4).Min();
             top = Math.Min(top, narrow ? -3.25 : -5);
             double bottom = present.Select(p => offsets[p] + Extent(p)).DefaultIfEmpty(4).Max();
-            var variantOffsets = new double[variantPlots.Count];
+            var variantOffsets = new double[allVariants ? variantPlots.Count : 0];
             for (int v = 0; v < variantOffsets.Length; v++)
             {
                 // Exclusion text needs its full typographic line box, not just its
@@ -410,7 +412,7 @@ public static class ReferenceComparisonFigure
             }
             if (narrow) nextNarrowKeyY += Math.Max(12, keyLines.Length * 9 + 3);
         }
-        if (variantPlots.Count > 0)
+        if (allVariants && variantPlots.Count > 0)
         {
             double x = narrow ? 18 : 40;
             double y = narrow ? nextNarrowKeyY : plotTop - 16;
@@ -432,16 +434,19 @@ public static class ReferenceComparisonFigure
         for (int tick = 0; tick <= (int)(sourceAxisMax / 10); tick++)
             sourceRows.Add(new[] { "axis", "Axis tick", "Rescaled share", "", "Tick", N(tick * 10), "", "", "", "", "", "", "" });
         var marked = new HashSet<string>(StringComparer.Ordinal);
+        var changedByVariant = new Dictionary<string, HashSet<string>>(StringComparer.Ordinal);
         foreach (var variant in variants)
         {
+            var changed = new HashSet<string>(StringComparer.Ordinal);
             var original = comparisons.Single(c => c.Reference.Id == variant.Reference.SourceReferenceId);
             foreach (var row in original.Reference.Rows)
             {
                 string? mapped = variant.Reference.Rows.Single(r => r.Label == row.Label).FamilyKey;
                 if (mapped == row.FamilyKey) continue;
-                if (row.FamilyKey != null) marked.Add(row.FamilyKey);
-                if (mapped != null) marked.Add(mapped);
+                if (row.FamilyKey != null) changed.Add(row.FamilyKey);
+                if (mapped != null) changed.Add(mapped);
             }
+            changedByVariant.Add(variant.Reference.Id, changed); marked.UnionWith(changed);
         }
         string Lighter(string colour)
         {
@@ -451,13 +456,8 @@ public static class ReferenceComparisonFigure
         }
         for (int column = 0; column < profiles.Count; column++)
         {
-            double previous = column == 0 ? 20 : valueColumns[column - 1];
-            string[] lines = Wrap(keyNames[column], HeaderLimit(valueColumns[column] - previous));
-            for (int line = 0; line < lines.Length; line++)
-            {
-                scene.Text(valueColumns[column], plotTop - 8 - (lines.Length - 1 - line) * (headerFont + 2), lines[line], headerFont, "end", Muted);
-                scene.TagLastAttribute("data-value-header", keyNames[column]);
-            }
+            scene.Text(valueColumns[column], plotTop - 8, headerNames[column], headerFont, "end", Muted);
+            scene.TagLastAttribute("data-value-header", headerNames[column]);
         }
         for (int i = 0; i < count; i++)
         {
@@ -508,7 +508,7 @@ public static class ReferenceComparisonFigure
                 else scene.Path("M " + N(x - 3.4) + " " + N(py - 3.4) + " h 6.8 v 6.8 h -6.8 Z", Paper, colour, 1.1);
                 Marker(point, p, "reference-" + p.ToString(CultureInfo.InvariantCulture), x, py, Extent(p));
             }
-            for (int variantIndex = 0; variantIndex < variantPlots.Count; variantIndex++)
+            for (int variantIndex = 0; variantIndex < (allVariants ? variantPlots.Count : 0); variantIndex++)
             {
                 var variant = variantPlots[variantIndex];
                 double py = layout.VariantYs[variantIndex];
@@ -583,13 +583,24 @@ public static class ReferenceComparisonFigure
         {
             "Filled circles are FamilyQuant.",
             "Hollow diamonds and squares are the reference profiles.",
-            variantPlots.Count > 0 ? "Pale symbols are mapping variants." : "",
+            variantPlots.Count > 0 ? allVariants ? "Pale symbols are mapping variants." : "Mapping variants are shown in the all-variants figure." : "",
             "FamilyQuant input base: " + comparisons[0].BaseName + ".",
             "Overlap sums the smaller family percentages after each pair is rescaled to common families.",
             "Panel B is each profile's share of the common-family signal.",
             "A dagger marks a changed mapping.",
             "Bases, citations and the whisker definition are in the methods tables.",
         }.Where(line => line.Length > 0));
+        var captionVariants = new List<object>();
+        foreach (var plot in variantPlots)
+            foreach (string key in changedByVariant[plot.Variant.Reference.Id].Where(defaultMaps[0].ContainsKey).Order(StringComparer.Ordinal))
+            {
+                var value = plot.Profiles[plot.ReplacedProfileIndex].Values.SingleOrDefault(v => v.Key == key);
+                string note = FamilyLabel(key, false) + "†: " + plot.Variant.Reference.Name + ", "
+                    + (value == null ? "excluded" : OneDecimal(value.Percent) + "%") + ".";
+                legend += " " + note;
+                captionVariants.Add(new { FamilyKey = key, Reference = plot.Variant.Reference.Name, Percent = value?.Percent });
+            }
+        scene.RegisterStudy("caption_variants", captionVariants);
         var methodLines = new List<string>
         {
             Sentence("Each Default row uses the positive intersection of all displayed default profiles; each variant row uses a new intersection with that variant substituted. Exact and printed values are both retained"),
@@ -613,7 +624,7 @@ public static class ReferenceComparisonFigure
         string methods = string.Join(" ", methodLines.Where(line => line.Length > 0));
         string caption = legend;
         var threeRows = new List<IReadOnlyList<string>>();
-        foreach (string key in rowKeys)
+        foreach (string key in allRowKeys)
         {
             for (int p = 0; p < profiles.Count; p++)
             {
