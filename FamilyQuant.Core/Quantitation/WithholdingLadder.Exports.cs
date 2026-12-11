@@ -268,10 +268,10 @@ namespace FamilyQuant
                         N(r.Family), r.Family is int f ? FamilyLabel(f) : "all families, pooled", R(r.Shares[0].Mean), R(r.Shares[0].StandardDeviation),
                         R(r.Shares[1].Mean), R(r.Shares[1].StandardDeviation), R(r.Shares[2].Mean), R(r.Shares[3].Mean), N(r.Shares[0].RunCount) }).ToArray()),
 
-                new("rule_full_database.csv", "D150 full-database check: each part's per-run share of the measured signal with and without the minimum homology length",
-                    new[] { "run", "part", "family_user_id", "family", "share_without_minimum", "share_with_minimum", "change_percentage_points" },
+                new("rule_full_database.csv", "Full-database check: each part's per-run share of the measured signal under the old and primary named rules",
+                    new[] { "run", "part", "family_user_id", "family", "share_before", "share_after", "change_percentage_points", "before_rule", "after_rule" },
                     RuleFullDatabase(result).Select(c => (IReadOnlyList<string>)new[] { c.Run, c.Part, N(c.Family), FamilyLabel(c.Family),
-                        R(c.Without), R(c.With), R(c.ChangePoints) }).ToArray()),
+                        R(c.Without), R(c.With), R(c.ChangePoints), result.WithoutMinimumLength?.RuleKey ?? "old", result.RuleKey }).ToArray()),
 
                 new("leak_detail.csv", "Leak detail: every family whose leak to other families reaches 1% at a step under either homology rule, "
                     + "its destinations, the peptides behind each leak and shared Pfam domains", LeakDetailColumns, LeakDetailRows(result).ToArray()),

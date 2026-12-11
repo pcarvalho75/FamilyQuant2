@@ -23,6 +23,8 @@ The first command reads a byte-identical project copy and writes full-database p
 
 D158 routes the stored-world analysis first-pass fallback, project-to-world convenience API, project-to-figure export and Results without supplied attribution through `HomologyDefaults.ForStoredMapping`. World first-pass APIs accept a manifest; selected-project B4/B10 callers forward it. Null/legacy mapping retains the old behavior. Successful normal Compute supplies and reuses its current first-pass attribution; its world fallback normally does not run. Reopening Results without an in-memory attribution does use that fallback. Programmatic figures use `SaveFromProject`; the live screen's Save consumes its prepared Data/Families. The raw-rows world API is a convenience/study route.
 
+The native full-database study exports cumulative changes against HR1 in `homology_rule_counts.csv` and incremental HR1-to-A and A-to-B changes in `homology_rule_step_changes.csv`. KO1 exports every named rule's full-database measured-signal shares against HR1 in `rule_full_database_by_rule.csv`; its original `rule_full_database.csv` explicitly labels the old and primary rules. Captions use the actual rule keys and each rule's own family-unique full-database denominator.
+
 ## Validation so far
 
 The A fixture first ran at 5 passed, 4 failed, 0 skipped. Core A then passed 14 checks, adding fragments, separate instances, cache separation and regrouped ownership. Provenance/reopen/stale-domain guards passed, as did explicit native study and rescue fixtures. D158's four real API paths first failed (22/4/0 aggregate), then passed (26/0/0). Print-size, preserved-color and scale-value figure checks were added; native SVG/PNG/PDF render is inspected. Release builds have 0 warnings.

@@ -172,6 +172,14 @@ internal static partial class Program
         Check("LX1 both recorded rules survive replay and method validation", HomologyDefaults.ForStoredMapping(both) is
             { SharedDomainAttribution: not null, ShortWindowEvidence.Minimum: .95 }
             && both.Method == FamilyEnvelopeQuant.AttributionMethodForMapping(both));
+        string combinedCaption = WithholdingLadder.LeakCaption(combinedLadder,
+            new WithholdingFigureUnits(Array.Empty<WithholdingFigureUnit>(), new HashSet<int> { 1, 2 }, "fixture"),
+            _ => new[] { 0, 1, 2, 3 }, f => "F" + f);
+        var fullByRule = WithholdingLadder.Tables(combinedLadder).Single(t => t.FileName == "rule_full_database_by_rule.csv");
+        Check("LX1 captions and full-database tables distinguish all named rules and state B's actual minimum",
+            combinedCaption.Contains("HR1+A+B", StringComparison.Ordinal) && combinedCaption.Contains("Rule B", StringComparison.Ordinal)
+            && combinedCaption.Contains("0.95", StringComparison.Ordinal) && combinedCaption.Contains("50%", StringComparison.Ordinal)
+            && new[] { "old", "HR1", "HR1+A", "HR1+A+B" }.All(rule => fullByRule.Rows.Any(r => r[0] == "HR1" && r[1] == rule)));
         var kqDatabase = HomologyDatabase.Build(new[] { ("target", "TTTACDEQGHLMNTTT") });
         var kq = new HomologyOptions { KQEquivalent = true, ShortWindowEvidence = new()
             { Form = HomologyShortWindowEvidenceForm.ShortWindowIdentity, Minimum = 1 } };

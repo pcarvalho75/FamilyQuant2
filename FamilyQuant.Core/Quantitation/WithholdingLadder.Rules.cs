@@ -76,7 +76,7 @@ public static partial class WithholdingLadder
                     .Distinct(StringComparer.Ordinal));
         return "Before: " + before.RuleKey + ". After: " + after.RuleKey + ". "
             + "The same measured features and curated families are used. Cells are arithmetic mean per-run destination fractions of each rule's full-database family-unique signal; "
-            + "different full-database bases are disclosed in rule_full_database.csv and n/a is never zero. "
+            + "different full-database bases are disclosed in rule_full_database_by_rule.csv and n/a is never zero. "
             + SharedDomainCaption(after) + " " + ShortEvidenceCaption(after) + " " + sources;
     }
 }
