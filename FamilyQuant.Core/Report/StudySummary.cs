@@ -52,6 +52,7 @@ public static partial class StudySummary
             Number("clustered_family_total", "Source UserID families", All, ids.Count, "families", "Curation.UserID",
                 "Distinct recorded UserIDs among non-decoy, non-contaminant target entries; not a protein or gene count.",
                 targets.Count == 0 ? "no clustered target assignments are stored." : null);
+            AutomaticClusters();
             var panel = project.EvidenceSource?.ReferencePanel;
             var reviewed = panel?.Entries.Where(e => e.Evidence.Reviewed == true).ToArray();
             Number("reviewed_panel_proteins", "Stored reference panel", All, reviewed?.Select(e => e.Accession).Distinct(StringComparer.OrdinalIgnoreCase).Count(),
@@ -60,14 +61,14 @@ public static partial class StudySummary
                     : reviewed!.Any(e => string.IsNullOrWhiteSpace(e.Accession)) ? "a reviewed entry has no accession." : null);
             Representatives();
             var shares = manifest.FamilyRunShares;
-            Families(shares, labels, ids, "Source UserID families", "FamilyRunShares", Problem(shares));
+            Families(shares, labels, ids, "Source UserID families", "FamilyRunShares", Problem(shares), ReportFamilyNames.SourceLabels(project, labels));
             Outside(shares, ids, "Source UserID families", "FamilyRunShares", Problem(shares));
             if (manifest.EffectivePanelFamilies is { } effective)
             {
                 var slots = effective.Families.Where(s => s.Kind is EffectivePanelFamilyKind.PanelFamily or EffectivePanelFamilyKind.OutsidePanel).ToArray();
                 var eligible = slots.Where(s => s.SourceUserIds.Any(ids.Contains)).Select(s => s.StudyFamilyId).ToHashSet();
                 var names = slots.ToDictionary(s => s.StudyFamilyId, s => s.DisplayName);
-                Families(effective.RunShares, names, eligible, "Effective panel families", "EffectivePanelFamilies.RunShares", Problem(effective));
+                Families(effective.RunShares, names, eligible, "Effective panel families", "EffectivePanelFamilies.RunShares", Problem(effective), SlotReportNames(slots));
                 Outside(effective.RunShares, eligible, "Effective panel families", "EffectivePanelFamilies.RunShares", Problem(effective),
                     slots.Where(s => s.Kind == EffectivePanelFamilyKind.OutsidePanel).Select(s => s.StudyFamilyId).ToHashSet());
             }
@@ -79,9 +80,10 @@ public static partial class StudySummary
                     var slots = EffectivePanelFamilyStudy.Slots(project, map).Where(s => s.Kind is EffectivePanelFamilyKind.PanelFamily or EffectivePanelFamilyKind.OutsidePanel).ToArray();
                     Families(null, slots.ToDictionary(s => s.StudyFamilyId, s => s.DisplayName),
                         slots.Where(s => s.SourceUserIds.Any(ids.Contains)).Select(s => s.StudyFamilyId).ToHashSet(), "Effective panel families",
-                        "PeptideSharing.Representatives", "no effective-panel run-shares study is stored; ownership supplies counts only.");
+                        "PeptideSharing.Representatives", "no effective-panel run-shares study is stored; ownership supplies counts only.", SlotReportNames(slots));
                 }
             }
+            ListFamiliesReached(ids);
             Tic(shares, Problem(shares)); Sensitivity(); World();
             return rows;
         }

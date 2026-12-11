@@ -10,7 +10,7 @@ public static partial class StudySummary
     private sealed partial class Builder
     {
         private void Families(FamilyRunSharesResult? study, IReadOnlyDictionary<int, string> labels, HashSet<int> ids,
-            string basis, string source, string? problem)
+            string basis, string source, string? problem, IReadOnlyDictionary<int, string>? reportLabels = null)
         {
             basis += "; " + (study?.Policy.ToString() ?? "policy unavailable");
             string Label(int id) => "F" + id + " " + labels.GetValueOrDefault(id, "label unavailable");
@@ -54,6 +54,15 @@ public static partial class StudySummary
                 || !double.IsFinite(f.CoefficientOfVariation.Value) || f.CoefficientOfVariation < 0) ? "a selected family's CV is undefined; available-only extrema are not substituted." : null);
             Number("top_n_cv_min", basis, All, top.Length == 0 ? null : 100 * top.Min(f => f.CoefficientOfVariation), "percent", source, "Minimum stored sample SD / mean among every selected top-N family.", cvProblem);
             Number("top_n_cv_max", basis, All, top.Length == 0 ? null : 100 * top.Max(f => f.CoefficientOfVariation), "percent", source, "Maximum stored sample SD / mean among every selected top-N family.", cvProblem);
+            var minor = families.Where(f => f.MeanShare > 0).OrderByDescending(f => f.MeanShare).ThenBy(f => f.FamilyUserId).Skip(topN).ToArray();
+            string? minorProblem = rankingProblem ?? (minor.Length == 0 ? "no positive family remains below the selected top N."
+                : minor.Any(f => !f.CoefficientOfVariation.HasValue || !double.IsFinite(f.CoefficientOfVariation.Value) || f.CoefficientOfVariation < 0)
+                    ? "a below-top-N family's CV is undefined; available-only extrema are not substituted." : null);
+            Number("below_top_n_cv_min", basis, All, minor.Length == 0 ? null : 100 * minor.Min(f => f.CoefficientOfVariation), "percent", source,
+                "Minimum stored sample SD / mean among all positive observed families after the same top-N ranking; zero-share families are not ranked.", minorProblem);
+            Number("below_top_n_cv_max", basis, All, minor.Length == 0 ? null : 100 * minor.Max(f => f.CoefficientOfVariation), "percent", source,
+                "Maximum stored sample SD / mean among all positive observed families after the same top-N ranking; zero-share families are not ranked.", minorProblem);
+            AllFamilyDeNovo(study, basis, source, problem);
             var dn = new List<(int Id, double Share, double Signal)>();
             foreach (var family in families)
             {
@@ -75,9 +84,13 @@ public static partial class StudySummary
             var best = dn.OrderByDescending(f => f.Share).ThenBy(f => f.Id).FirstOrDefault();
             string? dnProblem = problem ?? (dn.Count == 0 ? "no defined family de novo fraction." : dn.Count != families.Count(f => f.PooledSignal > 0) ? "a positive family's de novo fraction is unavailable; a global winner cannot be established." : null);
             Text("de_novo_top_family", basis, All, Label(best.Id), "family", source, "Family with the largest within-family pooled de novo fraction; ties use family ID.", dnProblem);
+            Text("de_novo_top_family_report_name", basis, All, "F" + best.Id + " " + (reportLabels ?? labels).GetValueOrDefault(best.Id, "label unavailable"),
+                "family", source, "Report display name of de_novo_top_family from the same report-name resolver; the curation name is retained in the preceding statistic.", dnProblem);
             Number("de_novo_top_family_share", basis, All, 100 * best.Share, "percent", source, "Largest within-family pooled de novo fraction.", dnProblem);
             var strongest = dn.OrderByDescending(f => f.Signal).ThenBy(f => f.Id).FirstOrDefault();
             Text("de_novo_top_signal_family", basis, All, Label(strongest.Id), "family", source, "Family with the greatest pooled credited de novo signal; distinct from the largest within-family de novo fraction.", dnProblem);
+            Text("de_novo_top_signal_family_report_name", basis, All, "F" + strongest.Id + " " + (reportLabels ?? labels).GetValueOrDefault(strongest.Id, "label unavailable"),
+                "family", source, "Report display name of de_novo_top_signal_family; the curation name remains in the preceding statistic.", dnProblem);
             double? measuredTotal = study?.Runs.Sum(r => r.MeasuredSignal);
             Number("de_novo_top_signal_measured_percent", basis, All, measuredTotal > 0 ? 100 * strongest.Signal / measuredTotal : null,
                 "percent", source, "Strongest de novo family's credited de novo signal as a percentage of the measured base.", dnProblem);

@@ -59,7 +59,7 @@ internal static partial class Program
             file.SourceSha256, file.DomainSource, EvidenceProvider = file.EvidenceSource?.Provider,
             EvidenceRelease = file.EvidenceSource?.Release, result.Options, manifest.FamilyMapping,
         }, json), new UTF8Encoding(false));
-        Console.WriteLine(FormattableString.Invariant($"{result.Counts.Right} right; {result.Counts.Wrong} wrong; {result.Counts.Abstained} abstained; {result.Counts.Unscorable} unscorable."));
+        Console.WriteLine(FormattableString.Invariant($"{result.Counts.Right} right; {result.Counts.Wrong} wrong; {result.Counts.Abstained} abstained; {result.Counts.Unscorable} unscorable; {result.Counts.Scorable} scorable."));
         if (result.Counts.WeightedRightFraction is double right)
             Console.WriteLine(FormattableString.Invariant($"Signal-weighted fractions: right {right:R}; wrong {result.Counts.WeightedWrongFraction:R}; abstained {result.Counts.WeightedAbstainedFraction:R}; denominator {result.Counts.ScorableSignal:R}."));
         Console.WriteLine(result.SignalStatus);
@@ -93,6 +93,15 @@ internal static partial class Program
         Check("LO1 known answers include right, wrong, abstained and unscorable", counts.GetProperty("Right").GetInt32() == 8
             && counts.GetProperty("Wrong").GetInt32() == 2 && counts.GetProperty("Abstained").GetInt32() == 1
             && counts.GetProperty("Unscorable").GetInt32() == 1);
+        using (var summaryCsv = new Microsoft.VisualBasic.FileIO.TextFieldParser(Path.Combine(output, "leave_one_out_summary.csv"))
+            { HasFieldsEnclosedInQuotes = true })
+        {
+            summaryCsv.SetDelimiters(",");
+            string[] headers = summaryCsv.ReadFields()!, values = summaryCsv.ReadFields()!;
+            int scorable = Array.IndexOf(headers, "scorable");
+            Check("STAT2 LO1 summary states the existing scorable count explicitly", counts.GetProperty("Scorable").GetInt32() == 11
+                && scorable >= 0 && values[scorable] == "11");
+        }
         Check("LO1 uses recorded grouping identity and coverage, not validation defaults",
             result.GetProperty("Options").GetProperty("AnnotatedIdentityPercent").GetDouble() == 83
             && result.GetProperty("Options").GetProperty("MinQueryAlignedPercent").GetInt32() == 75);

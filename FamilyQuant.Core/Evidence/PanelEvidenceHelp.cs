@@ -29,6 +29,12 @@ public static class PanelEvidenceHelp
             + "It hides each protein's source family and excludes its entry and isoforms from training. Counts include right, wrong, abstained and unscorable answers; "
             + "a shared Pfam domain marks a wrong answer for interpretation without changing its outcome. When recorded quantitation can be attributed to one protein, "
             + "the check also reports signal-weighted fractions and that protein's share of its family's family-unique signal. Ambiguous signal is not split; "
-            + "proteins with no attributable signal are stated explicitly. CSV tables and a workbook give the same readings. This is agreement with stored curation, not an independent biological truth test.";
+            + "proteins with no attributable signal are stated explicitly. The summary states the scorable count as right plus wrong plus abstained, excluding unscorable proteins. "
+            + "CSV tables and a workbook give the same readings. This is agreement with stored curation, not an independent biological truth test.\n\n"
+            + "Stored study summaries (--study-summary) state list rows reached, pooled de novo signal among all family signal, CV extrema below the selected top N and report display names beside curation names. "
+            + "Automatic sequence-cluster counts require their recorded source, identity and grouping provenance; later word or keyword regrouping makes the initial count unavailable. "
+            + "The sister-resolution summary counts family joins supported only by listed domains, including a holder that stays in place. "
+            + "Use --sister-moves-summary <sister_families_moved.csv> <fresh-outdir> to summarize the stored native move list without repeating any joins. "
+            + "Its CSV, text and hash receipt distinguish a completed zero count from NA with a reason for missing or invalid records.";
     }
 }
