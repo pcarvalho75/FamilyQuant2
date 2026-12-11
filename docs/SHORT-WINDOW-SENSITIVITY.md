@@ -91,16 +91,22 @@ They are not the public panel's accepted-error ratio. Each cut retains the nativ
 tables used for `ladder_summary.csv` under `cuts/SERIES/CUT/`. Unsupported genus
 values remain unavailable, with the planning reason and a notice.
 
-The figure command reads completed studies and performs no new attribution. It
+The figure command reads completed studies and performs no new attribution. Main
+Fig. 5 is titled "Choosing the minimum identity for short homology matches". It
 uses the shared publication writer, full source data, label-key sidecars and
-geometry/contrast checks at both print widths. A shows public accepted error and
+geometry/contrast checks at both print widths. The 85 mm version stacks four
+panels; the 175 mm version uses two columns. A shows public accepted error and
 the 1% line, with a magnified decision detail; B shows public recovery; C shows
 project pooled genus recovery/wrong rates; D shows the largest family mean change.
 Filled 0.89 marks the frozen selection, open 0.85 the proposed alternative.
 Solid lines retain the stored gate; dashed lines lower the additional general-gate
-parameter. The caption explains measured below-gate behavior and the pre-outcome
-selection rule. Complete OFF and exact-only controls remain in the copied source
-CSVs, with the selection-basis OFF level drawn on A/B.
+parameter. Recovery is ink, wrong-family error is the shared leak-red token, and
+line weight distinguishes All from the public selection basis. Existing exact-only
+and OFF conditions appear after an axis break, labelled "exact only" and "off";
+public control marks use the homology-needed population. Undefined accepted error
+stays NA. Numeric identity 1 retains its genuine short-window-only meaning.
+The caption explains measured below-gate behavior and the pre-outcome selection
+rule. Complete controls and both populations remain in the copied source CSVs.
 
 The synthetic project proves that the 0.89 row equals the stored result, including
 merged panel-family credit. This does not assert that an arbitrary older project

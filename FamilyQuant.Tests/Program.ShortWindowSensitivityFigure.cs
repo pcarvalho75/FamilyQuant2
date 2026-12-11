@@ -76,13 +76,31 @@ internal static partial class Program
         {
             var figure = ShortWindowSensitivityFigure.Build(panel, project, size);
             string svg = figure.BuildSvg(); var xml = XDocument.Parse(svg);
+            Check("SB3b main Fig5 has the requested title " + size, xml.Descendants().Any(e => e.Name.LocalName == "title"
+                && e.Value == "Choosing the minimum identity for short homology matches"));
             Check("SB3 four panels retain the full range and magnified decision detail " + size, new[] { "A", "B", "C", "D", "1% decision detail", "0.85 question", "0.89 selected" }
-                .All(text => xml.Descendants().Any(e => e.Name.LocalName == "text" && e.Value == text)) && figure.HeightMm <= 180);
+                .All(text => xml.Descendants().Any(e => e.Name.LocalName == "text" && e.Value == text)) && figure.HeightMm <= (size == PublicationSize.SingleColumn ? 235 : 180));
+            Check("SB3b all panels show word-labelled controls after axis breaks " + size,
+                xml.Descendants().Count(e => (string?)e.Attribute("data-control") == "exact only" && e.Value == "exact only") == 4
+                && xml.Descendants().Count(e => (string?)e.Attribute("data-control") == "off" && e.Value == "off") == 4
+                && xml.Descendants().Count(e => e.Name.LocalName == "text" && e.Value == "//") == 4
+                && !xml.Descendants().Any(e => e.Name.LocalName == "text" && e.Value == "100" && (string?)e.Attribute("data-control") != null));
             Check("SB3 both requested cuts are semantically marked " + size, xml.Descendants().Any(e => (string?)e.Attribute("data-profile") == "selected" && (string?)e.Attribute("data-cut") == "0.89")
                 && xml.Descendants().Any(e => (string?)e.Attribute("data-profile") == "question" && (string?)e.Attribute("data-cut") == "0.85"));
             var geometry = PublicationFigureGeometry.Check(figure);
             Check("SB3 native geometry and text contrast pass " + size, geometry.IsValid && geometry.TextContrasts.All(c => c.Ratio >= 4.5), string.Join("\n", geometry.Lines));
             string source = figure.SourceDataCsv("sensitivity.source_study.json");
+            var values = PublicationFigureSourceData.Read(source);
+            bool Colour(string[] fields, string expected) => values.Where(r => fields.Any(field => r["source_field"].EndsWith(field, StringComparison.Ordinal)))
+                .SelectMany(r => XDocument.Parse("<g>" + r["drawing_svg"] + "</g>").Descendants())
+                .Where(e => e.Name.LocalName is "line" or "path" or "circle").All(e =>
+                    (string?)e.Attribute("stroke") == expected || (string?)e.Attribute("stroke") is null or "none" && (string?)e.Attribute("fill") == expected);
+            Check("SB3b recovery is ink and every error is leak red " + size,
+                Colour(new[] { ".RecoveryFraction", ".GenusRecoveryPercent" }, FamilyColours.PublicationInk)
+                && Colour(new[] { ".AcceptedWrongFraction", ".GenusWrongPercent" }, FamilyColours.PublicationLeakAccent)
+                && !FamilyColours.Palette.Any(colour => svg.Contains(colour, StringComparison.Ordinal)));
+            Check("SB3b exact-only accepted error stays unavailable without accepted credits " + size,
+                values.Any(r => r["panel"] == "A" && r["x_or_category"] == "exact only" && r["source_study"] == "public" && r["value"] == ""));
             Check("SB3 source data redraws every plotted value exactly " + size, PublicationFigureSourceData.ReplotSvg(source) == svg
                 && PublicationFigureSourceData.Read(source).Any(r => r["source_study"] == "public")
                 && PublicationFigureSourceData.Read(source).Any(r => r["source_study"] == "project"));

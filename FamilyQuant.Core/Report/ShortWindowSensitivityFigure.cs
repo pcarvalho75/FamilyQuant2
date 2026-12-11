@@ -9,6 +9,8 @@ namespace FamilyQuant.Report;
 
 public static class ShortWindowSensitivityFigure
 {
+    public const string FigureTitle = "Choosing the minimum identity for short homology matches";
+    private sealed record Control(string Name, double? Value, string Group, string Colour, string Study, string Field, int? N);
     private sealed record Point(double X, double? Value, string Series, string Group, string Colour, string Study, string Field, int? N);
     private static string N(double value) => value.ToString("R", CultureInfo.InvariantCulture);
     private static string Tick(double value) => value.ToString("0.##", CultureInfo.InvariantCulture);
@@ -23,79 +25,85 @@ public static class ShortWindowSensitivityFigure
                 || !project.Points.Any(p => p.Cut.Series == "stored_gate" && p.Cut.Control == "identity" && p.Cut.Minimum == cut))
                 throw new InvalidDataException("The studies omit required sensitivity cuts.");
         bool narrow = size == PublicationSize.SingleColumn;
-        double width = (narrow ? 85 : 175) * 72 / 25.4, font = narrow ? 6 : 7, margin = 4, gap = 24;
-        double cell = (width - 2 * margin - gap) / 2, cellHeight = 210;
-        var figure = new PublicationFigure(size, (2 * cellHeight + 70) * 25.4 / 72, "Rule B identity sensitivity");
+        double width = (narrow ? 85 : 175) * 72 / 25.4, font = narrow ? 6 : 7, margin = 8, gap = 24;
+        double cell = narrow ? width - 2 * margin : (width - 2 * margin - gap) / 2;
+        double header = narrow ? 32 : 24, baseHeight = narrow ? 120 : 132, firstHeight = baseHeight + 64;
+        double contentBottom = header + firstHeight + (narrow ? 3 : 1) * baseHeight;
+        var figure = new PublicationFigure(size, (contentBottom + 70) * 25.4 / 72, FigureTitle);
         figure.RegisterStudy("public", panel); figure.RegisterStudy("project", project);
+        if (narrow)
+        {
+            figure.Text(margin, 10, "Choosing the minimum identity", 8, bold: true);
+            figure.Text(margin, 22, "for short homology matches", 8, bold: true);
+        }
+        else figure.Text(margin, 12, FigureTitle, 10, bold: true);
         var groups = Enumerable.Range(0, 4).Select(_ => new List<Point>()).ToArray();
+        var controls = Enumerable.Range(0, 4).Select(_ => new List<Control>()).ToArray();
         for (int i = 0; i < panel.Curve.Count; i++)
         {
-            var p = panel.Curve[i];
-            if (p.Rule?.Form != HomologyShortWindowEvidenceForm.ShortWindowIdentity) continue;
-            string colour = p.Population == "all" ? FamilyColours.PublicationSharedResidual : FamilyColours.PublicationLeakAccent;
-            groups[0].Add(new(p.Rule.Minimum, 100 * p.AcceptedWrongFraction, p.Series, p.Population, colour, "public", "Curve[" + i + "].AcceptedWrongFraction", p.Peptides));
-            groups[1].Add(new(p.Rule.Minimum, 100 * p.RecoveryFraction, p.Series, p.Population,
-                p.Population == "all" ? FamilyColours.PublicationSharedResidual : FamilyColours.PublicationInk, "public", "Curve[" + i + "].RecoveryFraction", p.Peptides));
+            var p = panel.Curve[i]; string field = "Curve[" + i + "]";
+            if (p.Rule?.Form == HomologyShortWindowEvidenceForm.ShortWindowIdentity)
+            {
+                groups[0].Add(new(p.Rule.Minimum, 100 * p.AcceptedWrongFraction, p.Series, p.Population,
+                    FamilyColours.PublicationLeakAccent, "public", field + ".AcceptedWrongFraction", p.Peptides));
+                groups[1].Add(new(p.Rule.Minimum, 100 * p.RecoveryFraction, p.Series, p.Population,
+                    FamilyColours.PublicationInk, "public", field + ".RecoveryFraction", p.Peptides));
+            }
+            else if (p.Series == "stored_gate" && p.Population == "homology_needed"
+                && (p.Rule == null || p.Rule.Form == HomologyShortWindowEvidenceForm.Pam30MsPerResidue && p.Rule.Minimum == 100))
+            {
+                string name = p.Rule == null ? "off" : "exact only";
+                controls[0].Add(new(name, 100 * p.AcceptedWrongFraction, "homology_needed", FamilyColours.PublicationLeakAccent, "public", field + ".AcceptedWrongFraction", p.Peptides));
+                controls[1].Add(new(name, 100 * p.RecoveryFraction, "homology_needed", FamilyColours.PublicationInk, "public", field + ".RecoveryFraction", p.Peptides));
+            }
         }
         for (int i = 0; i < project.Points.Count; i++)
         {
-            var p = project.Points[i]; if (p.Cut.Control != "identity") continue;
-            string field = "Points[" + i + "]";
-            groups[2].Add(new(p.Cut.Minimum!.Value, p.GenusRecoveryPercent, p.Cut.Series, "recovery", FamilyColours.PublicationInk, "project", field + ".GenusRecoveryPercent", p.GenusRuns));
-            groups[2].Add(new(p.Cut.Minimum.Value, p.GenusWrongPercent, p.Cut.Series, "wrong", FamilyColours.PublicationLeakAccent, "project", field + ".GenusWrongPercent", p.GenusRuns));
-            groups[3].Add(new(p.Cut.Minimum.Value, p.LargestFamilyChangePoints, p.Cut.Series, "max change", FamilyColours.PublicationInk, "project", field + ".LargestFamilyChangePoints", null));
+            var p = project.Points[i]; string field = "Points[" + i + "]";
+            if (p.Cut.Control == "identity")
+            {
+                groups[2].Add(new(p.Cut.Minimum!.Value, p.GenusRecoveryPercent, p.Cut.Series, "recovery", FamilyColours.PublicationInk, "project", field + ".GenusRecoveryPercent", p.GenusRuns));
+                groups[2].Add(new(p.Cut.Minimum.Value, p.GenusWrongPercent, p.Cut.Series, "wrong", FamilyColours.PublicationLeakAccent, "project", field + ".GenusWrongPercent", p.GenusRuns));
+                groups[3].Add(new(p.Cut.Minimum.Value, p.LargestFamilyChangePoints, p.Cut.Series, "max change", FamilyColours.PublicationInk, "project", field + ".LargestFamilyChangePoints", null));
+            }
+            else if (p.Cut.Series == "stored_gate" && p.Cut.Control is "off" or "exact_only")
+            {
+                string name = p.Cut.Control == "off" ? "off" : "exact only";
+                controls[2].Add(new(name, p.GenusRecoveryPercent, "recovery", FamilyColours.PublicationInk, "project", field + ".GenusRecoveryPercent", p.GenusRuns));
+                controls[2].Add(new(name, p.GenusWrongPercent, "wrong", FamilyColours.PublicationLeakAccent, "project", field + ".GenusWrongPercent", p.GenusRuns));
+                controls[3].Add(new(name, p.LargestFamilyChangePoints, "max change", FamilyColours.PublicationInk, "project", field + ".LargestFamilyChangePoints", null));
+            }
         }
         string[] titles = { "Accepted error (%)", "Recovery (%)", "Genus withheld (%)", "Max family change (pp)" };
         for (int index = 0; index < 4; index++)
         {
-            double left = margin + index % 2 * (cell + gap), top = index / 2 * cellHeight, plotLeft = left + 24, plotWidth = cell - 29;
+            if (!new[] { "exact only", "off" }.All(name => controls[index].Any(c => c.Name == name)))
+                throw new InvalidDataException("Each panel needs its completed exact-only and OFF conditions.");
+            double left = margin + (narrow ? 0 : index % 2 * (cell + gap));
+            double top = header + (narrow ? index == 0 ? 0 : firstHeight + (index - 1) * baseHeight : index < 2 ? 0 : firstHeight);
+            double plotLeft = left + 24, totalWidth = cell - 29, controlWidth = narrow ? 54 : 60, breakWidth = 10;
+            double plotWidth = totalWidth - controlWidth - breakWidth, plotHeight = narrow ? 50 : 60;
             figure.Text(left, top + 10, ((char)('A' + index)).ToString(), 9, bold: true);
             figure.Text(left + 14, top + 10, titles[index], font, bold: true);
             figure.Text(left + 14, top + 23, index < 2 ? "Public panel" : "Project study", font);
             var values = groups[index];
-            double maximum = values.Select(p => p.Value ?? 0).DefaultIfEmpty().Max();
+            double maximum = values.Select(p => p.Value ?? 0).Concat(controls[index].Select(c => c.Value ?? 0)).DefaultIfEmpty().Max();
             if (index == 0) maximum = Math.Max(maximum, 1);
             double step = Nice(Math.Max(maximum, 1) / 4), ceiling = Math.Min(100, Math.Ceiling(Math.Max(maximum, 1) / step) * step);
-            DrawPlot(figure, values, index.ToString(CultureInfo.InvariantCulture), plotLeft, top + 35, plotWidth, 70,
+            DrawPlot(figure, values, index.ToString(CultureInfo.InvariantCulture), plotLeft, top + 35, plotWidth, plotHeight,
                 .5, 1, 0, ceiling, step, font, index == 0);
-            figure.Text(plotLeft + plotWidth / 2, top + 130, "Rule B identity cut", font, "middle");
-            if (index < 2)
-            {
-                var off = panel.Curve.Select((p, i) => (p, i)).Single(v => v.p.Population == "homology_needed" && v.p.Series == "stored_gate" && v.p.Rule == null);
-                double? value = index == 0 ? 100 * off.p.AcceptedWrongFraction : 100 * off.p.RecoveryFraction;
-                if (value is double baseline)
-                {
-                    double y = top + 105 - baseline / ceiling * 70;
-                    using (figure.Source(new(((char)('A' + index)).ToString(), "OFF baseline", "homology_needed", baseline, "%", "public",
-                        "Curve[" + off.i + "]." + (index == 0 ? "AcceptedWrongFraction" : "RecoveryFraction"), N: off.p.Peptides)))
-                        figure.Line(plotLeft, y, plotLeft + plotWidth, y, FamilyColours.PublicationMuted, .4);
-                    figure.Text(plotLeft + plotWidth - 1, y - 2, "OFF", font, "end", FamilyColours.PublicationMuted);
-                }
-            }
+            DrawControls(figure, controls[index], ((char)('A' + index)).ToString(), plotLeft + plotWidth,
+                top + 35, controlWidth, breakWidth, plotHeight, ceiling, step, font);
+            double bottom = top + 35 + plotHeight;
+            figure.Text(plotLeft + plotWidth / 2, bottom + 25, "Rule B identity cut", font, "middle");
             if (index == 0)
             {
-                double insetTop = top + 153;
-                figure.Text(plotLeft, insetTop - 8, "1% decision detail", font);
+                figure.Text(plotLeft, bottom + 40, "1% decision detail", font);
                 DrawPlot(figure, values.Where(p => p.Group == "homology_needed" && p.Series == "stored_gate").ToList(), "A detail",
-                    plotLeft, insetTop, plotWidth, 28, .875, .91, .8, 1.2, .2, font, true);
-            }
-            else if (index == 1)
-            {
-                figure.Text(plotLeft, top + 153, "Distinct I/L peptides", font);
-                figure.Text(plotLeft, top + 164, "Genus means per peptide", font);
-            }
-            else if (index == 2)
-            {
-                figure.Text(plotLeft, top + 153, "Pooled within each run", font);
-                figure.Text(plotLeft, top + 164, "Full family-unique base", font);
-            }
-            else
-            {
-                figure.Text(plotLeft, top + 153, "Versus stored composition", font);
-                figure.Text(plotLeft, top + 164, "Assigned-share run means", font);
+                    plotLeft, bottom + 49, totalWidth, 26, .875, .91, .8, 1.2, .2, font, true);
             }
         }
-        double legend = 2 * cellHeight + 8;
+        double legend = contentBottom + 8;
         figure.Line(8, legend, 20, legend, FamilyColours.PublicationInk, 1);
         figure.Text(25, legend + 2, "Stored general gate", font);
         double other = width / 2 + 5;
@@ -105,10 +113,48 @@ public static class ShortWindowSensitivityFigure
         figure.Text(21, legend + 16, "0.89 selected", font);
         figure.Circle(other + 4, legend + 14, 2, FamilyColours.PublicationPaper, FamilyColours.PublicationInk, .8);
         figure.Text(other + 13, legend + 16, "0.85 question", font);
-        figure.Text(8, legend + 31, "A/B: slate = all; red/ink = homology needed", font);
-        figure.Text(8, legend + 44, "C: ink = recovery; red = wrong. D: max family change.", font);
+        figure.Text(8, legend + 31, "A/B: thin = all; thick / controls = homology needed", font);
+        figure.Text(8, legend + 44, "Ink: recovery. Red: wrong. D: family change in ink.", font);
         figure.Caption = Caption(panel, project, size);
         return figure;
+    }
+
+    private static void DrawControls(PublicationFigure figure, IReadOnlyList<Control> controls, string panel, double numericEnd,
+        double top, double width, double gap, double height, double ceiling, double step, double font)
+    {
+        double left = numericEnd + gap, bottom = top + height;
+        double Y(double value) => bottom - value / ceiling * height;
+        for (double value = 0; value <= ceiling + step * .01; value += step)
+            figure.Line(left, Y(value), left + width, Y(value), FamilyColours.PublicationGrid, .35);
+        figure.Text(numericEnd + gap / 2, bottom + 2, "//", font, "middle");
+        foreach (string name in new[] { "exact only", "off" })
+        {
+            double x = left + (name == "exact only" ? width * .28 : width * .83);
+            figure.Text(x, bottom + 12, name, font, "middle");
+            figure.TagLastAttribute("data-control", name); figure.TagLastAttribute("data-panel", panel);
+            var points = controls.Where(c => c.Name == name).ToArray();
+            if (points.All(c => !c.Value.HasValue))
+            {
+                var point = points[0];
+                using var source = figure.Source(new(panel, "control:" + point.Group, name, null,
+                    panel == "D" ? "percentage points" : "%", point.Study, point.Field, N: point.N));
+                figure.Text(x, top + height / 2, "NA", font, "middle", FamilyColours.PublicationMuted);
+                continue;
+            }
+            for (int i = 0; i < points.Length; i++)
+            {
+                var point = points[i]; double px = x + (i - (points.Length - 1) / 2d) * 6;
+                using var source = figure.Source(new(panel, "control:" + point.Group, name, point.Value,
+                    panel == "D" ? "percentage points" : "%", point.Study, point.Field, N: point.N));
+                if (point.Value is double value)
+                {
+                    double py = Y(value), r = 1.5;
+                    figure.Path("M " + N(px - r) + " " + N(py - r) + " h " + N(2 * r) + " v " + N(2 * r) + " h " + N(-2 * r) + " Z", point.Colour);
+                    figure.TagLast("sensitivity-control", point.Group, N(value), "control");
+                }
+                else figure.Text(px, top + height / 2, "NA", font, "middle", FamilyColours.PublicationMuted);
+            }
+        }
     }
 
     private static double Nice(double value)
@@ -163,10 +209,10 @@ public static class ShortWindowSensitivityFigure
                             {
                                 double end = Math.Min(at + 2.2, length);
                                 figure.Line(a + (c - a) * at / length, b + (d - b) * at / length,
-                                    a + (c - a) * end / length, b + (d - b) * end / length, point.Colour, .9);
+                                    a + (c - a) * end / length, b + (d - b) * end / length, point.Colour, point.Group == "all" ? .55 : 1.1);
                             }
                         }
-                        else figure.Line(a, b, c, d, point.Colour, point.Group == "all" ? .65 : 1);
+                        else figure.Line(a, b, c, d, point.Colour, point.Group == "all" ? .55 : 1.1);
                     }
                 }
                 // These marks denote the frozen-policy selection/question, not a separate
@@ -203,16 +249,18 @@ public static class ShortWindowSensitivityFigure
     {
         int below = panel.ObservedWindows.Where(p => p.Identity < panel.StoredGeneralIdentityGate).Sum(p => p.StoredGateCandidateWindows);
         string audit = ShortWindowCalibration.SensitivityStoredGateIsFlatBelowGate(panel)
-            ? below == 0 ? "The fixed-gate curve is flat below its gate: no qualifying sub-gate PAM windows reach Rule B. "
-                : "The fixed-gate curve is flat below its gate: sub-gate PAM candidates do not change outcomes. "
-            : "The fixed-gate curve is not exactly flat below its gate: best-identity and PAM-selected windows can differ. ";
-        return "Rule B identity sensitivity (" + (size == PublicationSize.SingleColumn ? "85" : "175") + " mm). Public base: "
-            + panel.DistinctPeptides + " distinct I/L peptides; " + panel.HomologyNeededDistinctPeptides + " need homology. Outcomes average source genera per peptide after whole-genus withholding. "
+            ? below == 0 ? "Fixed-gate outcomes are flat below the gate: no qualifying sub-gate PAM windows reach Rule B. "
+                : "Fixed-gate outcomes are flat below the gate: sub-gate PAM candidates do not change outcomes. "
+            : "Fixed-gate outcomes are not exactly flat below the gate: best-identity and PAM-selected windows differ. ";
+        return FigureTitle + " (" + (size == PublicationSize.SingleColumn ? "85" : "175") + " mm). Public base: "
+            + panel.DistinctPeptides + " distinct I/L peptides (" + panel.HomologyNeededDistinctPeptides + " need homology); source-genus means after whole-genus withholding. "
             + "A: wrong/(same+wrong); B: same/all. Shared/unattributed are not accepted. Solid keeps saved gates (public "
             + Tick(panel.StoredGeneralIdentityGate) + ", project " + Tick(project.StoredOptions.MinIdentity) + "); dashed uses min(gate, cut), a second parameter. " + audit
-            + "C: project recovery/wrong pooled across source UserID families per run, then averaged; denominator: each cut's full family-unique signal. "
-            + "D: max absolute family run-mean change from stored assigned shares (pp); native keys, contaminants/conflicts excluded. Project Rule B scope: "
-            + HomologyShortWindowEvidenceScopes.Label(project.AppliedScope) + ". Rule fixed before outcomes: choose the loosest tested cut with <=1% accepted error on homology-needed credits. "
-            + "Filled 0.89 is selected; open 0.85 is the question. A detail zooms near 1%; lines join tested cuts. OFF/exact-only controls stay in source data; identity 1 leaves windows over ten residues unaffected. No defaults or source projects changed.\n";
+            + "C: pooled source-UserID recovery/wrong per run, then mean; each cut's full family-unique base. "
+            + "D: max absolute family assigned-share mean change from stored (pp); native keys, contaminants/conflicts excluded. Project B scope: "
+            + HomologyShortWindowEvidenceScopes.Label(project.AppliedScope) + ". Rule fixed before outcomes: loosest tested cut with <=1% accepted error on homology-needed credits. "
+            + "Filled 0.89 selected; open 0.85 question. Detail magnifies 1%; lines join tested cuts. Controls after // are separate conditions; public controls use homology-needed cases. "
+            + "Exact only covers all lengths within active B scope; cut 1 leaves windows over ten residues unchanged. No defaults or inputs changed.\n";
     }
+
 }
