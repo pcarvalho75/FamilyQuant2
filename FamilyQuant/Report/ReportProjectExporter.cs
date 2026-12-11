@@ -72,7 +72,7 @@ public static class ReportProjectExporter
         if (referenceComparisons.Count > 0)
         {
             referenceColours.Ensure(FamilyColours.Headline(curation, manifest));
-            referenceDrawings = ReferenceComparisonFigure.All(referenceComparisons, referenceColours);
+            referenceDrawings = ReferenceComparisonFigure.All(referenceComparisons, referenceColours, curation, manifest);
             var referenceSections = result.Sections.Select(s => s.Id == ReportSectionIds.Results
                 ? s with { Blocks = s.Blocks.Concat(referenceDrawings.Select(d => (ReportBlock)d.Inputs)).ToArray() } : s).ToArray();
             result = new(referenceSections, result.CsvExports);
@@ -116,7 +116,7 @@ public static class ReportProjectExporter
         var referenceFigures = referenceDrawings.Select((drawing, index) =>
         {
             operation?.ThrowIfCancellationRequested();
-            var files = PublicationFigureWriter.Write(drawing.Scene, Path.Combine(pngFolder, "reference_" + index.ToString(CultureInfo.InvariantCulture) + "_" + Guid.NewGuid().ToString("N")));
+            var files = ReferenceComparisonFigure.Write(drawing, Path.Combine(pngFolder, "reference_" + index.ToString(CultureInfo.InvariantCulture) + "_" + Guid.NewGuid().ToString("N")));
             return new ReportPlacedFigure(ReportSectionIds.Results, new ReportFigure("figure:" + drawing.Id, "Published composition comparison",
                 File.ReadAllBytes(files.Png), drawing.Inputs.Caption, files.PixelWidth, files.PixelHeight));
         }).ToArray();

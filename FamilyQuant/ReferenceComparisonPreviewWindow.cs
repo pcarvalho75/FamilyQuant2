@@ -83,15 +83,18 @@ public sealed class ReferencePublicationView : FrameworkElement
                 case "line": dc.DrawLine(pen ?? new Pen(InkBrush, .6), new(Num(mark, "x1"), Num(mark, "y1")), new(Num(mark, "x2"), Num(mark, "y2"))); break;
                 case "text":
                     string text = mark.Value;
-                    if (HighlightedFamily != null && mark.Attribute("data-label")?.Value is "centre-value" or "centre-label"
-                        && int.TryParse(mark.Attribute("data-profile")?.Value, out int profile))
+                    if (HighlightedFamily != null && mark.Attribute("data-label")?.Value is "centre-runs" or "centre-overlap" or "centre-rho")
                     {
-                        var reading = drawing.Profiles[profile].Values.SingleOrDefault(f => f.Key == HighlightedFamily);
-                        if (reading != null) text = mark.Attribute("data-label")!.Value == "centre-value" ? HtmlReportPayloadBuilder.FormatShortNumber(reading.Percent) + "%"
-                            : reading.Key.StartsWith("panel:", StringComparison.Ordinal) ? reading.Key[6..] : reading.Label.Length > 12 ? reading.Label[..12] + "..." : reading.Label;
+                        string kind = mark.Attribute("data-label")!.Value;
+                        int profile = kind == "centre-runs" ? 0 : drawing.Comparisons.ToList().FindIndex(c => c.Reference.Id == mark.Attribute("data-profile")?.Value) + 1;
+                        var reading = profile >= 0 && profile < drawing.Profiles.Count
+                            ? drawing.Profiles[profile].Values.SingleOrDefault(f => f.Key == HighlightedFamily) : null;
+                        if (reading != null) text = kind == "centre-rho"
+                            ? reading.Key.StartsWith("panel:", StringComparison.Ordinal) ? reading.Key[6..] : reading.Label.Length > 12 ? reading.Label[..12] + "..." : reading.Label
+                            : HtmlReportPayloadBuilder.FormatShortNumber(reading.Percent) + "%";
                     }
                     var formatted = new FormattedText(text, CultureInfo.InvariantCulture, FlowDirection.LeftToRight,
-                        new Typeface(new FontFamily("Arial"), FontStyles.Normal, mark.Attribute("font-weight")?.Value == "bold" ? FontWeights.Bold : FontWeights.Normal, FontStretches.Normal),
+                        new Typeface(new FontFamily("Arial"), FontStyles.Normal, mark.Attribute("font-weight")?.Value is "500" or "bold" ? FontWeights.Medium : FontWeights.Normal, FontStretches.Normal),
                         Num(mark, "font-size", 8), fill ?? InkBrush, VisualTreeHelper.GetDpi(this).PixelsPerDip);
                     double x = Num(mark, "x"), y = Num(mark, "y") - formatted.Baseline;
                     string anchor = mark.Attribute("text-anchor")?.Value ?? "start";
@@ -111,7 +114,8 @@ public sealed class ReferencePublicationView : FrameworkElement
 
 public sealed class ReferenceComparisonPreviewWindow : Window
 {
-    public ReferenceComparisonPreviewWindow(IReadOnlyList<ReferenceComparisonDrawing> drawings)
+    public ReferenceComparisonPreviewWindow(IReadOnlyList<ReferenceComparisonDrawing> drawings,
+        FamilyClusterFile? project = null, QuantManifest? manifest = null)
     {
         Title = "Published composition preview"; Width = 1080; Height = 850; MinWidth = 600; MinHeight = 500;
         SecondaryWindowView.Theme(this); WindowStartupLocation = WindowStartupLocation.CenterOwner;
@@ -140,10 +144,13 @@ public sealed class ReferenceComparisonPreviewWindow : Window
                 export.IsEnabled = false;
                 try
                 {
-                    var colours = new FamilyColours { ByFamily = drawing.Inputs.Rows.GroupBy(r => r[3], StringComparer.Ordinal).ToDictionary(g => g.Key, g => g.First()[6], StringComparer.Ordinal) };
-                    var scene = ReferenceComparisonFigure.Build(drawing.Comparisons, colours, sizes.SelectedIndex == 1 ? PublicationSize.SingleColumn : PublicationSize.DoubleColumn).Scene;
+                    var colours = new FamilyColours { ByFamily = drawing.Inputs.Rows.Where(r => r[3].Length > 0)
+                        .GroupBy(r => r[3], StringComparer.Ordinal).ToDictionary(g => g.Key, g => g.First()[6], StringComparer.Ordinal) };
+                    var selected = ReferenceComparisonFigure.Build(drawing.Comparisons, colours,
+                        sizes.SelectedIndex == 1 ? PublicationSize.SingleColumn : PublicationSize.DoubleColumn,
+                        project, manifest, drawing.Variants);
                     string basename = Path.Combine(Path.GetDirectoryName(dialog.FileName)!, Path.GetFileNameWithoutExtension(dialog.FileName));
-                    await Task.Run(() => PublicationFigureWriter.Write(scene, basename, resolution));
+                    await Task.Run(() => ReferenceComparisonFigure.Write(selected, basename, resolution));
                 }
                 catch (Exception ex) { ShellMessages.Report(this, "The publication figure could not be written. " + ex.Message, Title); }
                 finally { export.IsEnabled = true; }

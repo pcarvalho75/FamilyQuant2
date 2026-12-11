@@ -13,7 +13,7 @@ public static class ReportReferenceComparison
     public const string Prefix = "reference-comparison:";
     public const string VariantsPrefix = "reference-variants:";
     public const string Method = "Arithmetic mean of native per-run headline shares on the selected Normalize to base. Only families with positive values on both sides enter; both profiles are rescaled to 100 over those families. Rescaling makes the comparison independent of the base's total; different per-run denominators can still change the weighting. Overlap is the sum of minima; Spearman rho uses average ranks for ties. Differences are FamilyQuant minus reference in percentage points; ratios use the rescaled values. A mapped family in assignment conflict is excluded with that reason. It is not compared as zero and it is not described as missing from the project.";
-    public static string Number(double? value) => value?.ToString("G6", CultureInfo.InvariantCulture) ?? "";
+    public static string Number(double? value) => value?.ToString("R", CultureInfo.InvariantCulture) ?? "";
 
     public static ReportTable Table(ReferenceComparisonResult result)
     {

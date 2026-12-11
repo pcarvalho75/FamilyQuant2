@@ -202,7 +202,7 @@ public sealed class ReferenceComparisonWindow : Window
         var comparisons = ReportReferenceComparison.Build(temporary, manifest);
         if (comparisons.Count == 0) throw new InvalidOperationException("Add a reference first.");
         var colours = temporary.FamilyColours ?? new FamilyColours(); colours.Ensure(FamilyColours.Headline(temporary, manifest));
-        new ReferenceComparisonPreviewWindow(ReferenceComparisonFigure.All(comparisons, colours)) { Owner = this }.ShowDialog();
+        new ReferenceComparisonPreviewWindow(ReferenceComparisonFigure.All(comparisons, colours, temporary, manifest), temporary, manifest) { Owner = this }.ShowDialog();
     }
 }
 

@@ -15,6 +15,7 @@ public sealed record ReferenceComparedFamily(string Key, string Label, double He
 public sealed record ReferenceExcludedRow(string Label, string? FamilyKey, double? Percent, string Reason);
 public sealed record ReferencePlotValue(string Key, string Label, double Percent);
 public sealed record ReferencePlotProfile(string Name, string Basis, IReadOnlyList<ReferencePlotValue> Values);
+public sealed record ReferencePlotSpread(string FamilyKey, double SampleSdPercent, int Runs);
 public sealed record ReferenceComparisonResult(ReferenceComposition Reference, string BaseName, double InputSum,
     IReadOnlyList<ReferenceComparedFamily> Families, IReadOnlyList<ReferenceExcludedRow> Excluded,
     double? Overlap, double? Rho, string RhoStatus)
@@ -170,6 +171,55 @@ public static class ReferenceComparisonStudy
             result.Add(Profile(comparison.Reference.Name, comparison.Reference.BasisNote, f => values[f.Key].PublishedPercent));
         }
         return result;
+    }
+
+    /// <summary>For the figure's common families, first rescale every complete run to 100,
+    /// then take the sample SD across those run-wise shares. The plotted point remains the
+    /// rescaled arithmetic headline mean, and the whisker is centred on that point.</summary>
+    public static IReadOnlyDictionary<string, ReferencePlotSpread> RunSpread(FamilyClusterFile project,
+        QuantManifest manifest, IReadOnlyList<string> commonKeys, string normalizeTo)
+    {
+        if (commonKeys.Count == 0 || commonKeys.Distinct(StringComparer.Ordinal).Count() != commonKeys.Count)
+            return new Dictionary<string, ReferencePlotSpread>(StringComparer.Ordinal);
+        var view = FamilyUnobservedStudies.View(project, manifest);
+        var basis = ReportCompositionBasis.Select(project, view);
+        var study = basis.Studies.FamilyRunShares;
+        if (study?.Runs is not { Count: > 1 }) return new Dictionary<string, ReferencePlotSpread>(StringComparer.Ordinal);
+        var ids = new Dictionary<string, int>(StringComparer.Ordinal);
+        foreach (var family in study.Families)
+        {
+            var mapping = basis.Map?.UserFamilies.GetValueOrDefault(family.FamilyUserId);
+            if (mapping?.HasConflict == true) continue;
+            string key = mapping?.PanelFamilyKey is string panelKey ? FamilyColours.PanelKey(panelKey) : FamilyColours.UserKey(family.FamilyUserId);
+            if (commonKeys.Contains(key, StringComparer.Ordinal) && !ids.TryAdd(key, family.FamilyUserId))
+                throw new InvalidDataException("A plotted panel family has more than one native effective row.");
+        }
+        if (commonKeys.Any(key => !ids.ContainsKey(key))) return new Dictionary<string, ReferencePlotSpread>(StringComparer.Ordinal);
+        var shares = commonKeys.ToDictionary(key => key, _ => new List<double>(), StringComparer.Ordinal);
+        foreach (var run in study.Runs)
+        {
+            var values = new Dictionary<string, double>(StringComparer.Ordinal);
+            foreach (string key in commonKeys)
+            {
+                int id = ids[key];
+                double? share = normalizeTo == "CreditedFamilies"
+                    ? study.Families.Single(f => f.FamilyUserId == id).Runs.SingleOrDefault(r => r.Run == run.Run)?.ShareOfAssignedSignal
+                    : HtmlReportPayloadBuilder.ReadFamilyShare(new() { Kind = "family-basis", Study = basis.UsesPanel && !basis.IsIdentity ? "effective" : "source",
+                        Family = id.ToString(CultureInfo.InvariantCulture), Property = normalizeTo, Run = run.Run }, view);
+                if (!share.HasValue || !double.IsFinite(share.Value) || share < 0)
+                    return new Dictionary<string, ReferencePlotSpread>(StringComparer.Ordinal);
+                values.Add(key, share.Value);
+            }
+            double total = values.Values.Sum();
+            if (!double.IsFinite(total) || total <= 0) return new Dictionary<string, ReferencePlotSpread>(StringComparer.Ordinal);
+            foreach (string key in commonKeys) shares[key].Add(100 * values[key] / total);
+        }
+        return shares.ToDictionary(pair => pair.Key, pair =>
+        {
+            double mean = pair.Value.Average();
+            double sd = Math.Sqrt(pair.Value.Sum(value => Math.Pow(value - mean, 2)) / (pair.Value.Count - 1));
+            return new ReferencePlotSpread(pair.Key, sd, pair.Value.Count);
+        }, StringComparer.Ordinal);
     }
 
     public static ReferenceComparisonResult Compare(ReferenceComposition reference, IReadOnlyList<ReferenceFamilyValue> headline)
