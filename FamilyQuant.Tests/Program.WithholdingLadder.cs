@@ -125,11 +125,15 @@ internal static partial class Program
             ? StoredRunSharesAgreement(before, manifest, curation) : storedShares;
         WithholdingLadder.WithholdingRuleShare? largestRuleChange = WithholdingLadder.RuleFullDatabase(result).FirstOrDefault();
         var files = new List<string>();
-        foreach (WithholdingLadder.ExportTable table in WithholdingLadder.Tables(result))
+        var exportTables = WithholdingLadder.Tables(result);
+        foreach (WithholdingLadder.ExportTable table in exportTables)
         {
             File.WriteAllText(Path.Combine(output, table.FileName), table.Csv(), new UTF8Encoding(false));
             files.Add(table.FileName);
         }
+        File.WriteAllText(Path.Combine(output, "ladder_summary.csv"), FamilyQuant.Report.LadderSummary.Csv(
+            FamilyQuant.Report.LadderSummary.FromTables(exportTables, result.RuleKey)), new UTF8Encoding(false));
+        files.Add("ladder_summary.csv");
         File.WriteAllBytes(Path.Combine(output, "withholding_ladder.xlsx"), WithholdingLadder.Workbook(result));
         files.Add("withholding_ladder.xlsx");
         // Figures at 175 and 85 mm, each with its caption beside it; graphics and a compact key only.
@@ -764,7 +768,7 @@ internal static partial class Program
             recoveryCaption.Length + " / " + File.ReadAllText(Path.Combine(output, "recovery_by_step_175mm.caption.txt")).Length
                 + " / " + File.ReadAllText(Path.Combine(output, "leak_by_step_175mm.caption.txt")).Length);
         Check("KO1 command writes the CSVs, the workbook, the recovery figure and the genus heat map",
-            new[] { "ladder_steps.csv", "leak_matrix.csv", "recovery.csv", "composition.csv", "coherence.csv", "withholding_ladder.xlsx",
+            new[] { "ladder_steps.csv", "ladder_summary.csv", "leak_matrix.csv", "recovery.csv", "composition.csv", "coherence.csv", "withholding_ladder.xlsx",
                 "recovery_by_step_175mm.svg", "recovery_by_step_175mm.png", "recovery_by_step_175mm.pdf", "recovery_by_step_85mm.svg",
                 "recovery_by_step_85mm.png", "recovery_by_step_85mm.pdf", "recovery_by_step.caption.txt", "leak_by_step_175mm.svg",
                 "leak_by_step_175mm.png", "leak_by_step_175mm.pdf", "leak_by_step_85mm.svg", "leak_by_step_85mm.png",
@@ -783,6 +787,10 @@ internal static partial class Program
             string.Join(" | ", comparedUnits) + " expected " + string.Join(" | ", featuredUnits));
         Check("PF2 summary retains every not-ranked conflict for the short caption",
             JsonDocument.Parse(File.ReadAllText(Path.Combine(output, "summary.json"))).RootElement.GetProperty("NotRanked").ValueKind == JsonValueKind.Array);
+        string summaryOnly = Path.Combine(folder, "ladder-summary-only");
+        LadderSummaryCommand(new[] { "--ladder-summary", output, summaryOnly });
+        Check("LADDER-SUM an existing native ladder packet is summarized without rerunning and with identical CSV", File.ReadAllText(Path.Combine(output, "ladder_summary.csv"))
+            == File.ReadAllText(Path.Combine(summaryOnly, "ladder_summary.csv")) && TestFileHash.Upper(project) == before);
         string again = Path.Combine(folder, "ladder-again");
         RunWithholdingLadder(new[] { "--withholding-ladder", copy, "1001", again, "--no-fetch" });
         Check("KO1 a second run reads the stored lineages without fetching and repeats every CSV byte for byte",
