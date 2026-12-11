@@ -8,6 +8,8 @@ public static class HomologyDefaults
 {
     public static HomologyOptions ForNewCompute() => new()
     {
+        SharedDomainAttribution = SharedDomainAttributionDefaults.Create(),
+        ShortWindowEvidence = HomologyShortWindowEvidenceDefaults.Create(),
         Science = new()
         {
             QueryRole = HomologyQueryRole.DeNovo,
@@ -20,6 +22,8 @@ public static class HomologyDefaults
         MinIdentity = mapping?.MinIdentity ?? HomologyOptions.DefaultMinIdentity,
         Science = mapping?.Science?.AnyEnabled == true ? mapping.Science.Clone() : null,
         MinimumHomologyLength = mapping?.MinimumHomologyLength,
+        SharedDomainAttribution = mapping?.SharedDomainAttribution is { } rule ? rule with { } : null,
+        ShortWindowEvidence = mapping?.ShortWindowEvidence?.Clone(),
     };
 
     /// <summary>The de novo minimum length a project recorded at Quantify (the stored source score distributions,

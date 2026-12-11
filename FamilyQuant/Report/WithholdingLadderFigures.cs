@@ -14,7 +14,7 @@ namespace FamilyQuant.Report;
 /// with a hatch on the homology route.
 /// Text is the writer's default ink, regular weight except the panel letters, never below 7 pt.
 /// </summary>
-public static class WithholdingLadderFigures
+public static partial class WithholdingLadderFigures
 {
     private const double Points = 7, LabelPoints = 8;
     private static readonly string Secondary = FamilyColours.Neutral("contaminants");
@@ -126,7 +126,7 @@ public static class WithholdingLadderFigures
     private static (double Left, double Right) Plot(WithholdingFigureUnits units, PublicationSize size)
     {
         bool narrow = size == PublicationSize.SingleColumn;
-        double labelRoom = units.Units.Count == 0 ? 0 : units.Units.Max(u => Width(u.Abbreviation + " 100%", LabelPoints)) + 14;
+        double labelRoom = units.Units.Count == 0 ? 0 : units.Units.Max(u => Width(u.Abbreviation + " 100%", narrow ? Points : LabelPoints)) + 14;
         return (26, WidthPoints(size) - Math.Max(narrow ? 44 : 56, labelRoom) - 4);
     }
 
@@ -174,7 +174,16 @@ public static class WithholdingLadderFigures
         figure.RegisterStudy("units", units);
         figure.RegisterStudy("axis", new { Maximum = 100, TickStep = 25 });
         foreach (var unit in units.Units) _ = figure.FamilyLabel(unit.FullName, unit.Abbreviation, 50, LabelPoints, tight: true);
+        double markerRadius = narrow ? 1.5 : 1.8;
+        double seriesPitch = markerRadius * 2 + 1.2;
+        double halfSeries = Math.Max(0, units.Units.Count - 1) * seriesPitch / 2;
+        var seriesOffsets = units.Units.Select((unit, index) => (unit.Key, Offset: index * seriesPitch - halfSeries))
+            .ToDictionary(p => p.Key, p => p.Offset, StringComparer.Ordinal);
+        // Categorical steps share one centre. Deterministic within-step offsets keep equal
+        // recoveries readable without changing their y values or the strict geometry gate.
         double X(int i) => steps.Count == 1 ? (left + right) / 2 : left + (right - left) * i / (steps.Count - 1);
+        double SeriesX(int i, double offset) => X(i) + offset
+            + (steps.Count == 1 ? 0 : i == 0 ? halfSeries : i == steps.Count - 1 ? -halfSeries : 0);
         double Y(double fraction) => bottom - (bottom - top) * Math.Clamp(fraction, 0, 1);
         double spacing = steps.Count > 1 ? (right - left) / (steps.Count - 1) : right - left;
 
@@ -213,30 +222,36 @@ public static class WithholdingLadderFigures
                     ErrorLow: sourceSd.HasValue ? 100 * Math.Clamp(mean - sourceSd.GetValueOrDefault(), 0, 1) : null,
                     ErrorHigh: sourceSd.HasValue ? 100 * Math.Clamp(mean + sourceSd.GetValueOrDefault(), 0, 1) : null,
                     Values: new Dictionary<string, double?> { ["previous_percent"] = i > 0 ? 100 * values[i - 1].Mean : null }));
-                if (i > 0 && values[i - 1].Mean is double previous) figure.Line(X(i - 1), Y(previous), X(i), Y(mean), unit.Colour, narrow ? 1.1 : 1.3);
-                if (values[i].StandardDeviation is double sd && sd > 0) figure.Line(X(i), Y(mean - sd), X(i), Y(mean + sd), unit.Colour, .55);
+                double offset = seriesOffsets[unit.Key];
+                if (i > 0 && values[i - 1].Mean is double previous) figure.Line(SeriesX(i - 1, offset), Y(previous), SeriesX(i, offset), Y(mean), unit.Colour, narrow ? 1.1 : 1.3);
+                if (values[i].StandardDeviation is double sd && sd > 0) figure.Line(SeriesX(i, offset), Y(mean - sd), SeriesX(i, offset), Y(mean + sd), unit.Colour, .55);
+                figure.Circle(SeriesX(i, offset), Y(mean), markerRadius, unit.Colour);
             }
 
         // End labels, larger than the ticks: stacked with leader lines, whole percents unless two would read the same.
         var ends = lines.Select(l => (Label: l.Unit.Abbreviation, Colour: l.Unit.Colour,
-                TextColour: FamilyColours.TextVariant(l.Unit.Colour), Value: l.Points.LastOrDefault(p => p.Mean.HasValue)?.Mean))
+                TextColour: FamilyColours.TextVariant(l.Unit.Colour), Value: l.Points.LastOrDefault(p => p.Mean.HasValue)?.Mean,
+                Offset: seriesOffsets[l.Unit.Key], Pooled: false))
             .Concat(pooled.Length > 0 ? new[] { (Label: "other", Colour: Other, TextColour: FamilyColours.PublicationMuted,
-                Value: pooled.LastOrDefault(v => v.HasValue)) } : Array.Empty<(string Label, string Colour, string TextColour, double? Value)>())
-            .Where(e => e.Value.HasValue).Select(e => (e.Label, e.Colour, e.TextColour, Value: e.Value!.Value))
+                Value: pooled.LastOrDefault(v => v.HasValue), Offset: 0.0, Pooled: true) }
+                : Array.Empty<(string Label, string Colour, string TextColour, double? Value, double Offset, bool Pooled)>())
+            .Where(e => e.Value.HasValue).Select(e => (e.Label, e.Colour, e.TextColour, Value: e.Value!.Value, e.Offset, e.Pooled))
             .OrderBy(e => Y(e.Value)).ThenBy(e => e.Label, StringComparer.Ordinal).ToList();
         string[] texts = WholeUnlessAmbiguous(ends.Select(e => e.Value).ToArray());
         double[] at = ends.Select(e => Y(e.Value)).ToArray();
-        double gap = LabelPoints + 1.6;
+        double endLabelPoints = narrow ? Points : LabelPoints;
+        double gap = endLabelPoints + 1.6;
         for (int i = 1; i < at.Length; i++) at[i] = Math.Max(at[i], at[i - 1] + gap);
-        if (at.Length > 0) at[^1] = Math.Min(at[^1], bottom - 2);
+        if (at.Length > 0) at[^1] = Math.Min(at[^1], bottom - 4);
         for (int i = at.Length - 2; i >= 0; i--) at[i] = Math.Min(at[i], at[i + 1] - gap);
         int lastStep = steps.Count - 1;
         for (int i = 0; i < ends.Count; i++)
         {
             double y = Y(ends[i].Value), labelX = right + 10;
-            figure.Line(X(lastStep) + 2.5, y, labelX - 2, at[i], ends[i].Colour, .4);
-            figure.Text(labelX, at[i] + 3, ends[i].Label + " " + texts[i] + "%", LabelPoints, fill: ends[i].TextColour);
-            bool pooledEnd = ends[i].Label == "other" && ends[i].Colour == Other;
+            double endX = ends[i].Pooled ? X(lastStep) : SeriesX(lastStep, ends[i].Offset);
+            figure.Line(endX + 2.5, y, labelX - 2, at[i], ends[i].Colour, .4);
+            figure.Text(labelX, at[i] + 3, ends[i].Label + " " + texts[i] + "%", endLabelPoints, fill: ends[i].TextColour);
+            bool pooledEnd = ends[i].Pooled;
             var sourcePoints = pooledEnd ? pooledStatistics : lines.First(line => line.Unit.Abbreviation == ends[i].Label).Points;
             figure.SourceLast(new(panel ?? "A", ends[i].Label, "last available step", 100 * ends[i].Value, "%",
                 pooledEnd ? "pooled_recovery" : "recovery", pooledEnd ? "[last available].Mean * 100"

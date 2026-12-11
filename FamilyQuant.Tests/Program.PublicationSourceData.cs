@@ -71,7 +71,7 @@ internal static partial class Program
 
         WithholdingLadderResult Ladder(double first, double second, string rule)
         {
-            var result = new WithholdingLadderResult { Method = rule, Runs = new() { "r1", "r2" },
+            var result = new WithholdingLadderResult { Method = rule, RuleKey = rule, Runs = new() { "r1", "r2" },
                 Families = new() { new() { FamilyUserId = 1, Label = "Family Alpha (FA)", FullSignal = 200 } },
                 Plan = new() { Steps = new() { new() { Index = 0, Label = "Full database", RemainingTargets = 4 },
                     new() { Index = 1, Label = "Species", WithheldTargets = 2, RemainingTargets = 2 } } } };
@@ -102,6 +102,22 @@ internal static partial class Program
         Check("KO1 maps export one row per cell, with exact 70,0,30 values", cells.Length == 3
             && cells.Select(Value).Zip(new[] { 70d, 0d, 30d }).All(pair => Math.Abs(pair.First - pair.Second) < 1e-12)
             && cells.All(row => row["element_ids"].Split(';').Length == 2 && row["n"] == "2"));
+        var ruleGrid = Export("rule-grid-175", WithholdingLadderFigures.RuleComparison(before, after, units, 1, PublicationSize.DoubleColumn));
+        var ruleCells = ruleGrid.Where(row => row["source_study"] == "rule_grid").ToArray();
+        Check("before/after rule grid registers all ten displayed cells with n", ruleCells.Length == 10
+            && ruleCells.All(row => row["n"] == "2" && row["element_ids"].Split(';').Length == 2)
+            && ruleCells.Where(row => row["panel"] == "before").Select(Value).Zip(new[] { 70d, 0, 0, 30, 0 }).All(pair => Math.Abs(pair.First - pair.Second) < 1e-12)
+            && ruleCells.Where(row => row["panel"] == "after").Select(Value).Zip(new[] { 30d, 0, 0, 70, 0 }).All(pair => Math.Abs(pair.First - pair.Second) < 1e-12));
+        bool allCases = true;
+        for (int index = 0; index < 10; index++)
+        {
+            var current = Ladder(index * 5, index * 5 + 10, "case-" + index);
+            var grid = WithholdingLadderFigures.RuleComparison(before, current, units, 1, PublicationSize.DoubleColumn);
+            var data = PublicationFigureSourceData.Read(grid.SourceDataCsv("rule-case.json"));
+            allCases &= data.Any(row => row["panel"] == "after" && row["source_study"] == "rule_grid"
+                && row["x_or_category"].EndsWith(" / Same", StringComparison.Ordinal) && Math.Abs(Value(row) - (index * 5 + 5)) < 1e-12);
+        }
+        Check("rule-grid source scopes retain each of ten different rule-case values", allCases);
         var pooledStudy = Ladder(60, 80, "pooled");
         pooledStudy.Families.Add(new() { FamilyUserId = 2, Label = "Family Beta (FB)", FullSignal = 200 });
         foreach (string run in pooledStudy.Runs)
@@ -117,13 +133,15 @@ internal static partial class Program
 
         var workflow = new PublicationFigure(PublicationSize.DoubleColumn, 40, "Synthetic workflow");
         workflow.RegisterStudy("settings", new { MinimumPoints = 5, IsotopeCount = 4 });
+        workflow.Image(200, 20, 8, 8, Convert.FromBase64String("iVBORw0KGgoAAAANSUhEUgAAAAEAAAABCAQAAAC1HAwCAAAAC0lEQVR42mP8/x8AAwMCAO+a0xsAAAAASUVORK5CYII="), "Synthetic screen icon");
         using (workflow.Source(new("1", "Quantify", "Minimum points", 5, "points per peak", "settings", "MinimumPoints")))
             workflow.Text(20, 30, "Minimum points per peak: 5", 8);
         using (workflow.Source(new("1", "Quantify", "Isotope ceiling", 4, "isotopes", "settings", "IsotopeCount")))
             workflow.Text(20, 50, "Isotope ceiling: 4", 8);
         var flow = Export("workflow-175", workflow);
-        Check("workflow numbers keep their source settings and units", flow.Select(Value).SequenceEqual(new[] { 5d, 4d })
-            && flow[0]["unit"] == "points per peak" && flow[1]["source_field"] == "IsotopeCount");
+        var settings = flow.Where(row => row["source_study"] == "settings").ToArray();
+        Check("workflow numbers keep their source settings and units", settings.Select(Value).SequenceEqual(new[] { 5d, 4d })
+            && settings[0]["unit"] == "points per peak" && settings[1]["source_field"] == "IsotopeCount");
         string workflowCsv = Path.Combine(output, "workflow-175.source_data.csv"), replay = Path.Combine(output, "workflow-replot");
         byte[] workflowBefore = File.ReadAllBytes(workflowCsv);
         Check("CSV-only command reexports the same SVG and fresh source sidecars", ReplotPublicationFigure(new[]

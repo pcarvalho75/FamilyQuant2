@@ -133,7 +133,8 @@ public static class PeptideSharingPublication
                 width * (wide ? .22 : .30), font, tight: true) }).ToArray();
         double labelLimit = Math.Min(width * (wide ? .22 : .30), rows.Max(r => TextWidth(r.Label, font)));
         var rowLabels = rows.Select(r => WrapLabel(r.Label, labelLimit, font).ToArray()).ToArray();
-        double labelWidth = rowLabels.SelectMany(lines => lines).Max(line => TextWidth(line, font)) + 2;
+        double labelWidth = Math.Max(rowLabels.SelectMany(lines => lines).Max(line => TextWidth(line, font)),
+            Math.Max(TextWidth("Protein-unique", font), TextWidth("Family-unique", font))) + 2;
         double barX = margin + labelWidth + (wide ? 10 : 7);
         double pairRight = width - margin - (wide ? 64 : 30), ratioRight = width - margin;
         double plotWidth = width - margin - barX - (wide ? 140 : 85);

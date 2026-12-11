@@ -138,3 +138,11 @@ For a metadata-only release guard diagnosis, `--feature-ledger-release-check --g
 
 SKIP lines name what was left out. Every other ledger guard runs. `--feature-ledger-release-check` always
 checks receipts, whatever the variable says. Unset, nothing changes.
+
+LX1-B/D154 focused command: `--test-short-window-evidence`, also enrolled in DefaultSuite.
+`--prepare-short-window-calibration <approved-request.json> <fresh-outdir>` prepares a public source using the existing UniProt clients.
+`--calibrate-short-window-evidence <known-answers.json> <fresh-outdir>` writes both evidence curves and a selection without changing defaults.
+`--short-window-share-change <computed.fqproj> <fresh-outdir>` compares stored HR1 family shares to the frozen evidence rule, read-only.
+See [SHORT-WINDOW-EVIDENCE.md](SHORT-WINDOW-EVIDENCE.md) for input, counting, outputs and the frozen D154 calibration.
+
+`--rebuild-short-window-source <retained-input.json> <fresh-outdir>` replays source preparation offline, preserving family annotation aliases without a new fetch.

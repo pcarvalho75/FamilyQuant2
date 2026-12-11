@@ -36,14 +36,6 @@ public sealed partial class PublicationFigure
     public void RegisterStudy(string name, object study) => studies[name] = JsonSerializer.SerializeToElement(study,
         new JsonSerializerOptions { NumberHandling = JsonNumberHandling.AllowNamedFloatingPointLiterals });
 
-    public void Image(double x, double y, double width, double height, byte[] png, string sourceFile)
-    {
-        if (width <= 0 || height <= 0 || png.Length == 0) throw new ArgumentException("A figure image needs nonempty pixels and positive dimensions.");
-        AddMark(new XElement(Svg + "image", new XAttribute("x", N(x)), new XAttribute("y", N(y)),
-            new XAttribute("width", N(width)), new XAttribute("height", N(height)),
-            new XAttribute("href", "data:image/png;base64," + Convert.ToBase64String(png)), new XAttribute("data-image-source", sourceFile)));
-    }
-
     public void SourceLast(PublicationDatum datum)
     {
         if (marks.Count == 0) throw new InvalidOperationException("Draw a mark before registering its source.");
@@ -214,7 +206,9 @@ public static class PublicationFigureSourceData
         if (elements.Select(element => element.Attribute("data-source-id")!.Value).Distinct().Count() != elements.Length)
             throw new InvalidDataException("Figure source repeats a drawn element.");
         string[] allowed = { "text", "path", "line", "circle", "rect", "ellipse", "polygon", "polyline", "image" };
-        if (elements.Any(element => element.Name.NamespaceName != "http://www.w3.org/2000/svg" || !allowed.Contains(element.Name.LocalName) || element.HasElements
+        if (elements.Any(element => element.Name.NamespaceName != "http://www.w3.org/2000/svg" || !allowed.Contains(element.Name.LocalName)
+            || element.Elements().Any(child => element.Name.LocalName != "image" || child.Name.LocalName != "desc"
+                || child.Name.NamespaceName != "http://www.w3.org/2000/svg" || child.HasElements || child.HasAttributes)
             || element.Attributes().Any(attribute => attribute.Name.LocalName.StartsWith("on", StringComparison.OrdinalIgnoreCase)
                 || attribute.Name.LocalName == "style" || attribute.Name.LocalName == "href" && !attribute.Value.StartsWith("data:image/png;base64,", StringComparison.Ordinal)
                 || attribute.Name.LocalName is "fill" or "stroke" && attribute.Value.Contains("url(", StringComparison.OrdinalIgnoreCase))))

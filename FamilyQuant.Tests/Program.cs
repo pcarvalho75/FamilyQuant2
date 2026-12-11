@@ -450,6 +450,7 @@ namespace FamilyQuant.Tests
             suite.AddWithApplication(() => ExportAfterWorldFetchTests(Path.Combine(workDir, "export-after-world-fetch")));
             suite.Add(() => ResolvePanelConflictTests(Path.Combine(workDir, "resolve-panel-conflicts")));
             suite.Add(() => CurationSisterAuditTests(Path.Combine(workDir, "curation-sister-audit")));
+            suite.Add(() => DisplayLabelTests(Path.Combine(workDir, "display-labels")));
             suite.Add(() => ResultsCascadeTests());
             suite.AddWithApplication(() => ChecklistUnconfirmTests(Path.Combine(workDir, "checklist-unconfirm")));
             suite.Add(() => PanelLinkRoundtripTests(Path.Combine(workDir, "panel-link-roundtrip")));
@@ -515,6 +516,8 @@ namespace FamilyQuant.Tests
             suite.Add(() => WithholdingLadderTests(Path.Combine(workDir, "withholding-ladder")));
             suite.Section("One minimum length for every homology route (D150), known answers");
             suite.Add(() => HomologyMinimumLengthTests(Path.Combine(workDir, "homology-minimum-length")));
+            suite.Add(() => HomologySharedDomainTests(Path.Combine(workDir, "homology-shared-domain")));
+            suite.Add(() => ShortWindowEvidenceTests());
             suite.Section("De Novo screen - import, filter, reconcile and the review queue");
             suite.AddWithApplication(() => DeNovoScreenTests(workDir));
             suite.Add(() => DeNovoScreenRealTests(args.Length > 2 ? args[2] : null, args.Length > 3 ? args[3] : null, workDir), DeNovoScreenCensus);

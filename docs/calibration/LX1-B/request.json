@@ -1,0 +1,7 @@
+{
+  "Query": "(reviewed:true) AND ((keyword:KW-0800) OR (cc_tissue_specificity:\"venom gland\")) AND NOT (taxonomy_id:8721)",
+  "KeywordQuery": "(reviewed:true) AND (keyword:KW-0800) AND NOT (taxonomy_id:8721)",
+  "TissueQuery": "(reviewed:true) AND (cc_tissue_specificity:\"venom gland\") AND NOT (taxonomy_id:8721)",
+  "ExcludedTaxonId": 8721,
+  "ExcludedTaxonName": "Bothrops"
+}
