@@ -44,7 +44,7 @@ public static class ProteinPositionFetcher
             var metadata = metadataJson.RootElement.GetProperty("metadata");
             if (!string.Equals(ProteinPositionParser.Text(metadata, "accession"), positions.Accession, StringComparison.OrdinalIgnoreCase)
                 || !MatchesSequence(positions, ProteinPositionParser.Text(metadata, "sequence")))
-                throw new InvalidDataException("InterPro and UniProt source sequences differ. No evidence was applied.");
+                throw SequenceMismatch("InterPro and UniProt source sequences differ. No evidence was applied.");
         }
         int received = 0;
         int? expected = null;
@@ -79,7 +79,7 @@ public static class ProteinPositionFetcher
                     if (!string.Equals(ProteinPositionParser.Text(protein, "accession"), positions.Accession, StringComparison.OrdinalIgnoreCase)) continue;
                     matched = true;
                     if (protein.GetProperty("protein_length").GetInt32() != positions.SequenceLength)
-                        throw new InvalidDataException("InterPro and UniProt source sequence lengths differ. No evidence was applied.");
+                        throw SequenceMismatch("InterPro and UniProt source sequence lengths differ. No evidence was applied.");
                     foreach (var location in protein.GetProperty("entry_protein_locations").EnumerateArray())
                     {
                         var domain = new PfamDomainPosition
@@ -106,6 +106,17 @@ public static class ProteinPositionFetcher
         if (expected.HasValue && received != expected) throw new InvalidDataException("InterPro omitted domain entries from the paginated reply.");
         positions.Pfam = domains;
         positions.DomainSource = source;
+    }
+
+    /// <summary>The key that marks a refusal because InterPro holds another sequence for the accession (the exception type
+    /// stays InvalidDataException for every existing caller).</summary>
+    internal const string SequenceMismatchKey = "FamilyQuant.PositionSequenceMismatch";
+
+    private static InvalidDataException SequenceMismatch(string message)
+    {
+        var error = new InvalidDataException(message);
+        error.Data[SequenceMismatchKey] = true;
+        return error;
     }
 
     private static string Release(HttpResponseMessage response)
