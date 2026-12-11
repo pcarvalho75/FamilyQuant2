@@ -48,6 +48,11 @@ internal static partial class Program
             return failed == 0 ? 0 : 1;
         }),
         new("--curation-screens", 10, TestCommandPhase.Raw, args => args.Length == 3 && args[0] == "--curation-screens", (args, _) => CurationScreens(args[1], args[2])),
+        new("--workflow-figure", 10, TestCommandPhase.Raw, args => args.Length > 0 && args[0] == "--workflow-figure", (args, _) =>
+        {
+            if (args.Length != 3) throw new ArgumentException("Use --workflow-figure <project.fqproj> <fresh-outdir>.");
+            return ScreenHarness.WorkflowFigure(args[1], args[2]);
+        }),
         new("--test-curation-layout", 20, TestCommandPhase.Raw, args => args.Contains("--test-curation-layout", StringComparer.Ordinal), RunCurationLayoutChecks),
         new("--test-curation-view", 30, TestCommandPhase.Raw, args => args.Contains("--test-curation-view", StringComparer.Ordinal), RunCurationViewChecks),
         new("--test-curation-quantitation", 40, TestCommandPhase.Raw, args => args.Contains("--test-curation-quantitation", StringComparer.Ordinal), RunCurationQuantitationChecks),
