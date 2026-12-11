@@ -36,7 +36,7 @@ public static class SharedDomainAttributionScopes
     {
         ArgumentNullException.ThrowIfNull(options);
         options.SharedDomainAttribution = RuleScope(selection) is { } scope
-            ? (options.SharedDomainAttribution ?? SharedDomainAttributionDefaults.Create()).WithScope(scope) : null;
+            ? (options.SharedDomainAttribution ?? new SharedDomainAttributionOptions()).WithScope(scope) : null;
         // Enabled scope already lives on the rule; only explicit Off needs this additional receipt.
         options.SharedDomainAttributionScope = selection == SharedDomainAttributionScope.Off ? selection : null;
     }
