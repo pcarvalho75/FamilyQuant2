@@ -81,6 +81,19 @@ public static class PanelReportHelp
         between panel keys or mixes panel and outside members stays a separate
         flagged row rather than being assigned or added to Others.
 
+        Such a mix usually means Apply grouping gave a list row the number of an
+        earlier family whose other members the new proposal does not place.
+        Resolving panel conflicts by the evidence reads the current proposal for
+        each member: applied members stay; a member the proposal places in
+        another row joins the one family that holds that row; members its rules
+        leave outside the list move to a new locked family named after their
+        proteins, one for each source family and destination (in scope outside
+        the list, outside the scope, or a database contaminant). A member the
+        proposal cannot place (a tie, contradictory rows or a missing neighbour
+        result) and a protein moved by hand after Apply grouping are not moved;
+        they are listed with their reasons for review. The resolution is one
+        Undo step, and a project with no conflict is left as it is.
+
         Sensitivity comparisons, when stored, show how results change with the
         selected shared-peptide policy and de novo cutoff. A missing combination
         is unavailable, not an invented result. Count in every family overlaps:

@@ -6,7 +6,7 @@ using System.Linq;
 namespace FamilyQuant.Evidence;
 
 /// <summary>EX2: a family change made in the program after Apply grouping (Edit selected proteins, a typed User ID,
-/// Group by keywords, Recluster by words) moves the facts of the proteins it moved with them, so the evidence stays
+/// Group by keywords, Recluster by words, Resolve panel conflicts) moves the facts of the proteins it moved with them, so the evidence stays
 /// current and the report exports. A moved protein keeps its own list row; one outside every row takes the row of the
 /// family it joined when that family holds one row. A family left with two rows, or a row and outside proteins, is
 /// reported without a link, as any conflict. Undo of the change restores the facts with the membership.</summary>
