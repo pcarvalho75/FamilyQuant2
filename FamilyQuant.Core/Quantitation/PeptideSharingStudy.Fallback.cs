@@ -40,8 +40,9 @@ public static partial class PeptideSharingStudy
                 if (!double.IsFinite(before) || !double.IsFinite(after))
                     throw new InvalidDataException("A stored or recomputed family signal is not finite; fallback parity is unavailable. " + refresh);
                 double difference = Math.Abs(after - before);
-                double tolerance = Math.Max(Math.Max(Math.Abs(before), Math.Abs(after)) * 1e-10, double.Epsilon * 8);
-                if (difference > tolerance) differences.Add((family, run, before, after, difference));
+                bool disagrees = before == 0 || after == 0 ? before != after
+                    : difference / Math.Max(Math.Abs(before), Math.Abs(after)) > 1e-10;
+                if (disagrees) differences.Add((family, run, before, after, difference));
             }
         }
         if (differences.Count > 0)

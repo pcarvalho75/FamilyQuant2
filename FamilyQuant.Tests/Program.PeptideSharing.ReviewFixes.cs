@@ -98,5 +98,20 @@ internal static partial class Program
             FamilyEnvelopeQuant.BuildAttributionFromCuration(tinyRows, proteins, new HomologyOptions { MinIdentity = 1 }));
         var tiny = new QuantManifest { FamilyRunShares = FamilyCompositionStudy.BuildRunShares(tinyAssigned) };
         Check("PU1 fallback mismatch detection is invariant to ion-current scale", Throws<InvalidDataException>(() => PeptideSharingStudy.Build(tinyRows, tiny, proteins)));
+        var subnormalProject = new FamilyClusterFile { MyExtendedFastaItems = new()
+            { new() { SequenceIdentifier = "subnormal", UserID = 1, Sequence = "AAAAAAAK" } } };
+        PeptideSharingResult Subnormal(double stored, double computed)
+        {
+            var subnormalRows = new[] { Qr("identified", "r1", 1, 2, "AAAAAAAK", computed, computed) };
+            var mapped = FamilyEnvelopeQuant.AttributePeptides(FamilyEnvelopeQuant.PreparePeptides(subnormalRows),
+                FamilyEnvelopeQuant.BuildAttributionFromCuration(subnormalRows, subnormalProject));
+            var history = new QuantManifest { FamilyRunShares = FamilyCompositionStudy.BuildRunShares(mapped) };
+            history.FamilyRunShares.Families.Single().Runs.Single().Signal = stored;
+            return PeptideSharingStudy.Build(subnormalRows, history, subnormalProject);
+        }
+        Check("PU1 fallback refuses stored zero against recomputed Epsilon", Throws<InvalidDataException>(() => Subnormal(0, double.Epsilon)));
+        Check("PU1 fallback refuses Epsilon against two Epsilon", Throws<InvalidDataException>(() => Subnormal(double.Epsilon, 2 * double.Epsilon)));
+        Check("PU1 fallback accepts equal tiny values", Subnormal(double.Epsilon, double.Epsilon).FamilyAttributionSource.Contains("agrees", StringComparison.Ordinal)
+            && Subnormal(2 * double.Epsilon, 2 * double.Epsilon).FamilyAttributionSource.Contains("agrees", StringComparison.Ordinal));
     }
 }
