@@ -52,7 +52,15 @@ with itself, so ionization cancels. It does not cover the PSM route under a redu
 
 ## Outputs
 
-CSV tables, a workbook (one sheet per readout and step), `recovery_by_step` and
-`leak_matrix_genus` figures (RC1a FamilyColours and PublicationFigureWriter: SVG, PNG, PDF), and
-`summary.json`. The input project is never written; the copy in the output folder holds the
+CSV tables, a workbook (one sheet per readout and step), `summary.json`, and two figures at 175 and
+85 mm (SVG, PNG, PDF; RC1a PublicationFigureWriter) with a `.caption.txt` beside each: the figures
+carry graphics and a compact key, the captions the title, definitions and values.
+
+- `recovery_by_step` (panel A): the families the report ranks, in their FamilyColours, labelled
+  with the panel abbreviation and the last-step value (stacked with leader lines); the other
+  families as their median line and interquartile band. Families the report does not rank because
+  of a panel mapping conflict are named in the caption, not drawn.
+- `leak_matrix_genus` (panel B): those families and one pooled row of the others; columns same
+  family, other families, shared, unattributed, contaminants; a single-hue scale from the paper to
+  FamilyColours' darkest neutral, whole percents and "< 1" printed. The input project is never written; the copy in the output folder holds the
 lineages and any family colours assigned for the figures.

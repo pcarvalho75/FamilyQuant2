@@ -2,163 +2,241 @@ using System;
 using System.Collections.Generic;
 using System.Globalization;
 using System.Linq;
-using System.Windows.Media;
 
 namespace FamilyQuant.Report;
 
-/// <summary>The withholding ladder's two publication figures. Families take their stored FamilyColours; ink,
-/// secondary text, rules and cell backgrounds come from the export chart palette.</summary>
+/// <summary>
+/// The withholding ladder's two publication figures, graphics and a compact key only: titles, definitions and the
+/// values table go to the caption (<see cref="WithholdingLadder.RecoveryCaption"/>, <see cref="WithholdingLadder.LeakCaption"/>).
+/// Every colour comes from <see cref="FamilyColours"/>: the families' stored colours, and its neutral greys for the other
+/// families, secondary text, rules and the heat-map scale. Text is the writer's default ink, regular weight except the
+/// panel letter, never below 7 pt.
+/// </summary>
 public static class WithholdingLadderFigures
 {
-    /// <summary>Families drawn in their own colours and labelled; the rest are pooled or drawn in the neutral grey.</summary>
-    public const int Families = 8;
+    private const double Points = 7;
+    private static readonly string Secondary = FamilyColours.Neutral("contaminants");
+    private static readonly string Other = FamilyColours.Neutral("others");
+    private static readonly string Paper = Rgb(255, 255, 255);
+    private static readonly string RuleColour = Mix(FamilyColours.Neutral("unattributed"), .5);
+    // The heat map's single-hue sequential scale runs from the paper to the darkest neutral.
+    private static readonly string ScaleEnd = FamilyColours.Neutral("contaminants");
 
-    private static ChartPalette Tokens => ChartPalette.Light;
+    private static string Rgb(int r, int g, int b) => string.Format(CultureInfo.InvariantCulture, "#{0:X2}{1:X2}{2:X2}", r, g, b);
 
-    private static string Hex(Brush brush)
+    /// <summary>A colour laid over the paper at the given strength (0 is the paper, 1 the colour).</summary>
+    private static string Mix(string colour, double strength)
     {
-        Color c = ChartPalette.ColorOf(brush);
-        return "#" + c.R.ToString("X2", CultureInfo.InvariantCulture) + c.G.ToString("X2", CultureInfo.InvariantCulture)
-            + c.B.ToString("X2", CultureInfo.InvariantCulture);
+        double f = Math.Clamp(strength, 0, 1);
+        int Channel(int at) => (int)Math.Round(255 + (int.Parse(colour.Substring(at, 2), NumberStyles.HexNumber, CultureInfo.InvariantCulture) - 255) * f);
+        return Rgb(Channel(1), Channel(3), Channel(5));
     }
-
-    private static string Short(string text, int characters) =>
-        text.Length <= characters ? text : text.Substring(0, Math.Max(1, characters - 3)).TrimEnd() + "...";
-
-    private static string Sample(WithholdingLadderResult result) => result.Plan.SampleName.Length > 0 ? result.Plan.SampleName
-        : "taxon " + result.Plan.SampleTaxonId.ToString(CultureInfo.InvariantCulture);
 
     private static string N(double value) => value.ToString("R", CultureInfo.InvariantCulture);
 
     private static string Rect(double x, double y, double width, double height) =>
         "M" + N(x) + " " + N(y) + "h" + N(width) + "v" + N(height) + "h" + N(-width) + "z";
 
-    /// <summary>A colour mixed with the backdrop by the given fraction, for a heat-map cell.</summary>
-    private static string Tint(string colour, double fraction)
+    // Arial advance widths per 1000 units of the em, for layout; other characters count as a lowercase letter.
+    private const string Narrow = " !,./:;IJfijlt[]\\|'";
+    private static double Width(string text, double points = Points) => text.Sum(c =>
+        c is 'i' or 'j' or 'l' or '\'' ? 222 : Narrow.Contains(c) ? 278 : c is 'r' or '-' or '(' or ')' ? 333
+        : c is 'm' or 'M' ? 833 : c is 'w' ? 722 : c is 'W' ? 944 : c is '%' ? 889
+        : c is 'c' or 'k' or 's' or 'v' or 'x' or 'y' or 'z' or 'J' ? 500
+        : char.IsUpper(c) ? (c is 'C' or 'D' or 'H' or 'N' or 'R' or 'U' ? 722 : c is 'G' or 'O' or 'Q' ? 778 : c is 'F' or 'T' or 'Z' ? 611 : c is 'L' ? 556 : 667)
+        : 556) * points / 1000;
+
+    /// <summary>The text, shortened with "..." until it fits the room.</summary>
+    private static string Fit(string text, double room)
     {
-        double f = Math.Clamp(fraction, 0, 1);
-        string backdrop = Hex(Tokens.Backdrop);
-        int Channel(int at)
-        {
-            int ink = int.Parse(colour.Substring(at, 2), NumberStyles.HexNumber, CultureInfo.InvariantCulture);
-            int paper = int.Parse(backdrop.Substring(at, 2), NumberStyles.HexNumber, CultureInfo.InvariantCulture);
-            return (int)Math.Round(paper + (ink - paper) * f);
-        }
-        return "#" + string.Concat(new[] { 1, 3, 5 }.Select(at => Channel(at).ToString("X2", CultureInfo.InvariantCulture)));
+        if (Width(text) <= room) return text;
+        for (int length = text.Length - 1; length > 1; length--)
+            if (Width(text.Substring(0, length).TrimEnd() + "...") <= room) return text.Substring(0, length).TrimEnd() + "...";
+        return text.Substring(0, 1);
     }
 
-    /// <summary>Recovery per family against the ladder step: one line per family joining the run means, with SD
-    /// whiskers. The largest families by full-database signal are drawn in their colours and labelled at the line
-    /// ends; the others are thin neutral lines.</summary>
-    public static PublicationFigure Recovery(WithholdingLadderResult result, Func<int, string> label, Func<int, string?> colour)
+    /// <summary>"Genus species" as "G. species" when the full name does not fit.</summary>
+    private static string Taxon(string name, double room)
+    {
+        if (Width(name) <= room) return name;
+        string[] words = name.Split(' ', StringSplitOptions.RemoveEmptyEntries);
+        return words.Length >= 2 ? words[0][0] + ". " + string.Join(" ", words.Skip(1)) : name;
+    }
+
+    private static double WidthPoints(PublicationSize size) => (size == PublicationSize.SingleColumn ? 85 : 175) * 72 / 25.4;
+
+    /// <summary>Recovery per family against the ladder step: one line per ranked family in its colour, joined run means
+    /// with SD whiskers, labelled at the end with its abbreviation and last-step value (leader lines where labels
+    /// are stacked); the other families as their median line and interquartile band.</summary>
+    public static PublicationFigure Recovery(WithholdingLadderResult result, WithholdingFigureUnits units, PublicationSize size, string? panel = "A")
     {
         ArgumentNullException.ThrowIfNull(result);
-        string ink = Hex(Tokens.Ink), muted = Hex(Tokens.Muted), rule = Hex(Tokens.Grid);
-        IReadOnlyList<WithholdingRecoverySeries> series = WithholdingLadder.RecoverySeries(result);
-        var shown = series.Take(Families).Where(s => colour(s.FamilyUserId) != null).ToList();
-        var others = series.Except(shown).ToList();
-        var figure = new PublicationFigure(PublicationSize.DoubleColumn, 112, "Recovery per family across the withholding ladder");
-        double left = 44, right = 330, top = 56, bottom = 262;
-        int steps = result.Plan.Steps.Count;
-        double X(int i) => steps == 1 ? (left + right) / 2 : left + (right - left) * i / (steps - 1);
+        ArgumentNullException.ThrowIfNull(units);
+        bool narrow = size == PublicationSize.SingleColumn;
+        double width = WidthPoints(size), heightMm = narrow ? 78 : 95, height = heightMm * 72 / 25.4;
+        var figure = new PublicationFigure(size, heightMm, "Recovery per family across the withholding ladder");
+        IReadOnlyList<WithholdingStep> steps = result.Plan.Steps;
+        var labels = units.Units.Select(u => (Unit: u, Points: steps.Select(s => UnitPoint(result, s.Index, u.Members)).ToArray())).ToList();
+        double labelRoom = labels.Count == 0 ? 0 : labels.Max(l => Width(l.Unit.Abbreviation + " 100.0%")) + 12;
+        double left = 26, right = width - Math.Max(narrow ? 44 : 56, labelRoom) - 4, top = 30, bottom = height - (narrow ? 46 : 48);
+        double X(int i) => steps.Count == 1 ? (left + right) / 2 : left + (right - left) * i / (steps.Count - 1);
         double Y(double fraction) => bottom - (bottom - top) * Math.Clamp(fraction, 0, 1);
 
-        figure.Text(14, 18, "Recovery per family across the withholding ladder", 10, fill: ink, bold: true);
-        figure.Text(14, 31, "Sample " + Sample(result) + ". Share of each family's full-database ion current still credited to it, mean of "
-            + result.Runs.Count.ToString(CultureInfo.InvariantCulture) + " runs (whiskers: SD).", 7.5, fill: muted);
-        figure.Text(14, 41, "Taxa withheld from attribution only; the peptide features and the families are those of the full database.", 7.5, fill: muted);
+        if (panel != null) figure.Text(4, 11, panel, 9, bold: true);
+        figure.Text(left - 18, 21, "Recovered share of the family's full-database signal (%)", Points);
         for (int i = 0; i <= 4; i++)
         {
             double y = Y(i / 4.0);
-            figure.Line(left, y, right, y, rule, .4);
-            figure.Text(left - 5, y + 2.5, (25 * i).ToString(CultureInfo.InvariantCulture) + "%", 7, "end", muted);
+            figure.Line(left, y, right, y, RuleColour, .35);
+            figure.Text(left - 4, y + 2.5, (25 * i).ToString(CultureInfo.InvariantCulture), Points, "end", Secondary);
         }
-        for (int i = 0; i < steps; i++)
+        double spacing = steps.Count > 1 ? (right - left) / (steps.Count - 1) : right - left;
+        for (int i = 0; i < steps.Count; i++)
         {
-            WithholdingStep step = result.Plan.Steps[i];
-            figure.Text(X(i), bottom + 13, step.Label, 7.5, "middle", ink, true);
-            if (step.TaxonName.Length > 0) figure.Text(X(i), bottom + 23, Short(step.TaxonName, 26), 7, "middle", muted);
+            // A label too wide for its step goes on two lines where a taxon would be (the full database has none).
+            string[] words = steps[i].Label.Split(' ', 2);
+            bool split = Width(steps[i].Label) > spacing - 8 && words.Length == 2 && steps[i].TaxonName.Length == 0;
+            figure.Text(X(i), bottom + 10, split ? words[0] : steps[i].Label, Points, "middle");
+            if (split) figure.Text(X(i), bottom + 19, words[1], Points, "middle");
+            if (steps[i].TaxonName.Length > 0) figure.Text(X(i), bottom + 19, Taxon(steps[i].TaxonName, spacing - 4), Points, "middle", Secondary);
         }
 
-        void Draw(WithholdingRecoverySeries line, string stroke, double width, bool marks)
+        // The other families: interquartile band and median line.
+        IReadOnlyList<WithholdingBand> band = WithholdingLadder.OthersBand(result, units.Others);
+        var drawn = band.Select((b, i) => (b, i)).Where(p => p.b.Median.HasValue).ToList();
+        if (drawn.Count > 0)
         {
-            for (int i = 0; i < line.Points.Count; i++)
+            string path = "M" + string.Join(" L", drawn.Select(p => N(X(p.i)) + " " + N(Y(p.b.Upper!.Value))))
+                + " L" + string.Join(" L", drawn.AsEnumerable().Reverse().Select(p => N(X(p.i)) + " " + N(Y(p.b.Lower!.Value)))) + " Z";
+            figure.Path(path, Mix(Other, .22));
+            for (int k = 1; k < drawn.Count; k++)
+                figure.Line(X(drawn[k - 1].i), Y(drawn[k - 1].b.Median!.Value), X(drawn[k].i), Y(drawn[k].b.Median!.Value), Other, .6);
+        }
+
+        foreach (var (unit, values) in labels.AsEnumerable().Reverse())
+        {
+            for (int i = 0; i < values.Length; i++)
             {
-                if (line.Points[i].Mean is not double mean) continue;
-                if (i > 0 && line.Points[i - 1].Mean is double previous) figure.Line(X(i - 1), Y(previous), X(i), Y(mean), stroke, width);
-                if (!marks) continue;
-                if (line.Points[i].StandardDeviation is double sd && sd > 0)
-                    figure.Line(X(i), Y(mean - sd), X(i), Y(mean + sd), stroke, .6);
-                figure.Circle(X(i), Y(mean), 1.9, stroke);
+                if (values[i].Mean is not double mean) continue;
+                if (i > 0 && values[i - 1].Mean is double previous) figure.Line(X(i - 1), Y(previous), X(i), Y(mean), unit.Colour, narrow ? 1 : 1.2);
+                if (values[i].StandardDeviation is double sd && sd > 0) figure.Line(X(i), Y(mean - sd), X(i), Y(mean + sd), unit.Colour, .5);
+                figure.Circle(X(i), Y(mean), narrow ? 1.4 : 1.7, unit.Colour);
             }
         }
-        string grey = FamilyColours.Neutral("others");
-        foreach (WithholdingRecoverySeries line in others) Draw(line, grey, .35, false);
-        foreach (WithholdingRecoverySeries line in shown.AsEnumerable().Reverse()) Draw(line, colour(line.FamilyUserId)!, 1.3, true);
 
-        // Direct labels at the line ends, nudged apart so none overlaps and none leaves the plot.
-        var ends = shown.Select(s => (Y: Y(s.Points.LastOrDefault(p => p.Mean.HasValue)?.Mean ?? 0), Series: s)).OrderBy(e => e.Y).ToList();
-        double[] at = ends.Select(e => e.Y).ToArray();
-        for (int i = 1; i < at.Length; i++) at[i] = Math.Max(at[i], at[i - 1] + 9);
-        if (at.Length > 0) at[^1] = Math.Min(at[^1], bottom + 2);
-        for (int i = at.Length - 2; i >= 0; i--) at[i] = Math.Min(at[i], at[i + 1] - 9);
+        // End labels: stacked with leader lines, never overlapping, whole percents unless two would read the same.
+        var ends = labels.Select(l => (l.Unit, Value: l.Points.LastOrDefault(p => p.Mean.HasValue)?.Mean)).Where(e => e.Value.HasValue)
+            .Select(e => (e.Unit, Value: e.Value!.Value)).OrderBy(e => Y(e.Value)).ThenBy(e => e.Unit.Abbreviation, StringComparer.Ordinal).ToList();
+        var texts = WholeUnlessAmbiguous(ends.Select(e => e.Value).ToArray());
+        double[] at = ends.Select(e => Y(e.Value)).ToArray();
+        double gap = Points + 1.5;
+        for (int i = 1; i < at.Length; i++) at[i] = Math.Max(at[i], at[i - 1] + gap);
+        if (at.Length > 0) at[^1] = Math.Min(at[^1], bottom + 4);
+        for (int i = at.Length - 2; i >= 0; i--) at[i] = Math.Min(at[i], at[i + 1] - gap);
+        int lastStep = steps.Count - 1;
         for (int i = 0; i < ends.Count; i++)
         {
-            WithholdingRecoverySeries s = ends[i].Series;
-            string text = Short(label(s.FamilyUserId), 34) + "  " + WithholdingLadder.PercentLabel(s.Points.LastOrDefault(p => p.Mean.HasValue)?.Mean);
-            figure.Text(right + 8, at[i] + 2.5, text, 7, fill: colour(s.FamilyUserId)!);
+            double y = Y(ends[i].Value), labelX = right + 10;
+            if (Math.Abs(at[i] - y) > .5) figure.Line(X(lastStep) + 2.5, y, labelX - 2, at[i], ends[i].Unit.Colour, .4);
+            else figure.Line(X(lastStep) + 2.5, y, labelX - 2, y, ends[i].Unit.Colour, .4);
+            figure.Text(labelX, at[i] + 2.5, ends[i].Unit.Abbreviation + " " + texts[i] + "%", Points, fill: ends[i].Unit.Colour);
         }
-        if (others.Count > 0)
-            figure.Text(14, 302, "Thin grey lines: " + others.Count.ToString(CultureInfo.InvariantCulture)
-                + " smaller families. Every family's values are in recovery.csv.", 7, fill: muted);
+
+        if (units.Others.Count > 0)
+        {
+            double y = height - 12;
+            figure.Path(Rect(left - 18, y - 5, 14, 6), Mix(Other, .22));
+            figure.Line(left - 18, y - 2, left - 4, y - 2, Other, .6);
+            figure.Text(left, y, "other families (n = " + units.Others.Count.ToString(CultureInfo.InvariantCulture) + "), median and IQR", Points, fill: Secondary);
+        }
         return figure;
     }
 
-    /// <summary>The leak matrix of one step as a heat map: rows are the largest full-database families and one pooled
-    /// row for the rest, columns the destinations, cells the mean share of the row's full-database ion current, tinted
-    /// in the row family's colour. The right column gives the row's full-database share of the measured ion current.</summary>
-    public static PublicationFigure LeakHeatMap(WithholdingLadderResult result, int step, Func<int, string> label, Func<int, string?> colour)
+    private static WithholdingStatistic UnitPoint(WithholdingLadderResult result, int step, IReadOnlySet<int> members) =>
+        WithholdingLadder.UnitRecovery(result, step, members);
+
+    /// <summary>Whole percents; one decimal for values whose whole percents would read the same while they differ.</summary>
+    private static string[] WholeUnlessAmbiguous(double[] values)
+    {
+        string Whole(double v) => Math.Round(100 * v, MidpointRounding.AwayFromZero).ToString("0", CultureInfo.InvariantCulture);
+        var ambiguous = values.Select((v, i) => (v, i)).GroupBy(p => Whole(p.v))
+            .Where(g => g.Select(p => Math.Round(1000 * p.v)).Distinct().Count() > 1).SelectMany(g => g.Select(p => p.i)).ToHashSet();
+        return values.Select((v, i) => ambiguous.Contains(i) ? (100 * v).ToString("0.0", CultureInfo.InvariantCulture) : Whole(v)).ToArray();
+    }
+
+    /// <summary>The leak matrix of one step as a heat map: the ranked families and one pooled row of the other families;
+    /// columns same family first, then other families, shared, unattributed and contaminants; a single-hue scale with
+    /// the whole-percent value printed in each cell, and a compact scale key.</summary>
+    public static PublicationFigure LeakHeatMap(WithholdingLadderResult result, WithholdingFigureUnits units, int step, PublicationSize size, string? panel = "B")
     {
         ArgumentNullException.ThrowIfNull(result);
-        string ink = Hex(Tokens.Ink), muted = Hex(Tokens.Muted), empty = Hex(Tokens.Panel), paper = Hex(Tokens.Backdrop);
-        WithholdingStep s = result.Plan.Steps.Single(x => x.Index == step);
-        var shown = result.Families.Take(Families).Where(f => colour(f.FamilyUserId) != null).Select(f => f.FamilyUserId).ToList();
-        var pooled = result.Families.Select(f => f.FamilyUserId).Except(shown).ToHashSet();
-        var rows = shown.Select(id => (Label: label(id), Colour: colour(id)!, Members: (IReadOnlySet<int>)new HashSet<int> { id })).ToList();
-        if (pooled.Count > 0)
-            rows.Add(("Other " + pooled.Count.ToString(CultureInfo.InvariantCulture) + " families, pooled", FamilyColours.Neutral("others"), pooled));
-
-        double rowHeight = 15, top = 66;
-        var figure = new PublicationFigure(PublicationSize.DoubleColumn, Math.Max(70, (top + rows.Count * rowHeight + 34) * 25.4 / 72),
-            "Leak matrix, " + s.Label + " withheld");
-        figure.Text(14, 18, "Where each family's ion current went with " + s.Label.ToLowerInvariant()
-            + (s.TaxonName.Length > 0 ? " " + s.TaxonName : "") + " withheld", 10, fill: ink, bold: true);
-        figure.Text(14, 31, "Rows: families credited family-unique ion current (isotope envelope) in the full database. Cells: mean share of the row's", 7.5, fill: muted);
-        figure.Text(14, 41, "full-database ion current over " + result.Runs.Count.ToString(CultureInfo.InvariantCulture)
-            + " runs; each row adds up to 100%. Right: the row's share of the measured ion current.", 7.5, fill: muted);
-        IReadOnlyList<string> columns = WithholdingLadder.HeatMapColumns;
-        double labelRight = 178, cell = 50, shareLeft = labelRight + columns.Count * cell + 8;
-        for (int c = 0; c < columns.Count; c++)
-            figure.Text(labelRight + c * cell + cell / 2, top - 6, columns[c], 7, "middle", ink, true);
-        figure.Text(shareLeft + 22, top - 6, "Measured", 7, "middle", ink, true);
-        for (int r = 0; r < rows.Count; r++)
+        ArgumentNullException.ThrowIfNull(units);
+        bool narrow = size == PublicationSize.SingleColumn;
+        double width = WidthPoints(size), rowHeight = narrow ? 12 : 14;
+        var rows = units.Units.Select(u => (Lines: new[] { u.Abbreviation }, Colour: u.Colour, Members: u.Members, Pooled: false)).ToList();
+        if (units.Others.Count > 0)
         {
-            double y = top + r * rowHeight;
-            var (name, rowColour, members) = rows[r];
-            figure.Path(Rect(14, y + 4, 7, 7), rowColour);
-            figure.Text(25, y + 10.5, Short(name, 36), 7, fill: ink);
-            IReadOnlyList<double?> means = WithholdingLadder.LeakMeans(result, step, members);
+            string n = "(n = " + units.Others.Count.ToString(CultureInfo.InvariantCulture) + ")";
+            rows.Add((narrow ? new[] { "other families", n } : new[] { "other families " + n }, Other, units.Others, true));
+        }
+        double rowsHeight = rows.Sum(r => Math.Max(rowHeight, r.Lines.Length * (Points + 1.5) + 3));
+
+        // Column widths from the headers. At 85 mm a header is set on two lines, a long single word hyphenated.
+        IReadOnlyList<string> columns = WithholdingLadder.HeatMapColumns;
+        string[][] headers = columns.Select(c => !narrow ? new[] { c } : c.Contains(' ') ? c.Split(' ', 2)
+            : c.Length > 10 ? new[] { c.Substring(0, (c.Length + 2) / 2) + "-", c.Substring((c.Length + 2) / 2) } : new[] { c }).ToArray();
+        double[] cell = headers.Select(h => Math.Max(narrow ? 24 : 40, h.Max(l => Width(l)) + 6)).ToArray();
+        double labelLeft = 16, labelRoom = width - 6 - cell.Sum() - labelLeft - 8;
+        rows = rows.Select(r => (r.Lines.Select(l => Fit(l, labelRoom)).ToArray(), r.Colour, r.Members, r.Pooled)).ToList();
+        double cellsLeft = labelLeft + rows.Max(r => r.Lines.Max(l => Width(l))) + 8, room = width - cellsLeft - 6;
+        double extra = room - cell.Sum();
+        if (extra > 0) cell = cell.Select(c => c + extra / cell.Length).ToArray();
+        int headerLines = headers.Max(h => h.Length);
+        double top = 20 + headerLines * (Points + 2);
+        double heightMm = (top + rowsHeight + 40) * 25.4 / 72;
+        var figure = new PublicationFigure(size, heightMm, "Leak matrix");
+
+        if (panel != null) figure.Text(4, 11, panel, 9, bold: true);
+        double x = cellsLeft;
+        for (int c = 0; c < columns.Count; c++)
+        {
+            for (int l = 0; l < headers[c].Length; l++)
+                figure.Text(x + cell[c] / 2, top - 5 - (headers[c].Length - 1 - l) * (Points + 2), headers[c][l], Points, "middle");
+            x += cell[c];
+        }
+        double y = top;
+        foreach (var (lines, colour, members, pooled) in rows)
+        {
+            double h = Math.Max(rowHeight, lines.Length * (Points + 1.5) + 3);
+            figure.Path(Rect(4, y + h / 2 - 3, 6, 6), colour);
+            for (int l = 0; l < lines.Length; l++)
+                figure.Text(labelLeft, y + h / 2 + 2.5 + (l - (lines.Length - 1) / 2.0) * (Points + 1.5), lines[l], Points);
+            IReadOnlyList<WithholdingStatistic> shares = WithholdingLadder.UnitLeak(result, step, members, pooled);
+            x = cellsLeft;
             for (int c = 0; c < columns.Count; c++)
             {
-                double x = labelRight + c * cell;
-                double value = means[c] ?? 0;
-                figure.Path(Rect(x + .5, y + .5, cell - 1, rowHeight - 1), means[c] == null ? empty : Tint(rowColour, value));
-                figure.Text(x + cell / 2, y + 10, WithholdingLadder.PercentLabel(means[c]), 7, "middle", value > .55 ? paper : ink, value > .55);
+                double value = shares[c].Mean ?? 0;
+                figure.Path(Rect(x + .4, y + .4, cell[c] - .8, h - .8), Mix(ScaleEnd, shares[c].Mean.HasValue ? value : 0));
+                // Paper-coloured text only on the darker cells, where it keeps its contrast; else the default ink.
+                string text = WithholdingLadder.CellPercent(shares[c].Mean);
+                if (value > .7) figure.Text(x + cell[c] / 2, y + h / 2 + 2.5, text, Points, "middle", Paper);
+                else figure.Text(x + cell[c] / 2, y + h / 2 + 2.5, text, Points, "middle");
+                x += cell[c];
             }
-            figure.Text(shareLeft + 22, y + 10, WithholdingLadder.PercentLabel(WithholdingLadder.FullMeasuredShare(result, members)), 7, "middle", muted);
+            y += h;
         }
-        figure.Text(14, top + rows.Count * rowHeight + 16, "Other families: credited to one other family. Shared: reaches two or more families. "
-            + "Every family's row is in leak_matrix.csv.", 7, fill: muted);
+
+        // Compact key: the scale with its ends.
+        double keyY = y + 16, keyX = cellsLeft;
+        figure.Text(labelLeft, keyY, "% of the row's full-database signal", Points, fill: Secondary);
+        double keyLeft = Math.Max(keyX, labelLeft + Width("% of the row's full-database signal") + 8);
+        for (int k = 0; k <= 4; k++)
+        {
+            double sx = keyLeft + k * 16;
+            figure.Path(Rect(sx, keyY - 6, 16, 7), Mix(ScaleEnd, k / 4.0), RuleColour, .3);
+            figure.Text(sx + 8, keyY + 9, (25 * k).ToString(CultureInfo.InvariantCulture), Points, "middle", Secondary);
+        }
         return figure;
     }
+
 }
