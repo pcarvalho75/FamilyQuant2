@@ -114,6 +114,16 @@ internal static partial class Program
                 : base.SendAsync(request, token);
     }
 
+    /// <summary>InterPro holding no record of P00009 (an empty 204 for its metadata), answering everything else through
+    /// the inner handler.</summary>
+    private sealed class NoRecordHandler(HttpMessageHandler inner) : DelegatingHandler(inner)
+    {
+        protected override System.Threading.Tasks.Task<HttpResponseMessage> SendAsync(HttpRequestMessage request, System.Threading.CancellationToken token) =>
+            request.RequestUri!.AbsolutePath.Equals("/interpro/api/protein/uniprot/P00009/", StringComparison.OrdinalIgnoreCase)
+                ? System.Threading.Tasks.Task.FromResult(new HttpResponseMessage(HttpStatusCode.NoContent))
+                : base.SendAsync(request, token);
+    }
+
     /// <summary>InterPro answering each accession about itself (sequence ACDEFGHIKL, one Pfam instance), from release
     /// 101.0 for P00001 and 102.0 for any other accession.</summary>
     private sealed class PerAccessionPositionHandler : HttpMessageHandler
@@ -186,6 +196,17 @@ internal static partial class Program
             retried.Retries == 1 && waits.SequenceEqual(new[] { TimeSpan.FromSeconds(5) })
             && retried.Outcomes.Single().Status == DomainPositionFetch.Fetched && throttled.MyExtendedFastaItems[0].Evidence!.Positions?.Pfam.Count == 2,
             retried.Retries + " retries; waits " + string.Join(", ", waits));
+        // InterPro's empty 204 for an accession it does not hold is that protein's status, not a failed fetch.
+        var unheld = File();
+        unheld.MyExtendedFastaItems.Add(new() { SequenceIdentifier = "tr|P00009|UNHELD", Sequence = "ACDEFGHIKL", UserID = 6, Evidence = new ProteinEvidence { Accession = "P00009" } });
+        using var noRecord = new NoRecordHandler(new PositionHandler());
+        DomainPositionFetchResult unheldResult = DomainPositionFetch.FetchAsync(unheld, new[] { "sp|P00001|MATCH", "tr|P00009|UNHELD" }, noRecord).GetAwaiter().GetResult();
+        Check("POS1 an accession InterPro holds no record of (empty 204) is reported as not in InterPro, and the others still apply",
+            unheldResult.Outcomes.Single(o => o.Protein == "tr|P00009|UNHELD").Status == DomainPositionFetch.NotInInterPro
+            && unheld.MyExtendedFastaItems[5].Evidence!.Positions == null
+            && unheldResult.Outcomes.Single(o => o.Protein == "sp|P00001|MATCH").Status == DomainPositionFetch.Fetched
+            && unheld.MyExtendedFastaItems[0].Evidence!.Positions?.Pfam.Count == 2,
+            string.Join("; ", unheldResult.Outcomes.Select(o => o.Protein + " " + o.Status)));
         // Two proteins answered from two InterPro releases: nothing is applied.
         var twoReleases = new FamilyClusterFile
         {

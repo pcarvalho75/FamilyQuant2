@@ -36,6 +36,9 @@ public static class ProteinPositionFetcher
         string metadataUrl = "https://www.ebi.ac.uk/interpro/api/protein/uniprot/" + Uri.EscapeDataString(positions.Accession) + "/";
         using var metadataReply = await UniProtHttp.GetWithRetryAsync(client, metadataUrl, attempts,
             status => "InterPro refused the source sequence (HTTP " + status.ToString(CultureInfo.InvariantCulture) + ").", token, options, retryProgress).ConfigureAwait(false);
+        // InterPro answers an accession it holds no record of with an empty 204, not with JSON.
+        if (metadataReply.StatusCode == HttpStatusCode.NoContent)
+            throw new HttpRequestException("InterPro holds no record of this protein (HTTP 204). No evidence was applied.", null, HttpStatusCode.NoContent);
         string metadataBody = await metadataReply.Content.ReadAsStringAsync(token).ConfigureAwait(false);
         string metadataRelease = Release(metadataReply);
         PositionEvidenceSource source = Source("InterPro/Pfam", metadataRelease, metadataUrl, metadataBody);

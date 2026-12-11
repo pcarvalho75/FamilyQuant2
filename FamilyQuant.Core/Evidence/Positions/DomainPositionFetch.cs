@@ -100,7 +100,7 @@ public static class DomainPositionFetch
                 fetched[i] = (positions, positions.Pfam.Count > 0 ? Fetched : FetchedNoPfam);
             }
             catch (InvalidDataException error) when (error.Data.Contains(ProteinPositionFetcher.SequenceMismatchKey)) { fetched[i] = (null, SequenceDiffers); }
-            catch (HttpRequestException error) when (error.StatusCode == HttpStatusCode.NotFound) { fetched[i] = (null, NotInInterPro); }
+            catch (HttpRequestException error) when (error.StatusCode is HttpStatusCode.NotFound or HttpStatusCode.NoContent) { fetched[i] = (null, NotInInterPro); }
             int count = Interlocked.Increment(ref done);
             if (count % 100 == 0 || count == groups.Count)
                 progress?.Report("Domain positions " + count.ToString(CultureInfo.InvariantCulture) + " of " + groups.Count.ToString(CultureInfo.InvariantCulture)
