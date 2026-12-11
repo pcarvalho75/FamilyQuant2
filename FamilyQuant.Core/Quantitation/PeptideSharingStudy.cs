@@ -213,7 +213,7 @@ public static partial class PeptideSharingStudy
         string membership = FamilyStudyMembership.Fingerprint(curation);
         if (manifest.FamilyRunShares?.MembershipSha256 != membership || provenance == null
             || provenance.ProteinSetSha256 != FamilyEnvelopeQuant.ProteinSetFingerprint(curation)
-            || provenance.Method != FamilyEnvelopeQuant.AttributionMethodFor(provenance.Science)) return null;
+            || provenance.Method != FamilyEnvelopeQuant.AttributionMethodFor(provenance.Science, provenance.MinimumHomologyLength)) return null;
         var effective = HomologyDefaults.ForStoredMapping(provenance);
         effective.TopHitsPerPeptide = int.MaxValue;
         if (effective.Science != null) effective.Science.QueryRole = HomologyQueryRole.DeNovo;

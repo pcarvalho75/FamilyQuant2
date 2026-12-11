@@ -186,6 +186,11 @@ public static partial class PanelEvidenceClassifier
 
     private sealed record DomainCandidates(string[] All, string[] Coverage, string[] Unnamed, string[] UnnamedCoverage);
 
+    /// <summary>D151: the rows a protein's domains alone support, by the rule Panel links use: the most shared Pfam
+    /// domains, then the most complete row. Empty when the protein shares no domain with the panel.</summary>
+    internal static IReadOnlyList<string> DomainRows(FamilyPanel panel, ProteinEvidence? evidence) =>
+        Candidates(panel, EvidenceDomains.Ordered(evidence)).Coverage;
+
     private static DomainCandidates Candidates(FamilyPanel panel, IReadOnlyCollection<string> observed)
     {
         if (observed.Count == 0) return new(Array.Empty<string>(), Array.Empty<string>(), Array.Empty<string>(), Array.Empty<string>());

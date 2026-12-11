@@ -101,6 +101,9 @@ internal static partial class Program
             .Where(r => !curation.FamilyColours.ByFamily.ContainsKey(r.Key)).GroupBy(r => r.Key, StringComparer.Ordinal).Select(g => g.First()));
         if (coloured || lineageOrigin.StartsWith("fetched", StringComparison.Ordinal)) ProjectStore.WriteFqproj(copy, curation, rows, manifest);
         StoredAgreement storedShares = StoredRunSharesAgreement(result, manifest, curation);
+        StoredAgreement storedWithout = result.WithoutMinimumLength is WithholdingLadderResult before
+            ? StoredRunSharesAgreement(before, manifest, curation) : storedShares;
+        WithholdingLadder.WithholdingRuleShare? largestRuleChange = WithholdingLadder.RuleFullDatabase(result).FirstOrDefault();
         var files = new List<string>();
         foreach (WithholdingLadder.ExportTable table in WithholdingLadder.Tables(result))
         {
@@ -137,13 +140,23 @@ internal static partial class Program
             plan.UsedFallback, plan.Notes, Labels = basisNote, ColoursStoredInCopy = coloured, FigureFamilies = units.Basis,
             FigureUnits = units.Units.Select(u => u.Abbreviation + " (" + u.Members.Count.ToString(CultureInfo.InvariantCulture) + ")").ToArray(), FigureNotes = units.Skipped, OtherFamilies = units.Others.Count, result.Method, result.IdentityThreshold,
             Runs = result.Runs.Count, Families = result.Families.Count,
-            Steps = plan.Steps, result.Counts, FullStepAgainstStoredRunShares = storedShares, Files = files,
+            Steps = plan.Steps, result.Counts, FullStepAgainstStoredRunShares = storedShares,
+            result.MinimumHomologyLength, result.MinimumHomologyLengthSource, FullStepWithoutMinimumAgainstStoredRunShares = storedWithout,
+            FullDatabaseLargestRuleChange = largestRuleChange == null ? null : new { largestRuleChange.Run, largestRuleChange.Part,
+                Family = largestRuleChange.Family is int lf ? result.Labels.GetValueOrDefault(lf, string.Empty) : string.Empty, largestRuleChange.Without,
+                largestRuleChange.With, largestRuleChange.ChangePoints }, Files = files,
         }, new JsonSerializerOptions { WriteIndented = true }), new UTF8Encoding(false));
         if (TestFileHash.Upper(project) != original) throw new InvalidOperationException("The source project changed during the ladder.");
 
         Console.WriteLine("Lineages: " + (lineages == null ? "unavailable (" + unavailable + "); fallback used" : lineageOrigin + ", UniProt release " + plan.UniProtRelease));
         foreach (string note in plan.Notes) Console.WriteLine("Note: " + note);
-        Console.WriteLine("Full-database step against the stored per-run family shares: " + storedShares.Note);
+        Console.WriteLine("Full-database step against the stored per-run family shares: " + storedShares.Note
+            + (result.WithoutMinimumLength != null ? "; without the minimum homology length: " + storedWithout.Note : string.Empty));
+        Console.WriteLine("Minimum homology length (D150): " + (result.MinimumHomologyLength?.ToString(CultureInfo.InvariantCulture) ?? "none")
+            + " residues, " + result.MinimumHomologyLengthSource);
+        if (largestRuleChange != null)
+            Console.WriteLine("Full database, largest change of a per-run share between the rules: " + largestRuleChange.ChangePoints.ToString("0.0000", CultureInfo.InvariantCulture)
+                + " percentage points (" + largestRuleChange.Part + ", " + largestRuleChange.Run + ")");
         foreach (WithholdingStep step in plan.Steps)
         {
             var recoveries = result.Families.Select(f => result.Recovery(step.Index, f.FamilyUserId)?.Fraction.Mean).Where(v => v.HasValue).Select(v => v!.Value).ToList();
@@ -521,6 +534,26 @@ internal static partial class Program
             new WithholdingFigureUnit(FamilyColours.UserKey(1), "AAA", "Recovered toxin", FamilyColours.Palette[0], new HashSet<int> { 1 }),
             new WithholdingFigureUnit(FamilyColours.UserKey(5), "BBB", "Sharing toxin", FamilyColours.Palette[1], new HashSet<int> { 5 }),
         }, new HashSet<int> { 2, 3, 4, 8, 9, 6 }, "test");
+        int[] tiedIds = result.Families.Select(family => family.FamilyUserId).Take(6).ToArray();
+        var tiedUnits = new WithholdingFigureUnits(tiedIds.Select((id, index) => new WithholdingFigureUnit(
+            FamilyColours.UserKey(id), "F" + id, "Tied family " + id, FamilyColours.Palette[index], new HashSet<int> { id })).ToArray(),
+            new HashSet<int>(), "test");
+        foreach (var size in new[] { FamilyQuant.Report.PublicationSize.DoubleColumn, FamilyQuant.Report.PublicationSize.SingleColumn })
+        {
+            var tiedFigure = FamilyQuant.Report.WithholdingLadderFigures.Recovery(result, tiedUnits, size);
+            var tiedGeometry = FamilyQuant.Report.PublicationFigureGeometry.Check(tiedFigure);
+            Check("KO1 every rendered text element reaches 4.5:1 on its actual background " + size,
+                tiedGeometry.TextContrasts.Count > 0 && tiedGeometry.TextContrasts.All(pair => pair.Ratio >= 4.5),
+                PublicationContrastSummary("KO1", tiedGeometry));
+            Check("KO1 six coincident families at the full-database step pass the full geometry gate " + size,
+                tiedIds.Length >= 5 && tiedIds.All(id => result.Recovery(0, id)?.Fraction.Mean == 1) && tiedGeometry.IsValid,
+                string.Join("\n", tiedGeometry.Lines));
+            var leakGeometry = FamilyQuant.Report.PublicationFigureGeometry.Check(
+                FamilyQuant.Report.WithholdingLadderFigures.LeakSteps(result, tiedUnits, size, id => "F" + id));
+            Check("KO1 every leak-map text element reaches 4.5:1 on its actual background " + size,
+                leakGeometry.TextContrasts.Count > 0 && leakGeometry.TextContrasts.All(pair => pair.Ratio >= 4.5),
+                PublicationContrastSummary("KO1-leak", leakGeometry));
+        }
         string bandSvg = FamilyQuant.Report.WithholdingLadderFigures.Recovery(result, twoUnits, FamilyQuant.Report.PublicationSize.SingleColumn).BuildSvg();
         var threeUnits = twoUnits with
         {
@@ -566,6 +599,7 @@ internal static partial class Program
             && WithholdingLadder.FamilyFigureName(twins, new QuantManifest(), 22) == "Twin toxin (P0DTW2)",
             WithholdingLadder.FamilyFigureName(curation, manifest, 3) + " / " + WithholdingLadder.FamilyFigureName(twins, new QuantManifest(), 22));
         LadderRouteColourTests(bandSvg);
+        LeakDetailTests();
         // KO1-fig5: a column is left out only when every cell of its map is exactly 0, the same rule for shared and contaminants.
         var oneUnit = new WithholdingFigureUnits(new[]
         {
@@ -635,6 +669,7 @@ internal static partial class Program
             !recoverySvg.Contains("withholding ladder</text>", StringComparison.Ordinal) && !recoverySvg.Contains("Sample ", StringComparison.Ordinal)
             && recoverySvg.Contains("Recovered share of the family's full-database signal (%)", StringComparison.Ordinal)
             && recoverySvg.Contains(">A</text>", StringComparison.Ordinal) && leakSvg.Contains(">B</text>", StringComparison.Ordinal)
+            // The writer marks bold as weight 500 since RC1a-3 (e08f7fd3).
             && new[] { recoverySvg, recoveryNarrow }.All(svg => svg.Split("font-weight=\"500\"").Length == 3) && leakSvg.Split("font-weight=\"500\"").Length == 2
             && recoveryNarrow.Contains("width=\"85mm\"", StringComparison.Ordinal));
         Check("KO1 captions hold the title, the definitions, what is not tested and the per-step table",

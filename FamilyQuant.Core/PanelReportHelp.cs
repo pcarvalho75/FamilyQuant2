@@ -91,7 +91,11 @@ public static class PanelReportHelp
         the list, outside the scope, or a database contaminant). A member the
         proposal cannot place (a tie, contradictory rows or a missing neighbour
         result) and a protein moved by hand after Apply grouping are not moved;
-        they are listed with their reasons for review. A figure colour stored
+        they are listed with their reasons for review. One exception follows the
+        domain evidence: a member refused only because it also carries a domain
+        another row lists stays in its family's row when its own links name that
+        row and the Pfam domains of every member support that row alone; the
+        refusal is recorded as overruled. A figure colour stored
         for a resolved family moves with it to its list row, unless that row
         already has one. The resolution is one Undo step, and a project with no
         conflict is left as it is.

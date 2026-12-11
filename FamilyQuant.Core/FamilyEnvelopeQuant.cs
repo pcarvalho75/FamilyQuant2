@@ -60,18 +60,29 @@ namespace FamilyQuant
             ProvenanceForScience(curation, minIdentity, null);
 
         public static FamilyMappingProvenance? ProvenanceForScience(FamilyClusterFile curation, double minIdentity,
-            Homology.HomologyScienceOptions? science) =>
+            Homology.HomologyScienceOptions? science, int? minimumHomologyLength = null) =>
             HasRepeatedProteinIdentifiers(curation) ? null : new FamilyMappingProvenance
             {
                 ProteinSetSha256 = ProteinSetFingerprint(curation),
                 MinIdentity = minIdentity,
-                Method = AttributionMethodFor(science),
+                Method = AttributionMethodFor(science, minimumHomologyLength),
                 Science = science?.AnyEnabled == true ? science.Clone() : null,
+                MinimumHomologyLength = minimumHomologyLength,
             };
 
-        public static string AttributionMethodFor(Homology.HomologyScienceOptions? science) => science?.AnyEnabled == true
-            ? "identified peptides: target proteins tied at the best homology score; de novo peptides: retained target proteins under the recorded identity and score-tier options; both after target-decoy competition, joined on User IDs; v4 2026-11-03"
-            : AttributionMethod;
+        public static string AttributionMethodFor(Homology.HomologyScienceOptions? science, int? minimumHomologyLength = null) =>
+            (science?.AnyEnabled == true
+                ? "identified peptides: target proteins tied at the best homology score; de novo peptides: retained target proteins under the recorded identity and score-tier options; both after target-decoy competition, joined on User IDs; v4 2026-11-03"
+                : AttributionMethod)
+            + (minimumHomologyLength is int minimum
+                ? "; a peptide shorter than " + minimum.ToString(System.Globalization.CultureInfo.InvariantCulture)
+                    + " residues (the de novo minimum length) is credited only by exact containment (D150)"
+                : string.Empty);
+
+        /// <summary>D150: whether a hit credits its protein under the minimum homology length. Exact containment
+        /// (window identity 1) always does; a homologous window does only for a peptide of at least the minimum.</summary>
+        public static bool CreditsAtLength(string normalizedPeptide, Homology.HomologyHit hit, int? minimumHomologyLength) =>
+            minimumHomologyLength is not int minimum || (normalizedPeptide ?? string.Empty).Length >= minimum || hit.IdentityFraction >= 1;
 
         /// <summary>
         /// Brings a stored spectrum table's family columns in line with the CURRENT family numbers, but only
@@ -93,7 +104,7 @@ namespace FamilyQuant
             string? keptBecause = provenance == null || string.IsNullOrEmpty(provenance.Method)
                 ? "mapped at Compute by an earlier FamilyQuant that did not record what it searched, or on a " +
                   "curation that repeats a protein identifier"
-                : !string.Equals(provenance.Method, AttributionMethodFor(provenance.Science), StringComparison.Ordinal)
+                : !string.Equals(provenance.Method, AttributionMethodFor(provenance.Science, provenance.MinimumHomologyLength), StringComparison.Ordinal)
                     ? "mapped at Compute with an earlier attribution method"
                     : HasRepeatedProteinIdentifiers(curation)
                         ? "the open curation repeats a protein identifier, so the families cannot be re-joined unambiguously"

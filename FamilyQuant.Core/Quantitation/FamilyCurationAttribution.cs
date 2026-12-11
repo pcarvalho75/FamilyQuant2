@@ -97,7 +97,9 @@ namespace FamilyQuant
                     progressStage: progressPrefix + "-" + side,
                     progressLabel: (side == NativeQuantFractions.SideIdentified ? "Identified" : "De novo") + " peptides searched", progressBatchSize: 128))
                 {
-                    int[] proteins = r.Hits.Select(h => h.ProteinId).Distinct(StringComparer.Ordinal).Select(id =>
+                    // D150: below the minimum homology length only exact containment credits a protein, on both sides.
+                    List<Homology.HomologyHit> credited = r.Hits.Where(h => CreditsAtLength(r.NormalizedPeptide, h, sideOptions.MinimumHomologyLength)).ToList();
+                    int[] proteins = credited.Select(h => h.ProteinId).Distinct(StringComparer.Ordinal).Select(id =>
                     {
                         if (!proteinIndex.TryGetValue(id, out int i))
                         {
@@ -109,7 +111,7 @@ namespace FamilyQuant
                     // The same key MapToFamilies gives the assignment.
                     string key = r.IsRejected ? r.Peptide : r.NormalizedPeptide;
                     compact.Add((key, proteins));
-                    var offsets = r.Hits.GroupBy(h => h.ProteinId, StringComparer.Ordinal)
+                    var offsets = credited.GroupBy(h => h.ProteinId, StringComparer.Ordinal)
                         .ToDictionary(g => g.Key, g => g.First().Offset, StringComparer.Ordinal);
                     hits.RecordLocalizationOffsets(side, key, proteins, proteins.Select(i => offsets[proteinIds[i]]).ToArray());
                 }
