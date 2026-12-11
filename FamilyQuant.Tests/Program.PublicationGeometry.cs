@@ -83,10 +83,13 @@ internal static partial class Program
         string[] log = File.Exists(Path.Combine(output, "geometry.txt")) ? File.ReadAllLines(Path.Combine(output, "geometry.txt")) : Array.Empty<string>();
         Check("comparison command exits nonzero and records every geometry collision", result != 0
             && log.Any(line => line.Contains("geometry: collision") && line.Contains("family=user:1") && line.Contains("width=175 mm"))
-            && Directory.GetFiles(Path.Combine(output, "figures"), "*.geometry.txt").Length == 3
+            && new[] { "OlderA / OlderB", "OlderA / Collision", "OlderB / Collision" }
+                .All(pair => log.Any(line => line.Contains("figure=Published composition comparison: " + pair)))
             && log.Count(line => line.Contains("geometry: collision")) >= 3
             && !File.Exists(Path.Combine(output, "comparison.docx")) && !File.Exists(Path.Combine(output, "reference_copy.fqproj"))
             && before.SequenceEqual(SHA256.HashData(File.ReadAllBytes(project))));
+        Check("collision output contains only the named geometry diagnostics", Directory.GetFileSystemEntries(output)
+            .Select(Path.GetFileName).SequenceEqual(new[] { "geometry.txt" }));
         Console.WriteLine("85 mm collision export geometry: " + rejected + ".geometry.txt");
         Console.WriteLine("Rejected command geometry: " + Path.Combine(output, "geometry.txt"));
     }

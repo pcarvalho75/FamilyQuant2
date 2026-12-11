@@ -117,6 +117,15 @@ public static class ReportProjectExporter
         var plan = ReportFigureRenderer.Plan(data, manifest, curation, families, grouping);
         if (compositionBasis.UsesPanel) plan = ReportFigureRenderer.SourceUnitSupplement(plan);
         Data(7, "Rendering report figures");
+        // Check every reference before the first study figure or figure-details CSV is written.
+        // The publication writer retains its own gate; successful output is unchanged.
+        var referenceGeometry = new List<PublicationGeometryResult>();
+        foreach (var drawing in referenceDrawings)
+        {
+            operation?.ThrowIfCancellationRequested();
+            referenceGeometry.Add(PublicationFigureGeometry.Check(drawing.Scene));
+        }
+        if (referenceGeometry.Any(result => !result.IsValid)) throw new PublicationGeometryException(referenceGeometry);
         var studies = ReportStudyFigures.BuildForBasis(manifest, curation, pngFolder, compositionBasis, topProteinsPerPanelFamily: 1,
             reportGrouping: grouping, operation: operation, otherFigureCount: plan.Charts.Count);
         var publicationGeometry = new List<PublicationGeometryResult>();
