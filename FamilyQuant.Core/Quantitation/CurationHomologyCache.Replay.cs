@@ -27,8 +27,10 @@ public static partial class CurationHomologyCache
             throw new ArgumentException("Replayed database differs from current curation.", nameof(database));
         var requested = (options ?? new HomologyOptions()).Clone();
         var effective = requested.Clone(); effective.TopHitsPerPeptide = int.MaxValue;
+        effective.CreditRoute = HomologyQueryRole.DeNovo;
         if (effective.Science != null) effective.Science.QueryRole = HomologyQueryRole.DeNovo;
         var idOptions = effective.Clone(); idOptions.BestScoreOnly = identifiedBestScoreOnly;
+        idOptions.CreditRoute = HomologyQueryRole.Identified;
         if (idOptions.Science != null) idOptions.Science.QueryRole = HomologyQueryRole.Identified;
         var hits = new CurationHomologyHits { IdentityThreshold = effective.MinIdentity,
             EffectiveOptions = effective, IdentifiedOptions = idOptions, Database = database };

@@ -215,9 +215,12 @@ public static partial class CurationHomologyCache
         }
         HomologyOptions effective = options.Clone();
         effective.TopHitsPerPeptide = int.MaxValue;
+        // Match SearchCuration's per-side policy, including the options hashed by the source census.
+        effective.CreditRoute = HomologyQueryRole.DeNovo;
         if (effective.Science != null) effective.Science.QueryRole = HomologyQueryRole.DeNovo;
         HomologyOptions identified = effective.Clone();
         identified.BestScoreOnly = identifiedBestScoreOnly;
+        identified.CreditRoute = HomologyQueryRole.Identified;
         if (identified.Science != null) identified.Science.QueryRole = HomologyQueryRole.Identified;
         var result = new CurationHomologyHits { ProteinIds = ids, IdentityThreshold = effective.MinIdentity,
             EffectiveOptions = effective, IdentifiedOptions = identified };
