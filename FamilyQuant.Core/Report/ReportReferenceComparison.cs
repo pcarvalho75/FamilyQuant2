@@ -22,6 +22,7 @@ public static class ReportReferenceComparison
             rows.Add(new[] { type, label, fq, reference, difference, ratio, details });
         var r = result.Reference;
         Row("Metadata", "Name", details: r.Name); Row("Metadata", "Citation", details: r.Citation);
+        Row("Metadata", "Figure title", details: r.FigureTitle); Row("Metadata", "Figure method subtitle", details: r.FigureSubtitle);
         Row("Metadata", "Reference basis / note", details: r.BasisNote); Row("Metadata", "Normalize to", details: result.BaseName);
         Row("Metadata", "Input numeric sum (%)", reference: Number(result.InputSum), details: "As entered; traces have no numeric value.");
         if (Math.Abs(result.InputSum - 100) > 1) Row("Warning", "Input total", details: "The input sum differs from 100 by more than 1 percentage point.");

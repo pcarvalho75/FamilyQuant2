@@ -6579,7 +6579,7 @@
                 for (const centre of chart.querySelectorAll('[data-label="centre-runs"], [data-label="centre-overlap"], [data-label="centre-rho"]')) {
                   const match = marks.find(m => m.dataset.family === key && m.dataset.profile === (centre.dataset.plotProfile || centre.dataset.profile) && exists(m.dataset.field));
                   centre.textContent = match ? centre.dataset.label === "centre-rho" ? text(match.dataset.nameField)
-                    : text(fields[match.dataset.field].short || match.dataset.field) + "%" : centre.dataset.default;
+                    : text(match.dataset.displayField) + "%" : centre.dataset.default;
                 }
               }
               for (const metric of chart.querySelectorAll('[data-label="centre-overlap"], [data-label="centre-rho"]')) {
@@ -6599,8 +6599,9 @@
                 mark.addEventListener("focus", () => highlight(mark.dataset.family));
                 mark.addEventListener("blur", () => highlight(null));
                 mark.addEventListener("click", () => popup(text(mark.dataset.nameField), mark.dataset.lowField
-                  ? [field(id, "p"), field(mark.dataset.lowField, "p"), field(mark.dataset.highField, "p"), field(mark.dataset.sdField, "p"), field(mark.dataset.runsField, "p")]
-                  : [field(id, "p")]));
+                  ? [field(mark.dataset.displayField, "p"), field(mark.dataset.threeProfileField, "p"), field(mark.dataset.lowField, "p"),
+                    field(mark.dataset.rawLowField, "p"), field(mark.dataset.highField, "p"), field(mark.dataset.sdField, "p"), field(mark.dataset.runsField, "p")]
+                  : [field(mark.dataset.displayField, "p"), field(mark.dataset.threeProfileField, "p")]));
                 mark.addEventListener("keydown", e => { if (e.key === "Enter" || e.key === " ") { e.preventDefault(); mark.dispatchEvent(new Event("click")); } });
               }
               card.append(chart); $("reference-native-figures").append(card);

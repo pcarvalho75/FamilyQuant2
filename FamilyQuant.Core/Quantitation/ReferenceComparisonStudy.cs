@@ -16,6 +16,8 @@ public sealed record ReferenceExcludedRow(string Label, string? FamilyKey, doubl
 public sealed record ReferencePlotValue(string Key, string Label, double Percent);
 public sealed record ReferencePlotProfile(string Name, string Basis, IReadOnlyList<ReferencePlotValue> Values);
 public sealed record ReferencePlotSpread(string FamilyKey, double SampleSdPercent, int Runs);
+public sealed record ReferenceVariantPlot(ReferenceComparisonResult Variant, int ReplacedProfileIndex,
+    IReadOnlyList<ReferencePlotProfile> Profiles);
 public sealed record ReferenceComparisonResult(ReferenceComposition Reference, string BaseName, double InputSum,
     IReadOnlyList<ReferenceComparedFamily> Families, IReadOnlyList<ReferenceExcludedRow> Excluded,
     double? Overlap, double? Rho, string RhoStatus)
@@ -67,6 +69,11 @@ public static class ReferenceComparisonStudy
     {
         ArgumentNullException.ThrowIfNull(reference);
         if (string.IsNullOrWhiteSpace(reference.Name)) throw new InvalidDataException("Type a reference name.");
+        if (reference.FigureTitle.Length > 28 || reference.FigureTitle.Contains('\n') || reference.FigureTitle.Contains('\r')
+            || reference.FigureTitle.Trim().Split(' ', StringSplitOptions.RemoveEmptyEntries).Length > 2)
+            throw new InvalidDataException("Use one or two words, at most 28 characters, for the figure title.");
+        if (reference.FigureSubtitle.Length > 38 || reference.FigureSubtitle.Contains('\n') || reference.FigureSubtitle.Contains('\r'))
+            throw new InvalidDataException("Use one line, at most 38 characters, for the figure method subtitle.");
         if (string.IsNullOrWhiteSpace(reference.Id)) throw new InvalidDataException("A reference needs a stable ID.");
         if (!Bases.ContainsKey(reference.NormalizeTo)) throw new InvalidDataException("Choose a supported Normalize to base.");
         if (reference.Rows.Any(r => string.IsNullOrWhiteSpace(r.Label))) throw new InvalidDataException("Every reference row needs a label.");
@@ -142,6 +149,7 @@ public static class ReferenceComparisonStudy
             if (variant.Mappings.Keys.Any(k => !reference.Rows.Any(r => r.Label == k)))
                 throw new InvalidDataException("A mapping variant refers to a row absent from the raw table.");
             var copy = new ReferenceComposition { Id = reference.Id + ":" + variant.Id, SourceReferenceId = reference.Id, Name = reference.Name + " / " + variant.Name,
+                FigureTitle = reference.FigureTitle, FigureSubtitle = reference.FigureSubtitle,
                 Citation = reference.Citation, BasisNote = reference.BasisNote + " Mapping variant: " + variant.Reason, NormalizeTo = reference.NormalizeTo,
                 Rows = reference.Rows.Select(r => new ReferenceCompositionRow { Label = r.Label, Percent = r.Percent,
                     FamilyKey = variant.Mappings.TryGetValue(r.Label, out string? key) ? key : r.FamilyKey }).ToList() };
@@ -169,6 +177,22 @@ public static class ReferenceComparisonStudy
         {
             var values = comparison.Families.ToDictionary(f => f.Key, StringComparer.Ordinal);
             result.Add(Profile(comparison.Reference.Name, comparison.Reference.BasisNote, f => values[f.Key].PublishedPercent));
+        }
+        return result;
+    }
+
+    /// <summary>Each mapping variant replaces only its own source in a fresh three-profile
+    /// intersection. The default figure's common set never supplies its denominator.</summary>
+    public static IReadOnlyList<ReferenceVariantPlot> PlotVariants(IReadOnlyList<ReferenceComparisonResult> comparisons,
+        IReadOnlyList<ReferenceComparisonResult> variants)
+    {
+        var result = new List<ReferenceVariantPlot>();
+        foreach (var variant in variants)
+        {
+            int owner = comparisons.ToList().FindIndex(c => c.Reference.Id == variant.Reference.SourceReferenceId);
+            if (owner < 0) throw new InvalidDataException("A mapping variant has no reference in this figure.");
+            var substituted = comparisons.ToArray(); substituted[owner] = variant;
+            result.Add(new(variant, owner + 1, PlotProfiles(substituted)));
         }
         return result;
     }

@@ -74,8 +74,13 @@ public static class ReportProjectExporter
             referenceColours.Ensure(FamilyColours.Headline(curation, manifest));
             referenceDrawings = ReferenceComparisonFigure.All(referenceComparisons, referenceColours, curation, manifest);
             var referenceSections = result.Sections.Select(s => s.Id == ReportSectionIds.Results
-                ? s with { Blocks = s.Blocks.Concat(referenceDrawings.Select(d => (ReportBlock)d.Inputs)).ToArray() } : s).ToArray();
-            result = new(referenceSections, result.CsvExports);
+                ? s with { Blocks = s.Blocks.Concat(referenceDrawings.Select(d => (ReportBlock)d.ThreeProfileTable))
+                    .Concat(referenceDrawings.Select(d => (ReportBlock)d.Inputs)).ToArray() } : s).ToArray();
+            var referenceExports = new Dictionary<string, string>(result.CsvExports, StringComparer.Ordinal);
+            for (int i = 0; i < referenceDrawings.Count; i++)
+                referenceExports.Add("three_profile_comparison_" + (i + 1).ToString(CultureInfo.InvariantCulture) + ".csv",
+                    ReportReferenceComparison.Csv(referenceDrawings[i].ThreeProfileTable));
+            result = new(referenceSections, referenceExports);
         }
         if (compositionBasis.UsesPanel && ReportFindings.InputFromProject(curation, compositionBasis.Studies,
             compositionBasis.Grouping, compositionBasis.Labels) is { } panelFindings)

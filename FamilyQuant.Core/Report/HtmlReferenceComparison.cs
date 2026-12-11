@@ -1,6 +1,7 @@
 using System;
 using System.Collections.Generic;
 using System.Globalization;
+using System.IO;
 using System.Linq;
 using System.Xml.Linq;
 
@@ -14,7 +15,9 @@ public static partial class HtmlReportPayloadBuilder
     private sealed partial class Builder
     {
         private IReadOnlyList<HtmlReferenceTable> ReferenceComparisons() => frames.Values
-            .Where(f => (f.Table.Id.StartsWith(ReportReferenceComparison.Prefix, StringComparison.Ordinal) || f.Table.Id.StartsWith(ReportReferenceComparison.VariantsPrefix, StringComparison.Ordinal)) && !excluded.Contains(f.Table.Id))
+            .Where(f => (f.Table.Id.StartsWith(ReportReferenceComparison.Prefix, StringComparison.Ordinal)
+                || f.Table.Id.StartsWith(ReportReferenceComparison.VariantsPrefix, StringComparison.Ordinal)
+                || f.Table.Id.StartsWith(ReferenceComparisonFigure.ThreeProfilePrefix, StringComparison.Ordinal)) && !excluded.Contains(f.Table.Id))
             .Select(frame => new HtmlReferenceTable(frame.Table.Id, frame.Table.Title, frame.Table.Columns,
                 frame.Table.Rows.Select((row, i) => (IReadOnlyList<string>)row.Select((_, j) => Cell(frame, i, j,
                     row[0] is "Compared" or "Native" && j is 2 or 3 ? "%" : row[0] is "Compared" or "Native" && j == 4 ? "pp" : "")).ToArray()).ToArray())).ToArray();
@@ -26,7 +29,8 @@ public static partial class HtmlReportPayloadBuilder
             {
                 if (excluded.Contains(drawing.Id) || excluded.Contains("figure:" + drawing.Id)
                     || drawing.Comparisons.Any(c => !HasBlock(ReportReferenceComparison.Prefix + c.Reference.Id))
-                    || !workbookFrames.TryGetValue(drawing.Id, out var frame)) continue;
+                    || !workbookFrames.TryGetValue(drawing.Id, out var frame)
+                    || !frames.TryGetValue(drawing.ThreeProfileTable.Id, out var three)) continue;
                 var root = XElement.Parse(drawing.Scene.BuildSvg());
                 foreach (var mark in root.Elements().Where(e => e.Attribute("data-family") is { Value.Length: > 0 }))
                 {
@@ -36,9 +40,20 @@ public static partial class HtmlReportPayloadBuilder
                     string percent = Cell(frame, row, 5, "%");
                     mark.SetAttributeValue("data-field", percent);
                     mark.SetAttributeValue("data-name-field", Cell(frame, row, 4));
+                    int profileIndex = int.Parse(profile, CultureInfo.InvariantCulture);
+                    string view = profileIndex < drawing.Profiles.Count ? "Default"
+                        : drawing.Variants[profileIndex - drawing.Profiles.Count].Reference.Name;
+                    int threeRow = three.Table.Rows.ToList().FindIndex(r => r[0] == view && r[2] == key
+                        && r[1] == (profileIndex < drawing.Profiles.Count ? drawing.Profiles[profileIndex].Name
+                            : drawing.Variants[profileIndex - drawing.Profiles.Count].Reference.Name));
+                    if (threeRow < 0 || three.Table.Rows[threeRow][4].Length == 0)
+                        throw new InvalidDataException("A plotted value lacks its named three-profile comparison row.");
+                    mark.SetAttributeValue("data-three-profile-field", Cell(three, threeRow, 4, "%"));
+                    mark.SetAttributeValue("data-display-field", Cell(three, threeRow, 5, "%"));
                     if (mark.Attribute("data-plot-role")?.Value == "whisker")
                     {
-                        mark.SetAttributeValue("data-low-field", Cell(frame, row, 7, "%"));
+                        mark.SetAttributeValue("data-low-field", Cell(frame, row, 12, "%"));
+                        mark.SetAttributeValue("data-raw-low-field", Cell(frame, row, 7, "%"));
                         mark.SetAttributeValue("data-high-field", Cell(frame, row, 8, "%"));
                         mark.SetAttributeValue("data-sd-field", Cell(frame, row, 9, "pp"));
                         mark.SetAttributeValue("data-runs-field", Cell(frame, row, 10));
