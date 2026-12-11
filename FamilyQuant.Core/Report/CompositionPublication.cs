@@ -136,7 +136,7 @@ public static class CompositionPublication
         var parts = FamilyParts(data);
         // Fitting names stay inside their band with a contrast-selected light or dark ink.
         double cursor = margin, stripY = bTop + 22, stripWidth = right - margin;
-        string Colour(string key) => key switch { "Family-unique" => FamilyColours.Palette[0], "Shared between families" => FamilyColours.Neutral("shared between families"),
+        string Colour(string key) => key switch { "Family-unique" => FamilyColours.Palette[0], "Shared between families" => FamilyColours.PublicationSharedResidual,
             "Contaminants" => FamilyColours.Neutral("contaminants"), "Unattributed" => FamilyColours.Neutral("unattributed"), _ => FamilyColours.Neutral("others") };
         void DirectLabel(CompositionFigureRow part, double x, double width)
         {
