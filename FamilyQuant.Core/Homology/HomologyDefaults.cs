@@ -23,6 +23,7 @@ public static class HomologyDefaults
         Science = mapping?.Science?.AnyEnabled == true ? mapping.Science.Clone() : null,
         MinimumHomologyLength = mapping?.MinimumHomologyLength,
         SharedDomainAttribution = mapping?.SharedDomainAttribution is { } rule ? rule with { } : null,
+        SharedDomainAttributionScope = mapping?.SharedDomainAttributionScope,
         ShortWindowEvidence = mapping?.ShortWindowEvidence?.Clone(),
     };
 

@@ -58,7 +58,8 @@ namespace FamilyQuant
                     manifest.FamilyMapping = FamilyEnvelopeQuant.ProvenanceForScience(options.FamilyCuration,
                         familyAttribution.IdentityThreshold, mappingOptions.Science, mappingOptions.MinimumHomologyLength,
                         shortWindowEvidence: mappingOptions.ShortWindowEvidence,
-                        sharedDomainAttribution: mappingOptions.SharedDomainAttribution, sharedDomainCoverage: familyAttribution.SharedDomainAudit);
+                        sharedDomainAttribution: mappingOptions.SharedDomainAttribution, sharedDomainCoverage: familyAttribution.SharedDomainAudit,
+                        sharedDomainAttributionScope: mappingOptions.SharedDomainAttributionScope);
                     result.Notes.Add((mappingOptions.Science?.AnyEnabled == true
                         ? "Spectrum-table family attribution: retained User families under the recorded mapping policy at "
                         : "Spectrum-table family attribution: every matching User family at ") +
