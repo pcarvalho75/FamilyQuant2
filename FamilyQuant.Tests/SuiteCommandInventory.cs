@@ -8,6 +8,8 @@ internal static class SuiteCommandInventory
 {
     internal static IReadOnlyList<SuiteCommandRule> Entries { get; } =
     [
+        SuiteCommandRule.Covered("--test-study-summary", "FamilyQuant.Tests.Program.StudySummaryTests()"),
+        SuiteCommandRule.Excluded("--study-summary", "Stored-project arithmetic export; StudySummaryTests exercises its native path with synthetic completed studies in DefaultSuite."),
         SuiteCommandRule.Covered("--test-peptide-sharing", "FamilyQuant.Tests.Program.PeptideSharingTests()"),
         SuiteCommandRule.Excluded("--peptide-sharing", "Writes a study on a supplied computed project copy; synthetic coverage is --test-peptide-sharing."),
         SuiteCommandRule.Excluded("--peptide-sharing-figure", "Read-only figure export requires a supplied stored study; the export helper is exercised by PeptideSharingPublicationTests in --test-peptide-sharing."),
@@ -206,7 +208,7 @@ internal static class SuiteCommandInventory
         SuiteCommandRule.Excluded("--family-world-fetch", "Selected-input family world fetch study/fetch/export requires a saved project/world/reference packet and owned outputs; synthetic family-world fixtures are enrolled separately."),
         SuiteCommandRule.Excluded("--family-world-lengths", "Selected-input family world lengths study/fetch/export requires a saved project/world/reference packet and owned outputs; synthetic family-world fixtures are enrolled separately."),
         SuiteCommandRule.Excluded("--family-world-project", "Selected-input family world project study/fetch/export requires a saved project/world/reference packet and owned outputs; synthetic family-world fixtures are enrolled separately."),
-        SuiteCommandRule.Excluded("--family-world-report", "Selected-input family world report study/fetch/export requires a saved project/world/reference packet and owned outputs; synthetic family-world fixtures are enrolled separately."),
+        SuiteCommandRule.Excluded("--family-world-report", "Selected-input stored world export needs a saved project/world packet and owned outputs; StudySummaryTests exercises its CSV writer, including known-answer counts, and family-world fixtures cover the stored model."),
         SuiteCommandRule.Excluded("--fcf-compatibility-snapshot", "Opt-in fcf compatibility snapshot snapshot/probe helper requires selected source/comparison/output artifacts; separate comparison checks consume it."),
         SuiteCommandRule.Excluded("--feature-ledger-check", "Aggregate ledger wrapper; DefaultSuite runs split ledger entries and quick-mode receipt deferral, so complete aggregate-mode equivalence is not claimed."),
         SuiteCommandRule.Excluded("--feature-ledger-evidence", "Explicit feature ledger evidence evidence/register operation requires selected artifacts and review; ordinary gates must not import or rewrite acceptance evidence."),

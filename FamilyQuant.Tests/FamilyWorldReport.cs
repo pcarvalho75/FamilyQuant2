@@ -63,11 +63,17 @@ namespace FamilyQuant.Tests
                 Console.WriteLine("        Global: shared " + P((table.SharedIdentifiedEnvelope + table.SharedDatabaseDeNovoEnvelope + table.SharedEnvelope) /
                     table.MeasuredTotalEnvelope) + ", identified in no family " + P(table.UnattributedIdentifiedEnvelope / table.MeasuredTotalEnvelope) +
                     ", de novo unexplained " + P(table.UnexplainedEnvelope / table.MeasuredTotalEnvelope) + " of the measured total");
-                File.WriteAllText(Path.Combine(outDir, "family_world_errors.csv"), table.BuildCsv(), new UTF8Encoding(false));
-                File.WriteAllText(Path.Combine(outDir, "family_world_composition.csv"), table.BuildCompositionCsv(), new UTF8Encoding(false));
+                WriteCsv(table, outDir);
                 Console.WriteLine("        Written to " + outDir);
             }
             catch (Exception ex) { check("family world report completed", false, ex.GetBaseException().ToString()); }
+        }
+
+        internal static void WriteCsv(FamilyWorldSummary table, string outDir)
+        {
+            File.WriteAllText(Path.Combine(outDir, "family_world_errors.csv"), table.BuildCsv(), new UTF8Encoding(false));
+            File.WriteAllText(Path.Combine(outDir, "family_world_composition.csv"), table.BuildCompositionCsv(), new UTF8Encoding(false));
+            File.WriteAllText(Path.Combine(outDir, "family_world_known_answers.csv"), Report.FamilyWorldKnownAnswersCsv.Build(table), new UTF8Encoding(false));
         }
     }
 }
