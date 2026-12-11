@@ -287,17 +287,17 @@ public static class WithholdingLadderFigures
         var rows = units.Units.Select(u => (Label: u.Abbreviation, Colour: u.Colour, Members: u.Members, Pooled: false)).ToList();
         if (units.Others.Count > 0) rows.Add(("other (n = " + Count(units.Others.Count) + ")", Other, units.Others, true));
 
-        // The maps share the width after the row labels, in the order of panel A's steps.
+        // At 175 mm the maps sit side by side after one column of row labels, in the order of panel A's steps; at 85 mm
+        // they are stacked, each at the full width with its own row labels, so every value stays legible.
         double labelWidth = rows.Max(r => Width(r.Label)) + 14;
         double start = labelWidth + 4, room = width - start - 4;
-        double mapWidth = Math.Min(room / Math.Max(1, steps.Count) - 8, columns.Count * 48);
-        double[] centres = steps.Select((_, k) => start + room / steps.Count * (k + .5)).ToArray();
+        double mapWidth = narrow ? Math.Min(room - 2, columns.Count * 48) : Math.Min(room / Math.Max(1, steps.Count) - 8, columns.Count * 48);
         double cell = mapWidth / columns.Count;
-        // Full names on one or two lines when they fit the cells, else the short names and a key line.
         bool shortNames = columns.Any(c => names[c].Split(' ').Max(word => Width(word)) > cell - 2);
         if (shortNames) names = new[] { "Same", "Other", "Shared", "Unattr.", "Contam." };
         bool twoLineHeaders = columns.Any(c => Width(names[c]) > cell - 3);
-        double headerTop = 22, columnTop = headerTop + 2 * (Points + 2) + 4, top = columnTop + (twoLineHeaders ? 2 : 1) * (Points + 2) + 2;
+        double headerHeight = 2 * (Points + 2) + 4, columnHeight = (twoLineHeaders ? 2 : 1) * (Points + 2) + 2;
+        double blockHeight = headerHeight + columnHeight + rows.Count * rowHeight + 8;
 
         // Footnotes for leaks of 1% or more to one family, lettered in reading order.
         var notes = new List<string>();
@@ -313,23 +313,38 @@ public static class WithholdingLadderFigures
                 notes.Add(letter + "  " + rows[r].Label + " " + Arrow + " " + string.Join(", ", destinations.Select(d =>
                     familyLabel(d.Family) + " " + WithholdingLadder.CellPercent(d.Share.Mean) + "%")) + " (" + steps[k].Label.ToLowerInvariant() + ")");
             }
-        double keyTop = top + rows.Count * rowHeight + 16;
-        double heightMm = (keyTop + (narrow ? 46 : 24) + notes.Count * (Points + 3) + 8) * 25.4 / 72;
+        var key = new List<string>();
+        if (shortNames)
+        {
+            key.AddRange(new[] { "Same: same family", "Other: one other family" });
+            if (columns.Contains(2)) key.Add("Shared: two or more families");
+            key.Add("Unattr.: no family");
+            if (columns.Contains(4)) key.Add("Contam.: contaminants");
+        }
+        List<string> keyLines = Wrap(key, "; ", width - 8), noteLines = notes.SelectMany(n => Wrap(n.Split(", ").ToList(), ", ", width - 8)).ToList();
+        double mapsTop = 16, mapsBottom = mapsTop + (narrow ? steps.Count * blockHeight : blockHeight);
+        double keyTop = mapsBottom + 10;
+        bool scalesOnTwoLines = narrow;
+        double textTop = keyTop + (scalesOnTwoLines ? 23 : 12);
+        double heightMm = (textTop + (keyLines.Count + noteLines.Count) * (Points + 3) + 8) * 25.4 / 72;
         var figure = new PublicationFigure(size, heightMm, "Leak maps");
         if (panel != null) figure.Text(4, 11, panel, 9, bold: true);
 
         for (int k = 0; k < steps.Count; k++)
         {
-            double mapLeft = centres[k] - mapWidth / 2;
+            double blockTop = narrow ? mapsTop + k * blockHeight : mapsTop;
+            double centre = narrow ? start + mapWidth / 2 : start + room / steps.Count * (k + .5);
+            double mapLeft = centre - mapWidth / 2;
             // "Genus withheld" when it fits the map, else the step alone (the caption says each map is a step withheld).
             string heading = Width(steps[k].Label + " withheld") <= mapWidth ? steps[k].Label + " withheld" : Fit(steps[k].Label, mapWidth);
-            figure.Text(centres[k], headerTop, heading, Points, "middle");
-            if (steps[k].TaxonName.Length > 0) figure.Text(centres[k], headerTop + Points + 2, Taxon(steps[k].TaxonName, mapWidth), Points, "middle", Secondary);
+            figure.Text(centre, blockTop + 8, heading, Points, "middle");
+            if (steps[k].TaxonName.Length > 0) figure.Text(centre, blockTop + 8 + Points + 2, Taxon(steps[k].TaxonName, mapWidth), Points, "middle", Secondary);
+            double columnTop = blockTop + headerHeight + 6, top = blockTop + headerHeight + columnHeight + 4;
             for (int c = 0; c < columns.Count; c++)
             {
                 string[] header = twoLineHeaders && names[columns[c]].Contains(' ') ? names[columns[c]].Split(' ', 2) : new[] { names[columns[c]] };
                 for (int l = 0; l < header.Length; l++)
-                    figure.Text(mapLeft + cell * (c + .5), columnTop + 2 + (l + (twoLineHeaders && header.Length == 1 ? 1 : 0)) * (Points + 2),
+                    figure.Text(mapLeft + cell * (c + .5), columnTop + (l + (twoLineHeaders && header.Length == 1 ? 1 : 0)) * (Points + 2),
                         header[l], Points, "middle", Secondary);
             }
             for (int r = 0; r < rows.Count; r++)
@@ -346,49 +361,48 @@ public static class WithholdingLadderFigures
                     string text = WithholdingLadder.CellPercent(mean) + (leak && marks.TryGetValue((k, r), out string? letter) ? " " + letter : "");
                     Write(figure, mapLeft + cell * (c + .5), y + rowHeight / 2 + 2.5, text, "middle", strength > .7 ? Paper : null);
                 }
+                if (narrow || k == 0)
+                {
+                    figure.Path(Rect(4, y + rowHeight / 2 - 3, 6, 6), rows[r].Colour);
+                    figure.Text(14, y + rowHeight / 2 + 2.5, Fit(rows[r].Label, labelWidth - 14), Points);
+                }
             }
-        }
-        for (int r = 0; r < rows.Count; r++)
-        {
-            double y = top + r * rowHeight;
-            figure.Path(Rect(4, y + rowHeight / 2 - 3, 6, 6), rows[r].Colour);
-            figure.Text(14, y + rowHeight / 2 + 2.5, Fit(rows[r].Label, labelWidth - 14), Points);
         }
 
-        // Compact key: the two scales.
-        double x = 4;
+        // Compact key: the two scales, then the column names and the lettered leaks.
+        double x = 4, scaleTop = keyTop;
         foreach (var (end, from, to, label) in new[] { (NeutralEnd, 0.0, 1.0, "same family, unattributed: 0 to 100%"), (WarmAccent, .18, 1.0, "other families: above 0 to 25% or more") })
         {
-            for (int s = 0; s < 4; s++) figure.Path(Rect(x + s * 8, keyTop - 6, 8, 7), Mix(end, from + (to - from) * s / 3), RuleColour, .3);
-            figure.Text(x + 36, keyTop, label, Points, fill: Secondary);
-            x += 36 + Width(label) + 14;
-            if (narrow && x > width / 2) { x = 4; keyTop += 11; }
+            for (int s = 0; s < 4; s++) figure.Path(Rect(x + s * 8, scaleTop - 6, 8, 7), Mix(end, from + (to - from) * s / 3), RuleColour, .3);
+            figure.Text(x + 36, scaleTop, label, Points, fill: Secondary);
+            if (scalesOnTwoLines) scaleTop += 11;
+            else x += 36 + Width(label) + 14;
         }
-        double noteTop = keyTop + 12;
-        if (shortNames)
+        double line = textTop;
+        foreach (string text in keyLines.Concat(noteLines))
         {
-            var key = new List<string> { "Same: same family", "Other: one other family" };
-            if (columns.Contains(2)) key.Add("Shared: two or more families");
-            key.Add("Unattr.: no family");
-            if (columns.Contains(4)) key.Add("Contam.: contaminants");
-            // The key on as many lines as it needs, broken between its entries.
-            string line = string.Empty;
-            foreach (string entry in key)
-            {
-                string next = line.Length == 0 ? entry : line + "; " + entry;
-                if (line.Length > 0 && Width(next) > width - 8)
-                {
-                    figure.Text(4, noteTop, line, Points, fill: Secondary);
-                    noteTop += 10;
-                    next = entry;
-                }
-                line = next;
-            }
-            figure.Text(4, noteTop, line, Points, fill: Secondary);
-            noteTop += 10;
+            figure.Text(4, line, text, Points, fill: Secondary);
+            line += Points + 3;
         }
-        for (int n = 0; n < notes.Count; n++)
-            figure.Text(4, noteTop + n * (Points + 3), Fit(notes[n], width - 8), Points, fill: Secondary);
         return figure;
+    }
+
+    /// <summary>Parts joined by the separator on as many lines as the width needs, broken between parts.</summary>
+    private static List<string> Wrap(IReadOnlyList<string> parts, string separator, double width)
+    {
+        var lines = new List<string>();
+        string current = string.Empty;
+        foreach (string part in parts)
+        {
+            string next = current.Length == 0 ? part : current + separator + part;
+            if (current.Length > 0 && Width(next) > width)
+            {
+                lines.Add(current + separator.TrimEnd());
+                next = part;
+            }
+            current = next;
+        }
+        if (current.Length > 0) lines.Add(current);
+        return lines.Select(l => Fit(l, width)).ToList();
     }
 }
