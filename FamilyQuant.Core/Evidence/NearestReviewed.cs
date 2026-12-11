@@ -214,6 +214,9 @@ namespace FamilyQuant.Evidence
         {
             var kept = hits
                 .Where(h => !string.Equals(h.Reference.Accession, queryAccession, StringComparison.Ordinal))
+                // An explicit evidence accession can differ from a stripped query identifier. Its
+                // local reference still has that identifier and must not become its own neighbour.
+                .Where(h => string.IsNullOrEmpty(h.Reference.Identifier) || !string.Equals(h.Reference.Identifier, query, StringComparison.Ordinal))
                 .Where(h => legacy ? PassesLegacyColumnsGate(h.IdentityPercent, h.AlignmentLength, h.QueryLength, minIdentityPercent, minQueryAlignedPercent)
                     : h.QueryAlignedResidues is int covered && PassesGate(h.IdentityPercent, covered, h.QueryLength, minIdentityPercent, minQueryAlignedPercent))
                 .OrderByDescending(h => h.IdentityPercent)

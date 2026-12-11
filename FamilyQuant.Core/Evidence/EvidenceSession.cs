@@ -42,7 +42,8 @@ namespace FamilyQuant.Evidence
 
         internal static List<NeighbourReference>? ValidateSearch(FamilyClusterFile file, NeighbourSearch? search,
             IReadOnlyList<NeighbourReference>? suppliedReferences, EvidenceClassificationOptions options, Operations.OperationContext? operation,
-            bool allowLegacyCoverage = false, bool allowPanelReferences = false)
+            bool allowLegacyCoverage = false, bool allowPanelReferences = false,
+            IReadOnlyDictionary<string, string>? ownAccessions = null)
         {
             if (search == null)
             {
@@ -63,7 +64,7 @@ namespace FamilyQuant.Evidence
                     NearestReviewed.References(file, e => e.FamilyAnnotation.Length > 0 && EvidenceClassifier.IsInScope(e, options.ScopeTerms), options.ScopeTerms),
                 };
                 if (panel != null) candidates.Add(panel);
-                references = candidates.FirstOrDefault(r => NearestReviewed.IsCurrent(search, queries, r, allowLegacyCoverage: allowLegacyCoverage));
+                references = candidates.FirstOrDefault(r => NearestReviewed.IsCurrent(search, queries, r, ownAccessions, allowLegacyCoverage: allowLegacyCoverage));
             }
             var known = current.Select(r => Hash(r)).ToHashSet(StringComparer.Ordinal);
             var panelKnown = panel?.Select(r => Hash(r)).ToHashSet(StringComparer.Ordinal);
@@ -71,7 +72,7 @@ namespace FamilyQuant.Evidence
             bool fromPanel = references != null && panelKnown != null && references.All(r => r != null && panelKnown.Contains(Hash(r)));
             if (references == null || !(fromCurrent || fromPanel)
                 || references.Select(r => Hash(r)).Distinct(StringComparer.Ordinal).Count() != references.Count
-                || !NearestReviewed.IsCurrent(search, queries, references, allowLegacyCoverage: allowLegacyCoverage) || search.Queries != queries.Count || search.References != references.Count)
+                || !NearestReviewed.IsCurrent(search, queries, references, ownAccessions, allowLegacyCoverage: allowLegacyCoverage) || search.Queries != queries.Count || search.References != references.Count)
                 throw new InvalidOperationException("The session search no longer matches the current queries and reviewed references.");
             if (!double.IsFinite(search.MinIdentityPercent) || search.MinIdentityPercent <= 0 || search.MinIdentityPercent > 100
                 || search.MinIdentityPercent > Math.Min(options.AnnotatedIdentityPercent, options.UnannotatedIdentityPercent)
@@ -83,12 +84,14 @@ namespace FamilyQuant.Evidence
             var seen = new HashSet<string>(StringComparer.Ordinal);
             var families = references.Select(r => r.Family).ToHashSet(StringComparer.Ordinal);
             bool legacyCoverage = allowLegacyCoverage && search.CoverageMethod == null;
+            bool IsOwn(string accession, FastaItemExtended query) => accession == NearestReviewed.EntryAccession(query.SequenceIdentifier)
+                || ownAccessions != null && ownAccessions.TryGetValue(query.SequenceIdentifier, out string? owner) && accession == owner;
             foreach (NearestNeighbour neighbour in search.Neighbours)
             {
                 operation?.ThrowIfCancellationRequested();
                 if (!seen.Add(neighbour.Query) || !queryById.TryGetValue(neighbour.Query, out FastaItemExtended? query)
                     || !referenceByKey.TryGetValue(ReferenceKey(neighbour.Accession, neighbour.Reference, neighbour.Family), out var matches)
-                    || neighbour.Accession == NearestReviewed.EntryAccession(query.SequenceIdentifier)
+                    || IsOwn(neighbour.Accession, query)
                     || neighbour.QueryLength != query.Sequence.Length || !matches.Any(r => r.Sequence.Length == neighbour.ReferenceLength)
                     || !double.IsFinite(neighbour.IdentityPercent) || neighbour.IdentityPercent > 100 || neighbour.AlignmentLength <= 0
                     || !(legacyCoverage
@@ -104,7 +107,7 @@ namespace FamilyQuant.Evidence
                     foreach (var alternative in alternatives)
                         if (!keys.Add(ReferenceKey(alternative.Accession, alternative.Reference, alternative.Family))
                             || !referenceByKey.TryGetValue(ReferenceKey(alternative.Accession, alternative.Reference, alternative.Family), out var tiedMatches)
-                            || alternative.Accession == NearestReviewed.EntryAccession(query.SequenceIdentifier)
+                            || IsOwn(alternative.Accession, query)
                             || alternative.AlignmentLength <= 0 || !tiedMatches.Any(r => r.Sequence.Length == alternative.ReferenceLength)
                             || alternative.QueryAlignedResidues is not int tiedCovered
                             || !NearestReviewed.PassesGate(neighbour.IdentityPercent, tiedCovered, neighbour.QueryLength,

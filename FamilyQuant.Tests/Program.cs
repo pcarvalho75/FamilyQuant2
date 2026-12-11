@@ -662,6 +662,7 @@ namespace FamilyQuant.Tests
             suite.AddWithApplication(() => FamilyPanelReportTests());
             suite.AddWithApplication(() => PanelEvidenceUiTests());
             suite.Add(() => PanelEvidenceValidationTests());
+            suite.Add(() => CurationLeaveOneOutTests(Path.Combine(workDir, "curation-loo")));
             suite.Add(() => PanelFamilyMapContractTests());
             suite.Add(() => PanelFamilyDependencyContractTests());
             suite.Section("Complete report command and document fixture packs");
