@@ -14,7 +14,8 @@ public static partial class WithholdingLadder
 {
     private static WithholdingLadderResult RunRuleSensitivity(IReadOnlyList<QuantRow> rows, QuantManifest manifest,
         FamilyClusterFile curation, WithholdingLadderPlan plan, OperationContext? operation, Action<string>? log,
-        IReadOnlyDictionary<int, string>? labels, HomologyShortWindowEvidenceScope? scopeOverride)
+        IReadOnlyDictionary<int, string>? labels, HomologyShortWindowEvidenceScope? scopeOverride,
+        HomologyShortWindowEvidenceScope? domainScopeOverride)
     {
         var stored = HomologyDefaults.ForStoredMapping(manifest.FamilyMapping);
         int? recorded = stored.MinimumHomologyLength, deNovo = HomologyDefaults.StoredDeNovoMinimumLength(manifest);
@@ -23,20 +24,13 @@ public static partial class WithholdingLadder
             : deNovo != null ? "the project's de novo minimum length" : "the program's default de novo minimum length; the project recorded none";
         var old = stored.Clone(); old.MinimumHomologyLength = null; old.SharedDomainAttribution = null; old.ShortWindowEvidence = null;
         var hr1 = old.Clone(); hr1.MinimumHomologyLength = minimum;
-        var domain = hr1.Clone(); domain.SharedDomainAttribution = new();
-        var rules = new List<(string Key, HomologyOptions Options)> { ("old", old), ("HR1", hr1), ("HR1+A", domain) };
         var evidence = stored.ShortWindowEvidence?.Clone() ?? HomologyShortWindowEvidenceDefaults.Create();
         var selectedScope = scopeOverride ?? stored.ShortWindowEvidence?.Scope ?? HomologyShortWindowEvidenceDefaults.DefaultScope;
+        var selectedDomainScope = domainScopeOverride ?? stored.SharedDomainAttribution?.Scope ?? SharedDomainAttributionDefaults.DefaultScope;
         if (!Enum.IsDefined(selectedScope)) throw new ArgumentOutOfRangeException(nameof(scopeOverride));
-        if (evidence != null)
-        {
-            foreach (bool withA in new[] { false, true })
-                foreach (var scope in new[] { HomologyShortWindowEvidenceScope.IdentifiedOnly, HomologyShortWindowEvidenceScope.AllRoutes })
-                {
-                    var configured = (withA ? domain : hr1).Clone(); configured.ShortWindowEvidence = evidence.WithScope(scope);
-                    rules.Add((EvidenceRuleKey(withA, scope), configured));
-                }
-        }
+        if (!Enum.IsDefined(selectedDomainScope)) throw new ArgumentOutOfRangeException(nameof(domainScopeOverride));
+        var rules = new List<(string Key, HomologyOptions Options)> { ("old", old) };
+        rules.AddRange(RuleProfiles(hr1, evidence));
         var results = new List<WithholdingLadderResult>();
         foreach (var rule in rules)
         {
@@ -51,20 +45,53 @@ public static partial class WithholdingLadder
         }
         var pfam = FamilyPfam(curation, results);
         foreach (var result in results) result.FamilyPfam = pfam;
-        var primary = evidence == null ? results[^1] : results.Single(r => r.RuleKey == EvidenceRuleKey(true, selectedScope));
+        var primary = results.Single(r => r.RuleKey == EvidenceRuleKey(selectedDomainScope, evidence == null ? null : selectedScope));
         primary.RuleRuns = results; primary.WithoutMinimumLength = results[0];
         return primary;
     }
 
     public static string EvidenceRuleKey(bool withA, HomologyShortWindowEvidenceScope scope) =>
-        (withA ? "HR1+A+B " : "HR1+B ") + HomologyShortWindowEvidenceScopes.Label(scope);
+        EvidenceRuleKey(withA ? scope : null, scope);
+
+    public static string EvidenceRuleKey(HomologyShortWindowEvidenceScope? aScope, HomologyShortWindowEvidenceScope? bScope)
+    {
+        string Label(HomologyShortWindowEvidenceScope scope) => HomologyShortWindowEvidenceScopes.Label(scope);
+        if (aScope == null) return bScope == null ? "HR1" : "HR1+B " + Label(bScope.Value);
+        if (bScope == null) return aScope == HomologyShortWindowEvidenceScope.AllRoutes ? "HR1+A" : "HR1+A identified-only";
+        return aScope == bScope ? "HR1+A+B " + Label(bScope.Value)
+            : "HR1+A(" + Label(aScope.Value) + ")+B " + Label(bScope.Value);
+    }
+
+    internal static IReadOnlyList<(string Key, HomologyOptions Options)> RuleProfiles(HomologyOptions baseline,
+        HomologyShortWindowEvidenceOptions? evidence)
+    {
+        var profiles = new List<(string Key, HomologyOptions Options)>();
+        void Add(HomologyShortWindowEvidenceScope? a, HomologyShortWindowEvidenceScope? b)
+        {
+            var options = baseline.Clone();
+            options.SharedDomainAttribution = a is { } domainScope ? new SharedDomainAttributionOptions { Scope = domainScope } : null;
+            options.ShortWindowEvidence = b is { } evidenceScope ? evidence!.WithScope(evidenceScope) : null;
+            profiles.Add((EvidenceRuleKey(a, b), options));
+        }
+        Add(null, null);
+        Add(HomologyShortWindowEvidenceScope.AllRoutes, null); // preserve the original A-control key and meaning
+        Add(HomologyShortWindowEvidenceScope.IdentifiedOnly, null);
+        if (evidence != null)
+        {
+            foreach (var b in new[] { HomologyShortWindowEvidenceScope.IdentifiedOnly, HomologyShortWindowEvidenceScope.AllRoutes }) Add(null, b);
+            foreach (var a in new[] { HomologyShortWindowEvidenceScope.IdentifiedOnly, HomologyShortWindowEvidenceScope.AllRoutes })
+                foreach (var b in new[] { HomologyShortWindowEvidenceScope.IdentifiedOnly, HomologyShortWindowEvidenceScope.AllRoutes }) Add(a, b);
+        }
+        return profiles;
+    }
 
     public static IReadOnlyList<WithholdingLadderResult> RuleResults(WithholdingLadderResult result) => result.RuleRuns.Count > 0
         ? result.RuleRuns : new[] { result.WithoutMinimumLength, result }.Where(r => r != null).Select(r => r!).ToArray();
 
     public static string SharedDomainCaption(WithholdingLadderResult result) => result.AppliedOptions?.SharedDomainAttribution is { } rule
         ? "D154 Rule A: homology-only aligned windows overlapping at least " + (100 * rule.MinimumOverlapFraction).ToString("0.###", CultureInfo.InvariantCulture)
-            + "% of one Pfam instance carried by two or more full-curation families remain shared. Only source-sequence-verified stored positions are used; unavailable positions do not trigger the rule and are counted. Exact containment is unchanged."
+            + "% of one Pfam instance carried by two or more full-curation families remain shared; scope "
+            + HomologyShortWindowEvidenceScopes.Label(rule.Scope) + ". Only source-sequence-verified stored positions are used; unavailable positions do not trigger the rule and are counted. Exact containment is unchanged."
         : "D154 Rule A is off for this rule set.";
 
     public static string ShortEvidenceCaption(WithholdingLadderResult result) => result.AppliedOptions?.ShortWindowEvidence is { } rule

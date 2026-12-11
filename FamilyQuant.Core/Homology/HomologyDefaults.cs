@@ -8,7 +8,7 @@ public static class HomologyDefaults
 {
     public static HomologyOptions ForNewCompute() => new()
     {
-        SharedDomainAttribution = new(),
+        SharedDomainAttribution = SharedDomainAttributionDefaults.Create(),
         ShortWindowEvidence = HomologyShortWindowEvidenceDefaults.Create(),
         Science = new()
         {

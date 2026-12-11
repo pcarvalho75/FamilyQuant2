@@ -171,11 +171,13 @@ namespace FamilyQuant
 
             void MapSide(List<(string Key, int[] Proteins)> sideHits, Dictionary<string, IReadOnlyList<int>> map)
             {
+                bool identified = ReferenceEquals(sideHits, hits.Identified);
                 foreach ((string key, int[] proteins) in sideHits)
                 {
-                    if (domainContext != null)
+                    if (domainContext != null && effective.SharedDomainAttribution!.AppliesTo(identified
+                        ? Homology.HomologyQueryRole.Identified : Homology.HomologyQueryRole.DeNovo))
                     {
-                        string side = ReferenceEquals(sideHits, hits.Identified) ? NativeQuantFractions.SideIdentified : NativeQuantFractions.SideDeNovo;
+                        string side = identified ? NativeQuantFractions.SideIdentified : NativeQuantFractions.SideDeNovo;
                         map[key] = domainContext.Resolve(side, key, proteins.Select(p => hits.ProteinIds[p]).ToArray(),
                             hits.LocalizationOffsets(side, key), byIdentifier, domainAudit).Families;
                         continue;
