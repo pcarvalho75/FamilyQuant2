@@ -60,18 +60,21 @@ public static class ShortWindowSensitivityFigure
         for (int i = 0; i < project.Points.Count; i++)
         {
             var p = project.Points[i]; string field = "Points[" + i + "]";
+            int largest = p.Families.FindIndex(f => f.Key == p.LargestFamilyKey);
+            int? support = largest < 0 ? null : p.Families[largest].AvailableRuns;
+            string changeField = field + ".LargestFamilyChangePoints" + (largest < 0 ? "" : ";Families[" + largest + "].AvailableRuns");
             if (p.Cut.Control == "identity")
             {
                 groups[2].Add(new(p.Cut.Minimum!.Value, p.GenusRecoveryPercent, p.Cut.Series, "recovery", FamilyColours.PublicationInk, "project", field + ".GenusRecoveryPercent", p.GenusRuns));
                 groups[2].Add(new(p.Cut.Minimum.Value, p.GenusWrongPercent, p.Cut.Series, "wrong", FamilyColours.PublicationLeakAccent, "project", field + ".GenusWrongPercent", p.GenusRuns));
-                groups[3].Add(new(p.Cut.Minimum.Value, p.LargestFamilyChangePoints, p.Cut.Series, "max change", FamilyColours.PublicationInk, "project", field + ".LargestFamilyChangePoints", null));
+                groups[3].Add(new(p.Cut.Minimum.Value, p.LargestFamilyChangePoints, p.Cut.Series, "max change", FamilyColours.PublicationInk, "project", changeField, support));
             }
             else if (p.Cut.Series == "stored_gate" && p.Cut.Control is "off" or "exact_only")
             {
                 string name = p.Cut.Control == "off" ? "off" : "exact only";
                 controls[2].Add(new(name, p.GenusRecoveryPercent, "recovery", FamilyColours.PublicationInk, "project", field + ".GenusRecoveryPercent", p.GenusRuns));
                 controls[2].Add(new(name, p.GenusWrongPercent, "wrong", FamilyColours.PublicationLeakAccent, "project", field + ".GenusWrongPercent", p.GenusRuns));
-                controls[3].Add(new(name, p.LargestFamilyChangePoints, "max change", FamilyColours.PublicationInk, "project", field + ".LargestFamilyChangePoints", null));
+                controls[3].Add(new(name, p.LargestFamilyChangePoints, "max change", FamilyColours.PublicationInk, "project", changeField, support));
             }
         }
         string[] titles = { "Accepted error (%)", "Recovery (%)", "Genus withheld (%)", "Max family change (pp)" };
@@ -217,19 +220,112 @@ public static class ShortWindowSensitivityFigure
                 }
                 // These marks denote the frozen-policy selection/question, not a separate
                 // selection on every alternative series. Context and wrong-rate curves retain guides.
-                if (point.Series == "stored_gate" && point.Group is not ("all" or "wrong")
-                    && point.X >= xmin && point.X <= xmax && value >= ymin && value <= ymax && (point.X == .85 || point.X == .89))
+                bool special = point.Series == "stored_gate" && point.Group is not ("all" or "wrong") && (point.X == .85 || point.X == .89);
+                if (point.X >= xmin && point.X <= xmax && value >= ymin && value <= ymax)
                 {
                     using var source = figure.Source(Datum());
-                    figure.Circle(X(point.X), Y(value), point.X == .89 ? 1.8 : 2.1,
-                        point.X == .89 ? point.Colour : FamilyColours.PublicationPaper, point.Colour, .7);
-                    figure.TagLast("sensitivity", point.Group, N(value), point.X == .89 ? "selected" : "question");
-                    figure.TagLastAttribute("data-cut", N(point.X));
+                    if (special)
+                    {
+                        figure.Circle(X(point.X), Y(value), point.X == .89 ? 1.8 : 2.1,
+                            point.X == .89 ? point.Colour : FamilyColours.PublicationPaper, point.Colour, .7);
+                        figure.TagLast("sensitivity", point.Group, N(value), point.X == .89 ? "selected" : "question");
+                        figure.TagLastAttribute("data-cut", N(point.X));
+                    }
+                    else figure.Line(X(point.X) - .3, Y(value), X(point.X) + .3, Y(value), point.Colour, .3);
                 }
                 previous = point;
             }
         }
         if (points.All(p => !p.Value.HasValue)) figure.Text(left + width / 2, top + height / 2, "Unavailable", font, "middle");
+        else
+        {
+            string[] missing = points.GroupBy(p => (p.Series, p.Group)).Where(g => g.All(p => !p.Value.HasValue))
+                .Select(g => g.Key.Series + " " + g.Key.Group + " unavailable").ToArray();
+            for (int i = 0; i < missing.Length; i++)
+                figure.Text(left + width / 2, top + height / 2 + i * (font + 2), missing[i], font, "middle", FamilyColours.PublicationMuted);
+        }
+    }
+
+    public static void ValidateStudyCsv(ShortWindowCalibrationResult panel, ShortWindowProjectSensitivityResult project,
+        string publicCurvePath, string projectCurvePath, string familyMeanPath)
+    {
+        string N(double? value) => value?.ToString("R", CultureInfo.InvariantCulture) ?? "";
+        string NA(double? value) => value is null ? "NA" : value < 0 ? "'" + value.Value.ToString("R", CultureInfo.InvariantCulture) : value.Value.ToString("R", CultureInfo.InvariantCulture);
+        string D(decimal value) => value.ToString("G29", CultureInfo.InvariantCulture);
+        string I(int value) => value.ToString(CultureInfo.InvariantCulture);
+        string G(string? value)
+        {
+            string text = value ?? "";
+            return text.Length > 0 && "=+-@".IndexOf(text[0]) >= 0 ? "'" + text : text;
+        }
+        static IReadOnlyList<IReadOnlyDictionary<string, string>> Read(string path) => PublicationFigureSourceData.Read(File.ReadAllText(path));
+        static void Equal(IReadOnlyDictionary<string, string> row, string field, string expected, string path, int index)
+        {
+            if (row[field] != expected) throw new InvalidDataException("Study CSV disagrees with its JSON: " + path + ", row "
+                + (index + 2).ToString(CultureInfo.InvariantCulture) + ", field " + field + ".");
+        }
+        var publicRows = Read(publicCurvePath);
+        if (publicRows.Count != panel.Curve.Count) throw new InvalidDataException("Public curve CSV row count disagrees with its study JSON.");
+        for (int i = 0; i < panel.Curve.Count; i++)
+        {
+            var p = panel.Curve[i]; var row = publicRows[i];
+            Equal(row, "population", p.Population, publicCurvePath, i);
+            Equal(row, "form", p.Rule?.Form.ToString() ?? "Off", publicCurvePath, i);
+            Equal(row, "minimum", N(p.Rule?.Minimum), publicCurvePath, i);
+            Equal(row, "leak_percent", N(p.LeakFraction * 100), publicCurvePath, i);
+            Equal(row, "recovery_percent", N(p.RecoveryFraction * 100), publicCurvePath, i);
+            Equal(row, "accepted_wrong_percent", N(p.AcceptedWrongFraction * 100), publicCurvePath, i);
+            Equal(row, "peptides", I(p.Peptides), publicCurvePath, i);
+            Equal(row, "genus_pairs", I(p.GenusPairs), publicCurvePath, i);
+            Equal(row, "same_family_weight", D(p.SameFamily), publicCurvePath, i);
+            Equal(row, "other_family_weight", D(p.OtherFamily), publicCurvePath, i);
+            Equal(row, "shared_weight", D(p.Shared), publicCurvePath, i);
+            Equal(row, "unattributed_weight", D(p.Unattributed), publicCurvePath, i);
+            Equal(row, "series", p.Series, publicCurvePath, i);
+            Equal(row, "general_identity_gate", N(p.GeneralIdentityGate), publicCurvePath, i);
+        }
+        string[] Cut(ShortWindowSensitivityCut cut) => new[] { cut.Series, cut.Control, N(cut.Minimum), NA(cut.GeneralIdentityGate) };
+        void CheckProjectRow(IReadOnlyDictionary<string, string> row, ShortWindowSensitivityCut cut, string path, int index)
+        {
+            string[] names = { "series", "control", "cut", "general_identity_gate" }; string[] values = Cut(cut);
+            for (int field = 0; field < names.Length; field++) Equal(row, names[field], values[field], path, index);
+        }
+        var projectRows = Read(projectCurvePath);
+        if (projectRows.Count != project.Points.Count) throw new InvalidDataException("Project curve CSV row count disagrees with its study JSON.");
+        for (int i = 0; i < project.Points.Count; i++)
+        {
+            var p = project.Points[i]; var row = projectRows[i]; CheckProjectRow(row, p.Cut, projectCurvePath, i);
+            Equal(row, "genus_recovery_percent", NA(p.GenusRecoveryPercent), projectCurvePath, i);
+            Equal(row, "genus_wrong_family_percent", NA(p.GenusWrongPercent), projectCurvePath, i);
+            Equal(row, "genus_runs", I(p.GenusRuns), projectCurvePath, i);
+            Equal(row, "largest_family_change_pp", NA(p.LargestFamilyChangePoints), projectCurvePath, i);
+            Equal(row, "largest_family_key", G(p.LargestFamilyKey), projectCurvePath, i);
+            Equal(row, "largest_measured_family_change_pp", NA(p.LargestMeasuredFamilyChangePoints), projectCurvePath, i);
+            Equal(row, "genus_status", G(p.GenusStatus), projectCurvePath, i);
+        }
+        int familyCount = project.Points.Sum(p => p.Families.Count);
+        var familyRows = Read(familyMeanPath);
+        if (familyRows.Count != familyCount) throw new InvalidDataException("Family mean CSV row count disagrees with its study JSON.");
+        int index = 0;
+        foreach (var point in project.Points)
+            foreach (var family in point.Families)
+            {
+                var row = familyRows[index]; CheckProjectRow(row, point.Cut, familyMeanPath, index);
+                Equal(row, "family_key", G(family.Key), familyMeanPath, index);
+                Equal(row, "label", G(family.Label), familyMeanPath, index);
+                Equal(row, "study_family_id", I(family.FamilyId), familyMeanPath, index);
+                Equal(row, "source_user_ids", G(string.Join(";", family.SourceUserIds)), familyMeanPath, index);
+                Equal(row, "kind", G(family.Kind), familyMeanPath, index);
+                Equal(row, "stored_assigned_mean_percent", NA(100 * family.StoredMean), familyMeanPath, index);
+                Equal(row, "assigned_mean_percent", NA(100 * family.Mean), familyMeanPath, index);
+                Equal(row, "assigned_sample_sd_percent", NA(100 * family.SampleSd), familyMeanPath, index);
+                Equal(row, "change_pp", NA(family.ChangePoints), familyMeanPath, index);
+                Equal(row, "stored_measured_mean_percent", NA(100 * family.StoredMeasuredMean), familyMeanPath, index);
+                Equal(row, "measured_mean_percent", NA(100 * family.MeasuredMean), familyMeanPath, index);
+                Equal(row, "measured_change_pp", NA(family.MeasuredChangePoints), familyMeanPath, index);
+                Equal(row, "available_runs", I(family.AvailableRuns), familyMeanPath, index);
+                index++;
+            }
     }
 
     private static bool Clip(ref double x1, ref double y1, ref double x2, ref double y2, double xmin, double xmax, double ymin, double ymax)

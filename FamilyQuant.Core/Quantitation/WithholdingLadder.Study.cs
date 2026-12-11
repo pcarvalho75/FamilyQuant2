@@ -25,7 +25,7 @@ public static partial class WithholdingLadder
             ? evidence.Form + " " + evidence.Minimum.ToString("R", CultureInfo.InvariantCulture) : "OFF")
             + "; gate " + options.MinIdentity.ToString("R", CultureInfo.InvariantCulture);
         result.AppliedOptions = options.Clone(); result.MinimumHomologyLength = options.MinimumHomologyLength;
-        result.MinimumHomologyLengthSource = "unchanged stored project setting in an explicit sensitivity study";
+        result.MinimumHomologyLengthSource = "explicit sensitivity study option with the native project fallback";
         result.FamilyPfam = FamilyPfam(curation, new[] { result });
         result.Method += " Explicit study parameter; measured rows and source settings unchanged. " + ShortEvidenceCaption(result);
         return result;

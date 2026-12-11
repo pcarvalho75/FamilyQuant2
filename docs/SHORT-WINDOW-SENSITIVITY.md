@@ -93,6 +93,9 @@ values remain unavailable, with the planning reason and a notice.
 
 The figure command reads completed studies and performs no new attribution. Main
 Fig. 5 is titled "Choosing the minimum identity for short homology matches". It
+refuses public, project or family-mean CSVs that disagree with the study JSON and
+retains every measured point with its source/run support. A missing series is
+named even when another series remains. It
 uses the shared publication writer, full source data, label-key sidecars and
 geometry/contrast checks at both print widths. The 85 mm version stacks four
 panels; the 175 mm version uses two columns. A shows public accepted error and
@@ -111,6 +114,6 @@ rule. Complete controls and both populations remain in the copied source CSVs.
 The synthetic project proves that the 0.89 row equals the stored result, including
 merged panel-family credit. This does not assert that an arbitrary older project
 was computed at 0.89. The result explicitly reports whether reattribution at a
-recorded frozen rule reproduces the stored means, and flags disagreement for
-review. The frozen constants, source project and source public evidence are never
-edited by these study commands.
+recorded frozen rule reproduces the stored means, per-run values and sample SD,
+and flags disagreement for review. The frozen constants, source project and source
+public evidence are never edited by these study commands.
