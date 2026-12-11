@@ -28,21 +28,24 @@ internal static partial class Program
         }),
     ];
 
-    /// <summary>--fetch-domain-positions project.fqproj fresh-outdir [--scope hit-targets|all]. POS1: InterPro Pfam domain
-    /// positions for the proteins homology credits can reach (hit-targets, the default) or for every target (all), on a
-    /// copy of the project; the input is never written. Writes positions.fqproj, positions_fetch.csv and summary.json.</summary>
+    /// <summary>--fetch-domain-positions project.fqproj fresh-outdir [--scope hit-targets|neighbourhood|all|list FILE]. POS1:
+    /// InterPro Pfam domain positions on a copy of the project; the input is never written. Scopes: hit-targets (default),
+    /// the targets the production search reaches at the full database under the stored mapping; neighbourhood, every target
+    /// any stored peptide reaches past the identity gate (a large superset); all, every target; list, the protein identifiers
+    /// in FILE (one per line, or a CSV with a "protein" column, such as a ladder's rule_position_sources.csv, so every
+    /// withholding step's homology targets are covered). Writes positions.fqproj, positions_fetch.csv and summary.json.</summary>
     private static int FetchDomainPositionsCommand(string[] args)
     {
-        const string usage = "Use --fetch-domain-positions <project.fqproj> <fresh-outdir> [--scope hit-targets|all].";
-        string scope = "hit-targets";
-        int at = Array.IndexOf(args, "--scope");
-        if (at >= 0)
+        const string usage = "Use --fetch-domain-positions <project.fqproj> <fresh-outdir> [--scope hit-targets|neighbourhood|all|list <file>].";
+        if (args.Length < 3) throw new ArgumentException(usage);
+        string scope = "hit-targets", listPath = string.Empty;
+        if (args.Length > 3)
         {
-            if (at + 1 >= args.Length || at != 3 || args.Length != 5) throw new ArgumentException(usage);
-            scope = args[at + 1];
+            if (args[3] != "--scope" || args.Length < 5) throw new ArgumentException(usage);
+            scope = args[4];
+            if (scope == "list") { if (args.Length != 6) throw new ArgumentException(usage); listPath = Path.GetFullPath(args[5]); }
+            else if (args.Length != 5 || scope is not ("hit-targets" or "neighbourhood" or "all")) throw new ArgumentException(usage);
         }
-        else if (args.Length != 3) throw new ArgumentException(usage);
-        if (scope is not ("hit-targets" or "all")) throw new ArgumentException(usage);
         string input = Path.GetFullPath(args[1]), output = Path.GetFullPath(args[2]);
         if (Directory.Exists(output) && Directory.EnumerateFileSystemEntries(output).Any()) throw new IOException("Use a fresh, empty output directory.");
         string before = TestFileHash.Upper(input);
@@ -50,9 +53,15 @@ internal static partial class Program
         Directory.CreateDirectory(output);
         var watch = System.Diagnostics.Stopwatch.StartNew();
         double identity = manifest.FamilyMapping?.MinIdentity ?? Homology.HomologyOptions.DefaultMinIdentity;
-        IReadOnlyList<string> proteins = scope == "all"
-            ? file.MyExtendedFastaItems.Where(p => p != null && !SequenceLabels.IsDecoy(p.SequenceIdentifier ?? string.Empty)).Select(p => p.SequenceIdentifier).ToArray()
-            : PositionFetchScope.HomologyNeighbourhood(rows, file, identity);
+        IReadOnlyList<string> targets = file.MyExtendedFastaItems.Where(p => p != null && !SequenceLabels.IsDecoy(p.SequenceIdentifier ?? string.Empty))
+            .Select(p => p.SequenceIdentifier).ToArray();
+        IReadOnlyList<string> proteins = scope switch
+        {
+            "all" => targets,
+            "neighbourhood" => PositionFetchScope.HomologyNeighbourhood(rows, file, identity),
+            "list" => ProteinList(listPath),
+            _ => PositionFetchScope.ReachedTargets(FamilyEnvelopeQuant.SearchCuration(rows, file, Homology.HomologyDefaults.ForStoredMapping(manifest.FamilyMapping)), file),
+        };
         double scopeSeconds = watch.Elapsed.TotalSeconds;
         Console.WriteLine("Scope " + scope + ": " + proteins.Count.ToString(CultureInfo.InvariantCulture) + " target proteins ("
             + scopeSeconds.ToString("0", CultureInfo.InvariantCulture) + " s)");
@@ -70,7 +79,7 @@ internal static partial class Program
         var counts = result.Outcomes.GroupBy(o => o.Status).OrderBy(g => g.Key, StringComparer.Ordinal).ToDictionary(g => g.Key, g => g.Count());
         File.WriteAllText(Path.Combine(output, "summary.json"), JsonSerializer.Serialize(new
         {
-            Input = input, InputSha256 = before, Copy = copy, Scope = scope, ScopeIdentity = identity, ScopeProteins = proteins.Count,
+            Input = input, InputSha256 = before, Copy = copy, Scope = scope, ScopeList = listPath, ScopeIdentity = identity, ScopeProteins = proteins.Count,
             result.Provider, result.Release, StartedUtc = result.StartedUtc.ToString("O", CultureInfo.InvariantCulture),
             FinishedUtc = result.FinishedUtc.ToString("O", CultureInfo.InvariantCulture), ScopeSeconds = scopeSeconds, FetchSeconds = fetchSeconds,
             Endpoints = new[] { "https://www.ebi.ac.uk/interpro/api/protein/uniprot/{accession}/", "https://www.ebi.ac.uk/interpro/api/entry/pfam/protein/uniprot/{accession}/" },
@@ -81,6 +90,17 @@ internal static partial class Program
             + "; fetch " + fetchSeconds.ToString("0", CultureInfo.InvariantCulture) + " s");
         Console.WriteLine("Output: " + output);
         return 0;
+    }
+
+    /// <summary>Protein identifiers from a list file: one per line, or the "protein" column of a CSV with a header.</summary>
+    private static IReadOnlyList<string> ProteinList(string path)
+    {
+        string[] lines = System.IO.File.ReadAllLines(path).Where(l => l.Trim().Length > 0).ToArray();
+        if (lines.Length == 0) return Array.Empty<string>();
+        string[] header = lines[0].Split(',');
+        int column = Array.IndexOf(header, "protein");
+        IEnumerable<string> values = column < 0 ? lines : lines.Skip(1).Select(l => l.Split(',')[column]);
+        return values.Select(v => v.Trim().Trim('"')).Where(v => v.Length > 0).Distinct(StringComparer.Ordinal).OrderBy(v => v, StringComparer.Ordinal).ToArray();
     }
 
     /// <summary>InterPro answering each accession about itself (sequence ACDEFGHIKL, one Pfam instance), from release
@@ -173,7 +193,16 @@ internal static partial class Program
         };
         var rows = new List<QuantRow> { new() { Side = NativeQuantFractions.SideIdentified, Run = "r", Sequence = "YHGSDWMKFT", EnvelopeSum = 1, IsotopeAreas = new[] { 1.0 } } };
         var reach = PositionFetchScope.HomologyNeighbourhood(rows, scoped, .8);
-        Check("POS1 the hit-target scope reaches every target past the identity gate, not decoys or unrelated targets",
+        Check("POS1 the neighbourhood scope reaches every target past the identity gate, not decoys or unrelated targets",
             reach.SequenceEqual(new[] { "sp|Q00001|A", "sp|Q00002|B" }), string.Join(", ", reach));
+        var noDecoy = new FamilyClusterFile { MyExtendedFastaItems = scoped.MyExtendedFastaItems.Where(i => !SequenceLabels.IsDecoy(i.SequenceIdentifier)).ToList() };
+        var reachedTargets = PositionFetchScope.ReachedTargets(FamilyEnvelopeQuant.SearchCuration(rows, noDecoy, new Homology.HomologyOptions()), noDecoy);
+        string list = Path.Combine(Path.GetTempPath(), "pos1-list-" + Guid.NewGuid().ToString("N") + ".csv");
+        System.IO.File.WriteAllLines(list, new[] { "rule,step,protein", "HR1+A,0,sp|Q00002|B", "HR1+A,1,sp|Q00002|B", "HR1+A,2,\"sp|Q00003|C\"" });
+        var listed = ProteinList(list);
+        System.IO.File.Delete(list);
+        Check("POS1 the hit-target scope is what the production search reached (the identified best-score hit), and a list scope reads a protein column",
+            reachedTargets.SequenceEqual(new[] { "sp|Q00001|A" }) && listed.SequenceEqual(new[] { "sp|Q00002|B", "sp|Q00003|C" }),
+            string.Join(", ", reachedTargets) + " | " + string.Join(", ", listed));
     }
 }

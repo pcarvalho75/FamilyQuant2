@@ -9,6 +9,17 @@ namespace FamilyQuant.Evidence.Positions;
 /// peptide mapper. Additional family IDs are an explicit user choice; no family is inferred here.</summary>
 public static class PositionFetchScope
 {
+    /// <summary>POS1: the target proteins a production search reached (both sides, after its own rules and target-decoy
+    /// competition), as database identifiers.</summary>
+    public static IReadOnlyList<string> ReachedTargets(CurationHomologyHits hits, FamilyClusterFile file)
+    {
+        ArgumentNullException.ThrowIfNull(hits);
+        ArgumentNullException.ThrowIfNull(file);
+        var reached = hits.Identified.Concat(hits.DeNovo).SelectMany(h => h.Proteins).Distinct().Select(i => hits.ProteinIds[i]).ToHashSet(StringComparer.Ordinal);
+        return file.MyExtendedFastaItems.Where(p => p != null && !SequenceLabels.IsDecoy(p.SequenceIdentifier ?? string.Empty) && reached.Contains(p.SequenceIdentifier))
+            .Select(p => p.SequenceIdentifier).Distinct(StringComparer.Ordinal).OrderBy(id => id, StringComparer.Ordinal).ToArray();
+    }
+
     /// <summary>POS1: every target protein that any stored peptide (identified or de novo) reaches past the identity gate,
     /// searched with every hit kept, no best-score rule, no score tier and no decoys (so no target-decoy competition). A
     /// superset of the proteins any homology credit can reach, at the full database or at any withholding step, since
