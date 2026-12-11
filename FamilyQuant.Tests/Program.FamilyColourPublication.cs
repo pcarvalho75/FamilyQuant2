@@ -84,6 +84,13 @@ internal static partial class Program
         Console.WriteLine("First-seven CIE76 minimum (21 pairs): normal " + closest.ToString("F2", CultureInfo.InvariantCulture)
             + "; simulated protanopia " + protan.ToString("F2", CultureInfo.InvariantCulture)
             + "; simulated deuteranopia " + deutan.ToString("F2", CultureInfo.InvariantCulture));
+        Check("publication text variant preserves an already readable colour exactly", FamilyColours.TextVariant("#0072B2") == "#0072B2");
+        string greenText = FamilyColours.TextVariant("#22C38E");
+        Check("publication text variant darkens only L* until paper contrast reaches 4.5", greenText != "#22C38E"
+            && FamilyColours.ContrastRatio(greenText, FamilyColours.PublicationPaper) >= 4.5,
+            greenText + " " + FamilyColours.ContrastRatio(greenText, FamilyColours.PublicationPaper).ToString("F2", CultureInfo.InvariantCulture) + ":1");
+        Check("publication muted grey reaches 4.5:1 on paper", FamilyColours.ContrastRatio(FamilyColours.PublicationMuted, FamilyColours.PublicationPaper) >= 4.5,
+            FamilyColours.ContrastRatio(FamilyColours.PublicationMuted, FamilyColours.PublicationPaper).ToString("F2", CultureInfo.InvariantCulture) + ":1");
         var colours = new FamilyColours();
         var ranking = new[] { new FamilyColourRank("panel:a", .2), new FamilyColourRank("panel:b", .5), new FamilyColourRank("user:3", .1) };
         Check("colours assigned by full headline ranking", colours.Ensure(ranking)
