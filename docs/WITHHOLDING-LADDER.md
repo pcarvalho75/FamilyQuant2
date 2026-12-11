@@ -31,8 +31,9 @@ with itself, so ionization cancels. It does not cover the PSM route under a redu
   while a target that rule reached in the full database remains. When all of them are withheld the
   peptide is searched with the stored de novo homology options (every remaining protein past the
   identity gate, or the stored score tier). For a peptide in the database this is the containment
-  rule; it also covers identified sequences no target contains exactly (on the benchmark, mostly
-  `n[...]` N-terminal annotations that the sequence normalizer reads as a leading N).
+  rule. An identified sequence no target contains exactly keeps the rule's best-scoring homologs while
+  one remains: it stays on the target-kept route, and that uncontained part is measured per step
+  (the caption gives it, or says it is exactly 0 at every step; 0 on the desk benchmark copy).
 - De novo peptides are mapped again with the stored de novo options against the remaining targets.
 - Credit is family-unique, as the family table: one family, shared (two or more), unattributed, or
   contaminants (a family whose targets are all contaminants).
@@ -41,7 +42,9 @@ with itself, so ionization cancels. It does not cover the PSM route under a redu
 
 - Leak matrix L[X to Y]: X is a non-contaminant family credited family-unique signal in the full
   database; Y is X, another family, shared, unattributed or contaminants. Rows add up to 100%.
-- Recovery L[X to X], split by route: identified kept, identified through homology, de novo.
+- Recovery L[X to X], split by route: identified with a target kept (and, within it, the part no protein
+  the identified rule reaches at the step contains), identified searched again by homology after every
+  target was withheld, and de novo.
 - Withheld signal: X's signal whose every full-database target the step withholds, and the part the
   homology route credits back to X.
 - Composition of every part on the run's measured signal, full beside step, and the Aitchison
@@ -52,7 +55,29 @@ with itself, so ionization cancels. It does not cover the PSM route under a redu
 
 ## Outputs
 
-CSV tables, a workbook (one sheet per readout and step), `recovery_by_step` and
-`leak_matrix_genus` figures (RC1a FamilyColours and PublicationFigureWriter: SVG, PNG, PDF), and
-`summary.json`. The input project is never written; the copy in the output folder holds the
+CSV tables, a workbook (one sheet per readout and step), `summary.json`, and two figures at 175 and
+85 mm (SVG, PNG, PDF; RC1a PublicationFigureWriter) with a `.caption.txt` beside each: the figures
+carry graphics and a compact key, the captions the title, definitions and values.
+
+- `recovery_by_step` (panels A and C): A, the top seven families the report ranks, in their
+  FamilyColours, labelled with the panel abbreviation (or leading words) and the last-step value
+  (stacked with leader lines); every other family as one dashed grey line of their pooled recovery
+  (the base of B's other-families row and of C), drawn first, with their median and interquartile
+  range in the caption; the entries each step withholds under its label. C, under the
+  same steps and without an axis: all families' pooled signal still credited to its own family,
+  split into identified with a target kept (ink), homology (dark gold with a fine diagonal hatch, the
+  numbers on a knockout of the fill) and de novo (pale gold): figure route colours, not family colours,
+  in ChartPalette.LadderRouteColours (desk M10, option b: the hatch is the redundant cue; the family
+  dE floor applies to family colours only). Bars print whole percents (halves away from zero, "< 1"
+  below 0.5%), the table one decimal; values are rounded on their own, with no closing rule, and the
+  caption says they may not add up to 100. Families the report does not rank because of a panel
+  mapping conflict are named in the caption, not drawn.
+- `leak_by_step` (panel B): one map per withholding step; rows the same seven families and one
+  pooled row of the others; columns same family, other families, unattributed, plus, per map,
+  shared and contaminants unless every cell is exactly 0 (the caption says where a column is left
+  out). Same family and unattributed on a neutral scale, other families on the
+  palette's warm accent; whole percents and "< 1"; a leak of 1% or more to one family is lettered
+  and its destinations named in full (a UniProt accession only when a name is shared).
+
+The input project is never written; the copy in the output folder holds the
 lineages and any family colours assigned for the figures.

@@ -9,9 +9,13 @@ namespace FamilyQuant
     /// <summary>How a peptide representative reached its families at one ladder step.</summary>
     public enum WithholdingRoute
     {
-        /// <summary>Identified, on the identified rule: a target it reached in the full database remains (for a peptide
-        /// present in the database, a target containing it), or it reached no target even there.</summary>
-        IdentifiedKept,
+        /// <summary>Identified, on the identified rule (a target it reached in the full database remains), and a remaining
+        /// target the rule reaches contains it exactly (I/L folded).</summary>
+        IdentifiedContained,
+        /// <summary>Identified, on the identified rule (a target it reached in the full database remains), but no target
+        /// the rule reaches at the step contains it: the best-score tie credits it through homologous windows, or it
+        /// reaches no target.</summary>
+        IdentifiedNotContained,
         /// <summary>Identified, every target it reached in the full database withheld: searched with the de novo
         /// homology options.</summary>
         IdentifiedHomology,
@@ -45,11 +49,12 @@ namespace FamilyQuant
         public string To { get; set; } = string.Empty;
         public int? ToFamily { get; set; }
         public double BaseSignal { get; set; }
-        public double IdentifiedKept { get; set; }
+        public double IdentifiedContained { get; set; }
+        public double IdentifiedNotContained { get; set; }
         public double IdentifiedHomology { get; set; }
         public double DeNovo { get; set; }
         /// <summary>Identified parts, then de novo: the order the family table adds them in.</summary>
-        public double Signal => IdentifiedKept + IdentifiedHomology + DeNovo;
+        public double Signal => IdentifiedContained + IdentifiedNotContained + IdentifiedHomology + DeNovo;
         public double Fraction => BaseSignal > 0 ? Signal / BaseSignal : double.NaN;
     }
 
@@ -88,7 +93,8 @@ namespace FamilyQuant
         public string To { get; set; } = string.Empty;
         public int? ToFamily { get; set; }
         public WithholdingStatistic Fraction { get; set; } = new();
-        public WithholdingStatistic IdentifiedKept { get; set; } = new();
+        public WithholdingStatistic IdentifiedContained { get; set; } = new();
+        public WithholdingStatistic IdentifiedNotContained { get; set; } = new();
         public WithholdingStatistic IdentifiedHomology { get; set; } = new();
         public WithholdingStatistic DeNovo { get; set; } = new();
     }
@@ -164,6 +170,8 @@ namespace FamilyQuant
         /// how many reach their proteins by containment rather than by the best homolog.</summary>
         public int IdentifiedContainedInFullDatabase { get; set; }
         public int IdentifiedKeptSequences { get; set; }
+        /// <summary>Kept identified sequences that reach a target at the step, none of which contains them exactly.</summary>
+        public int IdentifiedKeptNotContainedSequences { get; set; }
         public int IdentifiedHomologySequences { get; set; }
         public int IdentifiedHomologyMapped { get; set; }
         public int DeNovoSequences { get; set; }
@@ -286,6 +294,8 @@ namespace FamilyQuant
             public Dictionary<string, IReadOnlyList<int>> Identified { get; } = new(StringComparer.Ordinal);
             public Dictionary<string, IReadOnlyList<int>> DeNovo { get; } = new(StringComparer.Ordinal);
             public HashSet<string> Homology { get; } = new(StringComparer.Ordinal);
+            /// <summary>Kept identified sequences that no target the identified rule reaches at this step contains.</summary>
+            public HashSet<string> NotContained { get; } = new(StringComparer.Ordinal);
             /// <summary>Target proteins each sequence reached (full step only), to tell which signal a step withholds.</summary>
             public Dictionary<string, string[]> IdentifiedTargets { get; } = new(StringComparer.Ordinal);
             public Dictionary<string, string[]> DeNovoTargets { get; } = new(StringComparer.Ordinal);
@@ -333,18 +343,22 @@ namespace FamilyQuant
             string[] Targets(int[] proteins) => proteins.Select(p => hits.ProteinIds[p]).Where(targets.ContainsKey)
                 .Distinct(StringComparer.Ordinal).OrderBy(id => id, StringComparer.Ordinal).ToArray();
 
-            if (full == null)
+            // Whether the identified rule reaches a kept peptide by exact containment (I/L folded) or only through the
+            // best-scoring homologous windows of proteins that do not contain it.
+            var lostKeys = lost.ToHashSet(StringComparer.Ordinal);
+            foreach ((string key, int[] proteins) in hits.Identified)
             {
-                foreach ((string key, int[] proteins) in hits.Identified)
-                {
-                    string[] reached = Targets(proteins);
-                    mapping.IdentifiedTargets[key] = reached;
-                    // Diagnostic only: whether the rule reached the peptide's targets by exact containment (I/L folded).
-                    if (reached.Any(id => (targets[id].Sequence ?? string.Empty).ToUpperInvariant().Replace('I', 'L').Contains(key, StringComparison.Ordinal)))
-                        mapping.Counts.IdentifiedContainedInFullDatabase++;
-                }
-                foreach ((string key, int[] proteins) in hits.DeNovo) mapping.DeNovoTargets[key] = Targets(proteins);
+                if (lostKeys.Contains(key)) continue;
+                string[] reached = Targets(proteins);
+                bool contained = reached.Any(id => (targets[id].Sequence ?? string.Empty).ToUpperInvariant().Replace('I', 'L').Contains(key, StringComparison.Ordinal));
+                if (!contained) mapping.NotContained.Add(key);
+                if (!contained && reached.Length > 0) mapping.Counts.IdentifiedKeptNotContainedSequences++;
+                if (full != null) continue;
+                mapping.IdentifiedTargets[key] = reached;
+                if (contained) mapping.Counts.IdentifiedContainedInFullDatabase++;
             }
+            if (full == null)
+                foreach ((string key, int[] proteins) in hits.DeNovo) mapping.DeNovoTargets[key] = Targets(proteins);
 
             if (lost.Count > 0)
                 foreach (Homology.HomologyResult r in Homology.HomologySearch.Search(lost, hits.Database, hits.EffectiveOptions, operation,
@@ -376,7 +390,8 @@ namespace FamilyQuant
 
         private static WithholdingRoute Route(NativePeptideQuant p, StepMapping mapping) =>
             !Identified(p) ? WithholdingRoute.DeNovo
-                : mapping.Homology.Contains(Key(p)) ? WithholdingRoute.IdentifiedHomology : WithholdingRoute.IdentifiedKept;
+                : mapping.Homology.Contains(Key(p)) ? WithholdingRoute.IdentifiedHomology
+                : mapping.NotContained.Contains(Key(p)) ? WithholdingRoute.IdentifiedNotContained : WithholdingRoute.IdentifiedContained;
 
         private static string Destination(IReadOnlyList<int> families, IReadOnlySet<int> contaminants) =>
             families.Count == 0 ? WithholdingDestination.Unattributed
@@ -443,7 +458,8 @@ namespace FamilyQuant
                             };
                         switch (Route(peptide, mapping))
                         {
-                            case WithholdingRoute.IdentifiedKept: cell.IdentifiedKept += signal; break;
+                            case WithholdingRoute.IdentifiedContained: cell.IdentifiedContained += signal; break;
+                            case WithholdingRoute.IdentifiedNotContained: cell.IdentifiedNotContained += signal; break;
                             case WithholdingRoute.IdentifiedHomology: cell.IdentifiedHomology += signal; break;
                             default: cell.DeNovo += signal; break;
                         }
@@ -552,7 +568,8 @@ namespace FamilyQuant
                 {
                     Step = group.Key.Step, FromFamily = group.Key.FromFamily, To = group.Key.To, ToFamily = group.First().ToFamily,
                     Fraction = WithholdingStatistic.Of(withBase.Select(c => Part(c.Run, x => x.Signal))),
-                    IdentifiedKept = WithholdingStatistic.Of(withBase.Select(c => Part(c.Run, x => x.IdentifiedKept))),
+                    IdentifiedContained = WithholdingStatistic.Of(withBase.Select(c => Part(c.Run, x => x.IdentifiedContained))),
+                    IdentifiedNotContained = WithholdingStatistic.Of(withBase.Select(c => Part(c.Run, x => x.IdentifiedNotContained))),
                     IdentifiedHomology = WithholdingStatistic.Of(withBase.Select(c => Part(c.Run, x => x.IdentifiedHomology))),
                     DeNovo = WithholdingStatistic.Of(withBase.Select(c => Part(c.Run, x => x.DeNovo))),
                 });

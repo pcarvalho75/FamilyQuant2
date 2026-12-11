@@ -394,4 +394,21 @@ namespace FamilyQuant
         private static double F(double t) =>
             t > 216.0 / 24389.0 ? Math.Cbrt(t) : (841.0 / 108.0) * t + 4.0 / 29.0;
     }
+
+    /// <summary>
+    /// The withholding ladder's panel C route colours: figure route colours, not family colours. Decision (desk M10, from
+    /// the manuscript session, option b): for route encodings the redundant cue is the hatch, not the family dE floor,
+    /// which stays in force for family colours. Identified, target kept in ink with white numbers; homology a dark gold
+    /// with a fine, low-contrast diagonal hatch and ink numbers (5.20:1) on a knockout of the fill; de novo a pale gold of
+    /// the same hue with ink numbers (10.5:1), at L* 78.1 between the homology gold (L* 56.0; CIE76 37.1) and the white
+    /// "not recovered" box (CIE76 37.0).
+    /// </summary>
+    public static class LadderRouteColours
+    {
+        public const string Exact = "#111111";
+        public const string Homology = "#B07D12";
+        /// <summary>The homology hatch: the gold darkened (L* 45.4, CIE76 14.2 from the fill, contrast 1.46:1).</summary>
+        public const string HomologyHatch = "#8D640E";
+        public const string DeNovo = "#DEBC8B";
+    }
 }
