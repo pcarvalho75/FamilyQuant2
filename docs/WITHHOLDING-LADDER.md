@@ -59,8 +59,8 @@ carry graphics and a compact key, the captions the title, definitions and values
 - `recovery_by_step` (panels A and C): A, the top seven families the report ranks, in their
   FamilyColours, labelled with the panel abbreviation (or leading words) and the last-step value
   (stacked with leader lines); every other family as one dashed grey line of their pooled recovery
-  (the base of B's other-families row and of C) over the light-grey interquartile band of their
-  per-family recoveries, drawn first; the entries each step withholds under its label. C, under the
+  (the base of B's other-families row and of C), drawn first, with their median and interquartile
+  range in the caption; the entries each step withholds under its label. C, under the
   same steps and without an axis: all families' pooled signal still credited to its own family,
   split into exact containment (dark ink), homology and de novo (the program's identified and de
   novo chart tokens, not family colours). Families the report does not rank because of a panel

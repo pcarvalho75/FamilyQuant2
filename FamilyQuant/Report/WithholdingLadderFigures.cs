@@ -149,22 +149,9 @@ public static class WithholdingLadderFigures
             figure.Text(left - 4, y + 2.5, (25 * i).ToString(CultureInfo.InvariantCulture), Points, "end", Secondary);
         }
 
-        // The other families first: the light-grey interquartile band of their per-family recoveries (no median line: the
-        // median of many small families is not their signal), then their pooled recovery as one dashed grey line, on the
-        // same base as panel B's other-families row and panel C.
-        IReadOnlyList<WithholdingBand> band = WithholdingLadder.OthersBand(result, units.Others);
-        var drawn = band.Select((b, i) => (b, i)).Where(p => p.b.Lower.HasValue).ToList();
-        if (drawn.Count > 0)
-        {
-            (double Top, double Bottom) Edges(WithholdingBand b)
-            {
-                double high = Y(b.Upper!.Value), low = Y(b.Lower!.Value), middle = (high + low) / 2;
-                return low - high >= 1.8 ? (high, low) : (middle - .9, middle + .9);
-            }
-            string path = "M" + string.Join(" L", drawn.Select(p => N(X(p.i)) + " " + N(Edges(p.b).Top)))
-                + " L" + string.Join(" L", drawn.AsEnumerable().Reverse().Select(p => N(X(p.i)) + " " + N(Edges(p.b).Bottom))) + " Z";
-            figure.Path(path, Mix(Other, .3));
-        }
+        // The other families first, as their pooled recovery in one dashed grey line, on the same base as panel B's
+        // other-families row and panel C. Their median and interquartile range stay in the caption table: the median of
+        // many small families is not their signal, and on a dataset where most sit at 100% or 0% the band is a line.
         double?[] pooled = units.Others.Count == 0 ? Array.Empty<double?>()
             : steps.Select(s => WithholdingLadder.UnitLeak(result, s.Index, units.Others, pooledOthers: true)[0].Mean).ToArray();
         for (int i = 1; i < pooled.Length; i++)
@@ -263,10 +250,8 @@ public static class WithholdingLadderFigures
         if (units.Others.Count > 0)
         {
             double y = routePanel == null ? bottom + 42 : routeBottom + 27;
-            figure.Path(Rect(left - 18, y - 6, 14, 7), Mix(Other, .3));
             Dashed(figure, left - 18, y - 2.5, left - 4, y - 2.5, Other, 1);
-            figure.Text(left, y, Fit("other families (n = " + Count(units.Others.Count) + "): pooled (dashed), IQR of the families (band)",
-                WidthPoints(size) - left - 4), Points, fill: Secondary);
+            figure.Text(left, y, Fit("other families (n = " + Count(units.Others.Count) + "), pooled", WidthPoints(size) - left - 4), Points, fill: Secondary);
         }
         return figure;
     }

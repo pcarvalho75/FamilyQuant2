@@ -469,7 +469,7 @@ internal static partial class Program
         string pooledSvg = FamilyQuant.Report.WithholdingLadderFigures.LeakSteps(result, threeUnits, FamilyQuant.Report.PublicationSize.SingleColumn, f => "F" + f).BuildSvg();
         Check("KO1 figures: abbreviations with last-step values, the other families as one key and one pooled row, whole percents and \"< 1\"",
             bandSvg.Contains(">AAA 100%<", StringComparison.Ordinal) && bandSvg.Contains(">BBB 100%<", StringComparison.Ordinal)
-            && bandSvg.Contains(">other families (n = 6): pooled (dashed), IQR of the families (band)<", StringComparison.Ordinal)
+            && bandSvg.Contains(">other families (n = 6), pooled<", StringComparison.Ordinal)
             && pooledSvg.Contains(">other (n = 5)<", StringComparison.Ordinal)
             && pooledSvg.Contains(">70<", StringComparison.Ordinal) && WithholdingLadder.CellPercent(.004) == "< 1" && WithholdingLadder.CellPercent(0) == "0",
             SvgTexts(bandSvg) + " || " + SvgTexts(pooledSvg));
@@ -495,7 +495,7 @@ internal static partial class Program
             (bandSvg.Contains(">other " + Math.Round(100 * pooledOther, MidpointRounding.AwayFromZero).ToString(CultureInfo.InvariantCulture) + "%<", StringComparison.Ordinal)
                 || bandSvg.Contains(">other " + (100 * pooledOther).ToString("0.0", CultureInfo.InvariantCulture) + "%<", StringComparison.Ordinal))
             && !bandSvg.Contains("Signal still credited", StringComparison.Ordinal)
-            && bandSvg.Contains(">other families (n = 6): pooled (dashed), IQR of the families (band)<", StringComparison.Ordinal), SvgTexts(bandSvg));
+            && bandSvg.Contains(">other families (n = 6), pooled<", StringComparison.Ordinal), SvgTexts(bandSvg));
         var twins = new FamilyClusterFile { MyExtendedFastaItems = new List<FastaItemExtended>
         {
             KoProtein("sp|P0DTW1|T1", "Twin toxin OS=Genusa speciesa OX=1001", 21, KoP1), KoProtein("sp|P0DTW2|T2", "Twin toxin OS=Genusa speciesa OX=1001", 22, KoP2),
