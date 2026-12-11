@@ -44,6 +44,7 @@ internal static partial class Program
 
     private static void ReferenceComparisonTests()
     {
+        ReferenceComparisonCaptionSemanticsTests();
         Section("RC1 published composition - hand checked seven-family profiles");
         var fixture = ReferenceFixture();
         var result = ReferenceComparisonStudy.Compare(fixture.Reference, fixture.Headline);
@@ -228,15 +229,15 @@ internal static partial class Program
             .All(group => group.Any(e => Math.Abs(double.Parse(e.Attribute("y")!.Value, CultureInfo.InvariantCulture) - headerBaseline) < .01))
             && valueHeaders.Select(e => e.Attribute("x")!.Value).Distinct().Count() == drawing.Profiles.Count);
         Check("overlap is named on the figure and pale variants have a legend entry",
-            firstSvg.Elements().Any(e => e.Attribute("data-overlap-definition")?.Value == "shared families" && e.Value == "overlap")
-            && firstSvg.Elements().Any(e => e.Value == "shared families")
+            firstSvg.Elements().Any(e => e.Attribute("data-overlap-definition")?.Value == "sum of pairwise minima" && e.Value == "overlap")
+            && firstSvg.Elements().Any(e => e.Value == "sum of minima")
             && firstSvg.Elements().Any(e => e.Attribute("data-legend-variant")?.Value == "1")
             && firstSvg.Elements().Any(e => e.Value == "Mapping variant"));
         Check("figure legend stays short and the methods table keeps the headline base",
             drawing.Caption.Length <= 1200 && drawing.Scene.Caption == drawing.Caption && drawing.Inputs.Caption == drawing.Caption
             && !drawing.Caption.Contains("..", StringComparison.Ordinal) && !drawing.Caption.Contains("Family 1", StringComparison.Ordinal)
-            && drawing.Caption.Contains("Overlap is the percent of signal in families present in both profiles", StringComparison.Ordinal)
-            && drawing.ThreeProfileTable.Caption.Contains("percentages of the signal credited to families", StringComparison.Ordinal)
+            && drawing.Caption.Contains("Overlap sums the smaller family percentages", StringComparison.Ordinal)
+            && drawing.ThreeProfileTable.Caption.Contains("on the selected " + drawing.Comparisons[0].BaseName + " base", StringComparison.Ordinal)
             && !drawing.ThreeProfileTable.Caption.Contains("..", StringComparison.Ordinal));
         Check("exclusion labels are centred grey italics within the family variant band", firstSvg.Elements()
             .Where(e => e.Attribute("data-variant-excluded") != null).All(e => e.Attribute("font-style")?.Value == "italic"
@@ -256,7 +257,7 @@ internal static partial class Program
         var figurePaths = ReferenceComparisonFigure.Write(drawing, Path.Combine(folder, "comparison-first"));
         Console.WriteLine("First comparison SVG: " + figurePaths.Svg); Console.WriteLine("First comparison PNG: " + figurePaths.Png);
         string writtenCaption = File.ReadAllText(Path.Combine(folder, "caption.txt"));
-        Check("caption file is the short legend and the methods table keeps provenance", writtenCaption.Contains("Overlap is the percent of signal in families present in both profiles")
+        Check("caption file is the short legend and the methods table keeps provenance", writtenCaption.Contains("Overlap sums the smaller family percentages")
             && writtenCaption.Length <= 1200 && !writtenCaption.Contains("..", StringComparison.Ordinal)
             && drawing.ThreeProfileTable.Caption.Contains(fixture.Reference.Citation)
             && drawing.ThreeProfileTable.Caption.Contains("Points: mean of per-run shares"));
@@ -429,7 +430,7 @@ internal static partial class Program
         Check("final three-profile figure writes whiskers and caption at both widths",
             new[] { finalWideFiles, finalNarrowFiles }.All(paths => File.Exists(paths.Svg) && File.Exists(paths.Png) && File.Exists(paths.Pdf))
             && new[] { finalWide, finalNarrow }.All(figure => figure.ThreeProfileTable.Caption.Contains("centred on the plotted headline point"))
-            && new[] { wideFolder, narrowFolder }.All(dir => File.ReadAllText(Path.Combine(dir, "caption.txt")).Contains("Overlap is the percent of signal in families present in both profiles")
+            && new[] { wideFolder, narrowFolder }.All(dir => File.ReadAllText(Path.Combine(dir, "caption.txt")).Contains("Overlap sums the smaller family percentages")
                 && File.ReadAllText(Path.Combine(dir, "caption.txt")).Length <= 1200)
             && System.Xml.Linq.XElement.Parse(finalWide.Scene.BuildSvg()).Elements()
                 .Count(e => e.Attribute("data-plot-role")?.Value == "whisker") == 7
@@ -493,6 +494,23 @@ internal static partial class Program
         ReferenceComparisonConflictTests();
         PublicationGeometryTests(folder);
         Console.WriteLine("Reference fixture: " + folder);
+    }
+
+    private static void ReferenceComparisonCaptionSemanticsTests()
+    {
+        var reference = new ReferenceComposition { Id = "caption-counterexample", Name = "Synthetic reversed profile", NormalizeTo = "Tic",
+            Rows = new() { new() { Label = "Family X", FamilyKey = "user:1", Percent = 10 }, new() { Label = "Family Y", FamilyKey = "user:2", Percent = 90 } } };
+        var headline = new[] { new ReferenceFamilyValue("user:1", "Family X", 90), new ReferenceFamilyValue("user:2", "Family Y", 10) };
+        var comparison = ReferenceComparisonStudy.Compare(reference, headline);
+        var colours = new FamilyColours(); colours.Ensure(headline.Select(f => new FamilyColourRank(f.Key, f.HeadlinePercent)));
+        var drawing = ReferenceComparisonFigure.Build(new[] { comparison }, colours);
+        Check("PF2 FIG5 native overlap is 20 although both profiles put 100 percent in shared families", comparison.N == 2
+            && comparison.Families.Sum(f => f.FamilyQuantPercent) == 100 && comparison.Families.Sum(f => f.ReferencePercent) == 100 && comparison.Overlap == 20);
+        Check("PF2 FIG5 legend defines the sum of smaller pairwise-rescaled percentages", drawing.Caption.Contains("smaller", StringComparison.Ordinal)
+            && !drawing.Caption.Contains("percent of signal in families present in both", StringComparison.Ordinal));
+        Check("PF2 FIG5 legend and methods name the actual selected TIC base", comparison.BaseName == "TIC" && drawing.Caption.Contains("TIC", StringComparison.Ordinal)
+            && drawing.ThreeProfileTable.Caption.Contains("TIC", StringComparison.Ordinal)
+            && !drawing.ThreeProfileTable.Caption.Contains("percentages of the signal credited to families", StringComparison.Ordinal));
     }
 
     private static void ReferenceThreeProfileCounterexamples()

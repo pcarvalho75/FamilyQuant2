@@ -298,8 +298,8 @@ public static class ReferenceComparisonFigure
                 scene.SourceLast(new("A", comparison.Reference.Name, "profile overlap", comparison.Overlap, "%", "pairwise", "[" + (p - 1) + "].Overlap", N: comparison.N));
                 scene.TagLastAttribute("data-plot-profile", p.ToString(CultureInfo.InvariantCulture));
                 scene.Text(cx, cy - 1, "overlap", narrow ? 6 : 7, "middle", Muted);
-                scene.TagLastAttribute("data-overlap-definition", "shared families");
-                scene.Text(cx, cy + 8, "shared families", narrow ? 6 : 7, "middle", Muted);
+                scene.TagLastAttribute("data-overlap-definition", "sum of pairwise minima");
+                scene.Text(cx, cy + 8, "sum of minima", narrow ? 6 : 7, "middle", Muted);
                 scene.Text(cx, cy + 23, RoundedRho(comparison), narrow ? 6 : 7, "middle", Ink);
                 scene.TagLast("", "centre-rho", comparison.Rho?.ToString("R", CultureInfo.InvariantCulture) ?? "", comparison.Reference.Id);
                 scene.SourceLast(new("A", comparison.Reference.Name, "Spearman rho", comparison.Rho, "rho", "pairwise", "[" + (p - 1) + "].Rho", N: comparison.N));
@@ -584,7 +584,8 @@ public static class ReferenceComparisonFigure
             "Filled circles are FamilyQuant.",
             "Hollow diamonds and squares are the reference profiles.",
             variantPlots.Count > 0 ? "Pale symbols are mapping variants." : "",
-            "Overlap is the percent of signal in families present in both profiles.",
+            "FamilyQuant input base: " + comparisons[0].BaseName + ".",
+            "Overlap sums the smaller family percentages after each pair is rescaled to common families.",
             "Panel B is each profile's share of the common-family signal.",
             "A dagger marks a changed mapping.",
             "Bases, citations and the whisker definition are in the methods tables.",
@@ -594,7 +595,8 @@ public static class ReferenceComparisonFigure
             Sentence("Each Default row uses the positive intersection of all displayed default profiles; each variant row uses a new intersection with that variant substituted. Exact and printed values are both retained"),
             Sentence("Donut-centre overlap, rho and n are pairwise: each reference is compared with FamilyQuant on that pair's own positive common families. The pairwise comparison tables hold those exact metrics"),
             Sentence("Panel B is the separate three-profile comparison. The three-profile comparison table holds the exact plotted values and their one-decimal display"),
-            Sentence("FamilyQuant points are percentages of the signal credited to families, the mean over runs"),
+            Sentence("FamilyQuant input values are the report's arithmetic means of per-run shares on the selected " + comparisons[0].BaseName
+                + " base, then rescaled over the common families for this plot"),
             Sentence("Points: mean of per-run shares, rescaled to the default three-profile common families; whiskers: +- 1 sample SD of each run's shares after that run is rescaled to the default common families (n runs, denominator n - 1), centred on the plotted headline point"),
             runCount > 0
                 ? Sentence("Complete runs for whiskers: " + runCount.ToString(CultureInfo.InvariantCulture))
