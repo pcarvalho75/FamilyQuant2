@@ -11,6 +11,9 @@ namespace FamilyQuant.Report;
 
 public enum PublicationSize { SingleColumn, DoubleColumn }
 
+/// <summary>A literal text run with an explicit style; callers decide meaning from their own metadata.</summary>
+public readonly record struct PublicationTextRun(string Text, bool Italic = false);
+
 /// <summary>One vector scene in typographic points. SVG text stays text. The same SVG is rendered
 /// offline by Edge to PNG and PDF; no analysis, plotting or number formatting occurs in the browser.</summary>
 public sealed partial class PublicationFigure
@@ -47,6 +50,23 @@ public sealed partial class PublicationFigure
             new XAttribute("font-weight", bold ? "500" : "400"), new XAttribute("font-style", italic ? "italic" : "normal"),
             new XAttribute("font-variant-numeric", "tabular-nums"), text));
     }
+    /// <summary>Mixed upright/italic runs in one SVG text primitive, measured and replayed by the shared writer.</summary>
+    public void TextRuns(double x, double y, IEnumerable<PublicationTextRun> runs, double points = 8, string anchor = "start",
+        string fill = FamilyColours.PublicationInk, bool bold = false)
+    {
+        ArgumentNullException.ThrowIfNull(runs);
+        var parts = runs.ToArray();
+        if (parts.Any(run => run.Text == null)) throw new ArgumentException("Text runs must have literal text.", nameof(runs));
+        parts = parts.Where(run => run.Text.Length > 0).ToArray();
+        bool baseItalic = parts.Length > 0 && parts[0].Italic;
+        // A literal first run makes XML serialization mixed content, so indentation cannot become visible text.
+        Text(x, y, parts.Length == 0 ? "" : parts[0].Text, points, anchor, fill, bold, baseItalic);
+        var mark = marks[^1]; mark.SetAttributeValue(XNamespace.Xml + "space", "preserve");
+        foreach (var run in parts.Skip(1))
+            if (run.Italic == baseItalic) mark.Add(new XText(run.Text));
+            else mark.Add(new XElement(Svg + "tspan", new XAttribute("font-style", run.Italic ? "italic" : "normal"), run.Text));
+    }
+
     public void Line(double x1, double y1, double x2, double y2, string colour, double width = .6) =>
         AddMark(new XElement(Svg + "line", new XAttribute("x1", N(x1)), new XAttribute("y1", N(y1)),
             new XAttribute("x2", N(x2)), new XAttribute("y2", N(y2)), new XAttribute("stroke", colour), new XAttribute("stroke-width", N(width))));

@@ -134,30 +134,20 @@ public static class CompositionPublication
         var buckets = data.Closure.Where(row => CompositionFigureInputs.ClosureKeys.Contains(row.Key, StringComparer.Ordinal)).ToArray();
         var shown = buckets.Where(row => row.Key != PeptideSharingStudy.AssignmentConflicts || row.Mean > 0).ToArray();
         var parts = FamilyParts(data);
-        // The strip leaves a row above it for the names of parts whose colour cannot carry text.
+        // Fitting names stay inside their band with a contrast-selected light or dark ink.
         double cursor = margin, stripY = bTop + 22, stripWidth = right - margin;
-        var above = new List<(double Left, double Right)>();
         string Colour(string key) => key switch { "Family-unique" => FamilyColours.Palette[0], "Shared between families" => FamilyColours.Neutral("shared between families"),
             "Contaminants" => FamilyColours.Neutral("contaminants"), "Unattributed" => FamilyColours.Neutral("unattributed"), _ => FamilyColours.Neutral("others") };
         void DirectLabel(CompositionFigureRow part, double x, double width)
         {
-            // A name only where it fits the part: inside when it reads at 4.5:1 or better on the family colour, otherwise
-            // just above the strip in ink, unless that would touch another name there.
+            // D153: placement is uniform. If standard ink and paper both fail, black supplies readable text on mid-tones.
             string abbreviation = PublicationFigure.AbbreviationOf(part.Label);
             double textWidth = PublicationFigure.TextWidth(abbreviation.Length > 0 ? abbreviation : part.Label, small);
             if (textWidth + 4 > width) return;
-            string ink = FamilyColours.ContrastRatio(FamilyColours.PublicationInk, part.Colour) >= FamilyColours.ContrastRatio(FamilyColours.PublicationPaper, part.Colour)
-                ? FamilyColours.PublicationInk : FamilyColours.PublicationPaper;
+            string ink = FamilyColours.ContrastRatio(FamilyColours.PublicationPaper, part.Colour) >= 4.5 ? FamilyColours.PublicationPaper
+                : FamilyColours.ContrastRatio(FamilyColours.PublicationInk, part.Colour) >= 4.5 ? FamilyColours.PublicationInk : PublicationPalette.FallbackInk;
             double centre = x + width / 2;
-            if (FamilyColours.ContrastRatio(ink, part.Colour) >= 4.5)
-            {
-                figure.Text(centre, stripY + 6 + small / 3, figure.FamilyLabel(part.Label, "", width - 4, small, tight: true), small, "middle", ink);
-                return;
-            }
-            double low = centre - textWidth / 2 - 2, high = centre + textWidth / 2 + 2;
-            if (above.Any(span => low < span.Right && high > span.Left)) return;
-            above.Add((low, high));
-            figure.Text(centre, stripY - 3, figure.FamilyLabel(part.Label, "", width - 4, small, tight: true), small, "middle");
+            figure.Text(centre, stripY + 6 + small / 3, figure.FamilyLabel(part.Label, "", width - 4, small, tight: true), small, "middle", ink);
         }
         if (buckets.Length == 5 && buckets.All(row => row.Mean.HasValue))
         {
