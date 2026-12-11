@@ -152,9 +152,12 @@ namespace FamilyQuant
         }
 
         /// <summary>The families' pooled full-database family-unique signal still credited to the same family at a step,
-        /// split by route: identified by exact containment (the identified rule), identified through the homology search
-        /// (every protein it reached withheld) and de novo. Per run, then the mean and sample SD over runs.</summary>
-        public static (WithholdingStatistic Exact, WithholdingStatistic Homology, WithholdingStatistic DeNovo) RouteSplit(
+        /// split by how it was credited: exact containment (<see cref="WithholdingRoute.IdentifiedContained"/>), homology
+        /// (identified peptides credited through proteins that do not contain them: <see cref="WithholdingRoute.IdentifiedNotContained"/>
+        /// and <see cref="WithholdingRoute.IdentifiedHomology"/>, also returned apart) and de novo. Per run, then the mean
+        /// and sample SD over runs.</summary>
+        public static (WithholdingStatistic Exact, WithholdingStatistic Homology, WithholdingStatistic DeNovo,
+            WithholdingStatistic KeptNotContained, WithholdingStatistic AllWithheld) RouteSplit(
             WithholdingLadderResult result, int step, IReadOnlySet<int> families)
         {
             ArgumentNullException.ThrowIfNull(result);
@@ -163,7 +166,8 @@ namespace FamilyQuant
             double Base(IGrouping<string, WithholdingLeakCell> run) => run.GroupBy(c => c.FromFamily).Sum(g => g.First().BaseSignal);
             WithholdingStatistic Part(Func<WithholdingLeakCell, double> route) => WithholdingStatistic.Of(runs.Select(run =>
                 run.Where(c => c.ToFamily == c.FromFamily).Sum(route) / Base(run)));
-            return (Part(c => c.IdentifiedKept), Part(c => c.IdentifiedHomology), Part(c => c.DeNovo));
+            return (Part(c => c.IdentifiedContained), Part(c => c.IdentifiedNotContained + c.IdentifiedHomology), Part(c => c.DeNovo),
+                Part(c => c.IdentifiedNotContained), Part(c => c.IdentifiedHomology));
         }
 
         /// <summary>Single families outside a unit that received at least <paramref name="minimum"/> of the unit's
@@ -274,6 +278,10 @@ namespace FamilyQuant
             ArgumentNullException.ThrowIfNull(result);
             ArgumentNullException.ThrowIfNull(units);
             string runs = result.Runs.Count.ToString(CultureInfo.InvariantCulture);
+            var families = result.Families.Select(f => f.FamilyUserId).ToHashSet();
+            var routes = result.Plan.Steps.Select(s => RouteSplit(result, s.Index, families)).ToArray();
+            // The homology route's first part is given apart unless it is exactly 0 at every step, the rule the leak maps' columns follow.
+            bool keptNotContained = routes.Any(r => (r.KeptNotContained.Mean ?? 0) > 0);
             var text = new StringBuilder();
             text.Append("Recovery per protein family across the withholding ladder (sample ").Append(SampleText(result)).Append(").\r\n\r\n");
             text.Append("Proteins of the sample's ").Append(LadderText(result)).Append(" were withheld in turn from attribution only (entries withheld: ")
@@ -288,11 +296,18 @@ namespace FamilyQuant
                 .Append("other-families row and of C); the median and interquartile range of their per-family mean recoveries are in the table. ")
                 .Append("C (no axis; each bar is 100% of the families' full-database signal, under its step in A): the signal of all ")
                 .Append(result.Families.Count.ToString(CultureInfo.InvariantCulture))
-                .Append(" families still credited to its own family at each step, as a share of their pooled full-database signal, split by route: ")
-                .Append("exact containment (identified peptides still contained in a remaining protein), homology (identified peptides whose proteins were all withheld, ")
-                .Append("found again by the homology search) and de novo (de novo peptides mapped by homology), in ink and a gold ramp kept out of the ")
-                .Append("family colours; the outlined rest of the bar was not recovered ")
+                .Append(" families still credited to its own family at each step, as a share of their pooled full-database signal, split by how the peptide was credited: ")
+                .Append("exact containment (an identified peptide on the identified rule, a protein the rule reached in the full database remaining, ")
+                .Append("and a protein the rule reaches at the step containing it exactly, I and L read alike), homology (an identified peptide credited by sequence ")
+                .Append("similarity instead: either a protein the rule reached in the full database remains but none the rule reaches at the step contains the peptide, ")
+                .Append("so the best-scoring homologous windows carry it, as in the full attribution, or every protein the rule reached in the full database was withheld ")
+                .Append("and the peptide was searched again with the stored de novo homology options; ")
+                .Append(keptNotContained ? "the table gives the two apart" : "the first is exactly 0 at every step here").Append(") and de novo (de novo peptides ")
+                .Append("mapped by homology), in ink and a gold ramp kept out of the family colours; the outlined rest of the bar was not recovered ")
                 .Append("(credited to another family, shared or unattributed). Mean of ").Append(runs).Append(" runs. ")
+                .Append("Numbers on the bars are whole percents of each route's mean, halves rounded away from zero, and \"< 1\" is above 0 and below 0.5%; ")
+                .Append("the table gives one decimal. Each value is rounded on its own and no closing rule is applied, so the printed values of a step ")
+                .Append("may not add up to 100. ")
                 .Append(NotRankedText(result, units)).Append(LineageText(result)).Append("\r\n\r\n");
             text.Append("A. Recovery, % (mean +/- SD over ").Append(runs).Append(" runs)\r\n");
             var header = new[] { "Family", "Name" }.Concat(result.Plan.Steps.Select(s => s.Label)).ToArray();
@@ -307,16 +322,21 @@ namespace FamilyQuant
                     .Concat(band.Select(b => b.Median is double m ? (100 * m).ToString("0.0", CultureInfo.InvariantCulture) + " [" + (100 * b.Lower!.Value).ToString("0.0", CultureInfo.InvariantCulture)
                         + ", " + (100 * b.Upper!.Value).ToString("0.0", CultureInfo.InvariantCulture) + "]" : "n/a")).ToArray());
             text.Append(Table(header, rows));
-            text.Append("\r\nC. All families' signal still credited to its family, % of their pooled full-database signal (mean over ").Append(runs).Append(" runs)\r\n");
-            var families = result.Families.Select(f => f.FamilyUserId).ToHashSet();
-            var routes = result.Plan.Steps.Select(s => RouteSplit(result, s.Index, families)).ToArray();
-            text.Append(Table(new[] { "Route" }.Concat(result.Plan.Steps.Select(s => s.Label)).ToArray(), new[]
+            text.Append("\r\nC. All families' signal still credited to its family, % of their pooled full-database signal (mean over ").Append(runs)
+                .Append(keptNotContained ? " runs; the homology row is the sum of the two indented rows under it)\r\n" : " runs)\r\n");
+            var routeRows = new List<IReadOnlyList<string>>
             {
-                (IReadOnlyList<string>)new[] { "exact containment" }.Concat(routes.Select(r => Whole(r.Exact.Mean))).ToArray(),
+                new[] { "exact containment" }.Concat(routes.Select(r => Whole(r.Exact.Mean))).ToArray(),
                 new[] { "homology" }.Concat(routes.Select(r => Whole(r.Homology.Mean))).ToArray(),
-                new[] { "de novo" }.Concat(routes.Select(r => Whole(r.DeNovo.Mean))).ToArray(),
-                new[] { "not recovered" }.Concat(routes.Select(r => Whole(1 - (r.Exact.Mean ?? 0) - (r.Homology.Mean ?? 0) - (r.DeNovo.Mean ?? 0)))).ToArray(),
-            }));
+            };
+            if (keptNotContained)
+            {
+                routeRows.Add(new[] { "  target kept, not contained" }.Concat(routes.Select(r => Whole(r.KeptNotContained.Mean))).ToArray());
+                routeRows.Add(new[] { "  every target withheld" }.Concat(routes.Select(r => Whole(r.AllWithheld.Mean))).ToArray());
+            }
+            routeRows.Add(new[] { "de novo" }.Concat(routes.Select(r => Whole(r.DeNovo.Mean))).ToArray());
+            routeRows.Add(new[] { "not recovered" }.Concat(routes.Select(r => Whole(1 - (r.Exact.Mean ?? 0) - (r.Homology.Mean ?? 0) - (r.DeNovo.Mean ?? 0)))).ToArray());
+            text.Append(Table(new[] { "Route" }.Concat(result.Plan.Steps.Select(s => s.Label)).ToArray(), routeRows));
             return text.ToString();
         }
 
@@ -341,16 +361,18 @@ namespace FamilyQuant
                 .Append(", and one row pooling the other ").Append(units.Others.Count.ToString(CultureInfo.InvariantCulture))
                 .Append(" families. Cells: mean over ").Append(runs).Append(" runs of the share (%) of the row's full-database family-unique ion current (isotope envelope) ")
                 .Append("credited after withholding to the same family, to one other family, or to no family (unattributed). ")
-                .Append("Same family and unattributed are on a neutral scale; other families on a warm scale that is full at 25%. \"< 1\" is above 0 and below 0.5%. ");
+                .Append("Same family and unattributed are on a neutral scale; other families on a warm scale that is full at 25%. Cells are whole percents of the mean, ")
+                .Append("halves rounded away from zero, and \"< 1\" is above 0 and below 0.5%; each is rounded on its own, so a row's printed cells may not add up to 100. ");
             string Steps(IEnumerable<WithholdingStep> list) => string.Join(" and ", list.Select(s => s.Label.ToLowerInvariant()));
             var withoutContaminants = steps.Where(s => !shownColumns(s.Index).Contains(4)).ToList();
             var withoutShared = steps.Where(s => !shownColumns(s.Index).Contains(2)).ToList();
             if (withoutContaminants.Count == steps.Count) text.Append("No signal moved to contaminants. ");
             else if (withoutContaminants.Count > 0)
                 text.Append("The contaminants column appears only where a cell is above 0; no signal moved to contaminants at the ").Append(Steps(withoutContaminants)).Append(" step").Append(withoutContaminants.Count > 1 ? "s" : "").Append(". ");
-            if (withoutShared.Count > 0)
-                text.Append("Signal shared by two or more families stays below 0.5% in every cell at the ").Append(Steps(withoutShared)).Append(" step").Append(withoutShared.Count > 1 ? "s" : "")
-                    .Append(" and is not drawn there; it is in the tables, and each row adds up to 100% with it. ");
+            if (withoutShared.Count == steps.Count) text.Append("No signal was shared by two or more families. ");
+            else if (withoutShared.Count > 0)
+                text.Append("The shared column (two or more families) appears only where a cell is above 0; no signal was shared at the ").Append(Steps(withoutShared))
+                    .Append(" step").Append(withoutShared.Count > 1 ? "s" : "").Append(". ");
             var notes = new List<string>();
             foreach (var r in rows.Where(r => !r.Pooled))
                 foreach (WithholdingStep s in steps)

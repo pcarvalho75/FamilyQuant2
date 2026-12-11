@@ -8,9 +8,10 @@ namespace FamilyQuant.Report;
 /// <summary>
 /// The withholding ladder's publication figures, graphics and a compact key only: titles, definitions and the
 /// values go to the captions (<see cref="WithholdingLadder.RecoveryCaption"/>, <see cref="WithholdingLadder.LeakCaption"/>).
-/// Every colour comes from <see cref="FamilyColours"/>: the families' stored colours, its neutral greys for the other
-/// families, secondary text, rules and the neutral scale, and one warm palette accent for signal that moved to another
-/// family. Text is the writer's default ink, regular weight except the panel letters, never below 7 pt.
+/// Family, neutral and leak colours come from <see cref="FamilyColours"/>: the families' stored colours, its neutral greys
+/// for the other families, secondary text, rules and the neutral scale, and one warm palette accent for signal that moved
+/// to another family. Panel C's route colours are figure route colours, not family colours (<see cref="LadderRouteColours"/>).
+/// Text is the writer's default ink, regular weight except the panel letters, never below 7 pt.
 /// </summary>
 public static class WithholdingLadderFigures
 {
@@ -218,8 +219,8 @@ public static class WithholdingLadderFigures
             string[] shades = { RouteExact, RouteHomology, RouteDeNovo };
             for (int i = 0; i < steps.Count; i++)
             {
-                var (exact, homology, deNovo) = WithholdingLadder.RouteSplit(result, steps[i].Index, families);
-                double[] parts = { exact.Mean ?? 0, homology.Mean ?? 0, deNovo.Mean ?? 0 };
+                var split = WithholdingLadder.RouteSplit(result, steps[i].Index, families);
+                double[] parts = { split.Exact.Mean ?? 0, split.Homology.Mean ?? 0, split.DeNovo.Mean ?? 0 };
                 double from = 0, beside = double.PositiveInfinity;
                 double barLeft = X(i) - barWidth / 2;
                 figure.Path(Rect(barLeft, R(1), barWidth, R(0) - R(1)), Paper, RuleColour, .35);
@@ -267,16 +268,14 @@ public static class WithholdingLadderFigures
     }
 
     /// <summary>The columns one step's map shows (indexes into <see cref="WithholdingLadder.HeatMapColumns"/>): same, other
-    /// and unattributed always; shared when a cell of that map reaches 1% (rounded); contaminants when a cell of that map
-    /// is above 0.</summary>
+    /// and unattributed always; shared and contaminants unless every cell of that map is exactly 0.</summary>
     public static IReadOnlyList<int> LeakColumns(WithholdingLadderResult result, WithholdingFigureUnits units, int step)
     {
         ArgumentNullException.ThrowIfNull(result);
         ArgumentNullException.ThrowIfNull(units);
         var rows = units.Units.Select(u => (u.Members, Pooled: false)).ToList();
         if (units.Others.Count > 0) rows.Add((units.Others, true));
-        bool Needed(int column) => rows.Any(r => (WithholdingLadder.UnitLeak(result, step, r.Members, r.Pooled)[column].Mean ?? 0)
-            is var value && (column == 4 ? value > 0 : value >= .005));
+        bool Needed(int column) => rows.Any(r => (WithholdingLadder.UnitLeak(result, step, r.Members, r.Pooled)[column].Mean ?? 0) > 0);
         return new[] { 0, 1, 2, 3, 4 }.Where(c => c is 0 or 1 or 3 || Needed(c)).ToArray();
     }
 

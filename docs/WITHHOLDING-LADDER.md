@@ -31,8 +31,9 @@ with itself, so ionization cancels. It does not cover the PSM route under a redu
   while a target that rule reached in the full database remains. When all of them are withheld the
   peptide is searched with the stored de novo homology options (every remaining protein past the
   identity gate, or the stored score tier). For a peptide in the database this is the containment
-  rule; it also covers identified sequences no target contains exactly (on the benchmark, mostly
-  `n[...]` N-terminal annotations that the sequence normalizer reads as a leading N).
+  rule. An identified sequence no target contains exactly keeps the rule's best-scoring homologs while
+  one remains; the route split counts it under homology, not exact containment (the caption gives it
+  apart, or says it is exactly 0 at every step).
 - De novo peptides are mapped again with the stored de novo options against the remaining targets.
 - Credit is family-unique, as the family table: one family, shared (two or more), unattributed, or
   contaminants (a family whose targets are all contaminants).
@@ -41,7 +42,9 @@ with itself, so ionization cancels. It does not cover the PSM route under a redu
 
 - Leak matrix L[X to Y]: X is a non-contaminant family credited family-unique signal in the full
   database; Y is X, another family, shared, unattributed or contaminants. Rows add up to 100%.
-- Recovery L[X to X], split by route: identified kept, identified through homology, de novo.
+- Recovery L[X to X], split by route: identified by exact containment (a protein the identified rule reaches
+  at the step contains the peptide), identified on the rule through homologs that do not contain it, identified
+  searched again after every target was withheld, and de novo.
 - Withheld signal: X's signal whose every full-database target the step withholds, and the part the
   homology route credits back to X.
 - Composition of every part on the run's measured signal, full beside step, and the Aitchison
@@ -63,12 +66,16 @@ carry graphics and a compact key, the captions the title, definitions and values
   range in the caption; the entries each step withholds under its label. C, under the
   same steps and without an axis: all families' pooled signal still credited to its own family,
   split into exact containment (ink), homology and de novo (a gold ramp kept out of the family
-  colours: figure route colours in ChartPalette.LadderRouteColours). Families the report does not rank because of a panel
+  colours: figure route colours in ChartPalette.LadderRouteColours). Homology is every identified
+  peptide credited through proteins that do not contain it: on the identified rule's best-scoring
+  homologs, or searched again once every target was withheld; the caption's table gives the two
+  apart. Bars print whole percents (halves away from zero, "< 1" below 0.5%), the table one decimal;
+  values are rounded on their own, with no closing rule, and the caption says they may not add up to 100. Families the report does not rank because of a panel
   mapping conflict are named in the caption, not drawn.
 - `leak_by_step` (panel B): one map per withholding step; rows the same seven families and one
   pooled row of the others; columns same family, other families, unattributed, plus, per map,
-  shared when a cell reaches 1% and contaminants when a cell is above 0 (the caption says where a
-  column is left out). Same family and unattributed on a neutral scale, other families on the
+  shared and contaminants unless every cell is exactly 0 (the caption says where a column is left
+  out). Same family and unattributed on a neutral scale, other families on the
   palette's warm accent; whole percents and "< 1"; a leak of 1% or more to one family is lettered
   and its destinations named in full (a UniProt accession only when a name is shared).
 

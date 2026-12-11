@@ -409,7 +409,7 @@ internal static partial class Program
         Check("KO1 full database: the leak matrix is the identity",
             result.Leak.Where(c => c.Step == 0).All(c => c.ToFamily == c.FromFamily && c.Signal == c.BaseSignal));
         bool sums = result.Leak.GroupBy(c => (c.Step, c.Run, c.FromFamily)).All(g => KoNear(g.Sum(c => c.Fraction), 1)
-            && KoNear(g.Sum(c => c.IdentifiedKept + c.IdentifiedHomology + c.DeNovo), g.First().BaseSignal))
+            && KoNear(g.Sum(c => c.IdentifiedContained + c.IdentifiedNotContained + c.IdentifiedHomology + c.DeNovo), g.First().BaseSignal))
             && result.LeakSummary.GroupBy(s => (s.Step, s.FromFamily)).All(g => KoNear(g.Sum(s => s.Fraction.Mean!.Value), 1));
         Check("KO1 every row of L adds up to 100% of the family's full-database signal, by run and as means", sums);
 
@@ -451,8 +451,22 @@ internal static partial class Program
             KoNear(KoLeak(tieredResult, 1, 9, Family(10), 0), 1) && KoNear(KoLeak(tieredResult, 1, 9, Family(10), 1), 1));
         Check("KO1 an identified peptide the database never contained exactly is routed by its full-database targets, and counted",
             result.Counts.All(c => c.IdentifiedContainedInFullDatabase == 10 && c.IdentifiedSequences == 12)
-            && result.Leak.Where(c => c.Step == 1 && c.FromFamily == 1).All(c => c.IdentifiedKept == 0),
+            && result.Leak.Where(c => c.Step == 1 && c.FromFamily == 1).All(c => c.IdentifiedContained + c.IdentifiedNotContained == 0),
             string.Join(",", result.Counts.Select(c => c.IdentifiedContainedInFullDatabase + "/" + c.IdentifiedSequences)));
+        // KO1-fig5: the identified rule credits the variant to A1 through its best homologous window while A1 remains, so
+        // its signal is identified on the rule but not contained; panel C folds it into homology and the table gives it apart.
+        WithholdingLeakCell FullCell(int run) => result.Leak.Single(c => c.Step == 0 && c.FromFamily == 1 && c.Run == result.Runs[run]);
+        double PooledBase(int step, int run) => result.Leak.Where(c => c.Step == step && c.Run == result.Runs[run]).GroupBy(c => c.FromFamily).Sum(g => g.First().BaseSignal);
+        var fullSplit = WithholdingLadder.RouteSplit(result, 0, result.Families.Select(f => f.FamilyUserId).ToHashSet());
+        Check("KO1 an identified peptide no remaining protein contains is not exact containment: kept on the rule, credited through a homolog, folded into homology",
+            FullCell(0).IdentifiedContained == 100 && FullCell(0).IdentifiedNotContained == 10 && FullCell(0).DeNovo == 40
+            && FullCell(1).IdentifiedContained == 120 && FullCell(1).IdentifiedNotContained == 20 && FullCell(1).DeNovo == 60
+            && result.Counts.Single(c => c.Step == 0).IdentifiedKeptNotContainedSequences == 1 && result.Counts.Single(c => c.Step == 1).IdentifiedKeptNotContainedSequences == 0
+            && KoNear(fullSplit.KeptNotContained.Mean!.Value, (10 / PooledBase(0, 0) + 20 / PooledBase(0, 1)) / 2)
+            && fullSplit.AllWithheld.Mean == 0 && KoNear(fullSplit.Homology.Mean!.Value, fullSplit.KeptNotContained.Mean!.Value)
+            && KoNear(fullSplit.Exact.Mean!.Value + fullSplit.Homology.Mean!.Value + fullSplit.DeNovo.Mean!.Value, 1),
+            FullCell(0).IdentifiedContained + "/" + FullCell(0).IdentifiedNotContained + "/" + FullCell(0).DeNovo + "; "
+            + string.Join(",", result.Counts.Select(c => c.IdentifiedKeptNotContainedSequences)));
         WithholdingRecallSummary? recall = result.RecallSummary.SingleOrDefault(r => r.Step == 1 && r.FamilyUserId == 1);
         Check("KO1 withheld signal and the part the homology route brings back are measured per family",
             recall != null && KoNear(recall.WithheldFraction.Mean!.Value, (110.0 / 150 + 140.0 / 200) / 2) && recall.BroughtBackFraction.Mean == 1
@@ -556,6 +570,41 @@ internal static partial class Program
             && WithholdingLadder.FamilyFigureName(twins, new QuantManifest(), 22) == "Twin toxin (P0DTW2)",
             WithholdingLadder.FamilyFigureName(curation, manifest, 3) + " / " + WithholdingLadder.FamilyFigureName(twins, new QuantManifest(), 22));
         LadderRouteColourTests();
+        // KO1-fig5: a column is left out only when every cell of its map is exactly 0, the same rule for shared and contaminants.
+        var oneUnit = new WithholdingFigureUnits(new[]
+        {
+            new WithholdingFigureUnit(FamilyColours.UserKey(1), "AAA", "Recovered toxin", FamilyColours.Palette[0], new HashSet<int> { 1 }),
+        }, new HashSet<int>(), "test");
+        WithholdingLadderResult Tiny(double shared, double contaminants) => new()
+        {
+            Runs = new List<string> { "r1" },
+            Families = new List<WithholdingFamily> { new() { FamilyUserId = 1, FullSignal = 1000 } },
+            Leak = new List<WithholdingLeakCell>
+            {
+                new() { Step = 1, Run = "r1", FromFamily = 1, To = WithholdingDestination.Family(1), ToFamily = 1, BaseSignal = 1000, IdentifiedContained = 1000 - shared - contaminants },
+                new() { Step = 1, Run = "r1", FromFamily = 1, To = WithholdingDestination.Shared, BaseSignal = 1000, IdentifiedContained = shared },
+                new() { Step = 1, Run = "r1", FromFamily = 1, To = WithholdingDestination.Contaminants, BaseSignal = 1000, IdentifiedContained = contaminants },
+            },
+        };
+        string Columns(double shared, double contaminants) => string.Join(",", FamilyQuant.Report.WithholdingLadderFigures.LeakColumns(Tiny(shared, contaminants), oneUnit, 1));
+        Check("KO1 panel B keeps a shared or contaminants column with any cell above 0, even below 0.5%, and leaves it out only at exactly 0",
+            Columns(1, 0) == "0,1,2,3" && Columns(0, 1) == "0,1,3,4" && Columns(1e-9, 1e-9) == "0,1,2,3,4" && Columns(0, 0) == "0,1,3",
+            Columns(1, 0) + " | " + Columns(0, 1) + " | " + Columns(1e-9, 1e-9) + " | " + Columns(0, 0));
+        string unitRecoveryCaption = WithholdingLadder.RecoveryCaption(result, twoUnits);
+        string unitLeakCaption = WithholdingLadder.LeakCaption(result, threeUnits, step => FamilyQuant.Report.WithholdingLadderFigures.LeakColumns(result, threeUnits, step), f => "F" + f);
+        Check("KO1 captions state the rounding, that printed values may not add up to 100, and the homology route's two parts; no 0.5% column rule",
+            unitRecoveryCaption.Contains("halves rounded away from zero", StringComparison.Ordinal) && unitRecoveryCaption.Contains("may not add up to 100", StringComparison.Ordinal)
+            && unitRecoveryCaption.Contains("  target kept, not contained", StringComparison.Ordinal) && unitRecoveryCaption.Contains("  every target withheld", StringComparison.Ordinal)
+            && !unitRecoveryCaption.Contains("still contained in a remaining protein", StringComparison.Ordinal)
+            && unitLeakCaption.Contains("may not add up to 100", StringComparison.Ordinal) && !unitLeakCaption.Contains("below 0.5% in every cell", StringComparison.Ordinal),
+            unitRecoveryCaption + "\n" + unitLeakCaption);
+        // Without the uncontained variant that part is exactly 0 at every step: the caption says so and drops its rows.
+        string containedCaption = WithholdingLadder.RecoveryCaption(WithholdingLadder.Run(rows.Where(r => r.Sequence != KoP12Variant).ToList(),
+            manifest, curation, plan), twoUnits);
+        Check("KO1 when no kept identified signal is uncontained at any step, the caption says it is exactly 0 and gives no rows for it",
+            containedCaption.Contains("the first is exactly 0 at every step here", StringComparison.Ordinal)
+            && !containedCaption.Contains("target kept, not contained", StringComparison.Ordinal) && containedCaption.Contains("\r\nhomology ", StringComparison.Ordinal),
+            containedCaption);
         Check("KO1 heat map rows add up to one with other families pooled",
             WithholdingLadder.LeakHeatMap(result, 2).Rows.All(r => KoNear(r.Means.Sum(m => m ?? 0), 1)));
 
