@@ -20,11 +20,16 @@ public static class ProteinPositionFetcher
     public static bool MatchesSequence(ProteinPositionEvidence positions, string sequence) => positions.SequenceLength == sequence.Length
         && positions.SequenceSha256.Length > 0 && string.Equals(positions.SequenceSha256, SequenceHash(sequence), StringComparison.OrdinalIgnoreCase);
 
-    internal static PositionEvidenceSource Source(string provider, string release, string url, string body) => new()
+    internal static PositionEvidenceSource Source(string provider, string release, string url, string body)
     {
-        Provider = provider, Release = release, RetrievedAtUtc = DateTimeOffset.UtcNow,
-        Responses = new() { new() { Url = url, Sha256 = Convert.ToHexString(SHA256.HashData(Encoding.UTF8.GetBytes(body))) } },
-    };
+        var retrieved = DateTimeOffset.UtcNow;
+        return new()
+        {
+            Provider = provider, Release = release, RetrievedAtUtc = retrieved,
+            Responses = new() { new() { Url = url, Sha256 = Convert.ToHexString(SHA256.HashData(Encoding.UTF8.GetBytes(body))),
+                ReportedRelease = string.IsNullOrWhiteSpace(release) ? null : release, RetrievedAtUtc = retrieved } },
+        };
+    }
 
     internal static async Task FetchDomainsAsync(ProteinPositionEvidence positions, HttpClient client, CancellationToken token,
         UniProtFetchOptions? options = null, Action<string>? retryProgress = null)
@@ -59,7 +64,9 @@ public static class ProteinPositionFetcher
             string body = await response.Content.ReadAsStringAsync(token).ConfigureAwait(false);
             string release = Release(response);
             var pageSource = Source("InterPro/Pfam", release, next, body);
-            if (source.Release != release) throw new InvalidDataException("The InterPro release changed between pages. No evidence was applied.");
+            if (source.Release.Length > 0 && release.Length > 0 && source.Release != release)
+                throw new InvalidDataException("The InterPro release changed between pages. No evidence was applied.");
+            if (source.Release.Length == 0 && release.Length > 0) source.Release = release;
             source.Responses.AddRange(pageSource.Responses);
             if (response.StatusCode == HttpStatusCode.NoContent) { next = null; break; }
             using var json = JsonDocument.Parse(body);
@@ -111,7 +118,8 @@ public static class ProteinPositionFetcher
     private static string Release(HttpResponseMessage response)
     {
         string release = response.Headers.TryGetValues("InterPro-Version", out var versions) ? versions.FirstOrDefault() ?? string.Empty : string.Empty;
-        if (release.Length == 0) throw new InvalidDataException("InterPro omitted its release. No evidence was applied.");
+        // D154: the provider sometimes reports no release. Never invent one: the source/response
+        // UTC retrieval date, endpoint and content hash are retained instead, including each page.
         return release;
     }
 }

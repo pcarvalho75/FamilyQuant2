@@ -70,7 +70,7 @@ internal static partial class Program
             && r[Column("step")] == step.ToString(CultureInfo.InvariantCulture) && r[Column("rule")] == rule
             && r[Column("source_family_user_id")] == source.ToString(CultureInfo.InvariantCulture)
             && (destination == null || r[Column("destination_family_user_id")] == destination.Value.ToString(CultureInfo.InvariantCulture))).ToArray();
-        const string With = "minimum 7 residues", Without = "no minimum";
+        const string With = "HR1", Without = "old";
         Check("KO1-leak the table names every family leaking 1% or more to other families, and only those",
             WithholdingLadder.LeakDetailSources(result).OrderBy(f => f).SequenceEqual(new[] { 1, 3 }),
             string.Join(",", WithholdingLadder.LeakDetailSources(result)));

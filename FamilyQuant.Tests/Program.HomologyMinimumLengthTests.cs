@@ -168,14 +168,15 @@ internal static partial class Program
         // de novo options. L10 comes back through P2 (9 of 10) under both rules; L6 (5 of 6) only without the minimum.
         WithholdingLadderPlan plan = WithholdingLadder.Plan(curation, 1001, null, "offline");
         WithholdingLadderResult ladder = WithholdingLadder.Run(rows, new QuantManifest(), curation, plan);
+        WithholdingLadderResult hr1Control = WithholdingLadder.RuleResults(ladder).Single(r => r.RuleKey == "HR1");
         WithholdingLeakCell? Cell(WithholdingLadderResult r, string to, int run) =>
             r.Leak.SingleOrDefault(c => c.Step == 1 && c.FromFamily == 1 && c.To == to && c.Run == r.Runs[run]);
         WithholdingLadderResult? old = ladder.WithoutMinimumLength;
         Check("HR1 ladder: at the species step the withheld six-residue peptide is unattributed with the minimum and rescued without it",
-            ladder.MinimumHomologyLength == 7 && old != null
-            && Cell(ladder, WithholdingDestination.Family(1), 0)?.IdentifiedHomology == 70 && Cell(ladder, WithholdingDestination.Unattributed, 0)?.Signal == 30
+            hr1Control.MinimumHomologyLength == 7 && old != null
+            && Cell(hr1Control, WithholdingDestination.Family(1), 0)?.IdentifiedHomology == 70 && Cell(hr1Control, WithholdingDestination.Unattributed, 0)?.Signal == 30
             && Cell(old, WithholdingDestination.Family(1), 0)?.IdentifiedHomology == 100 && Cell(old, WithholdingDestination.Unattributed, 0) == null,
-            "with: " + Cell(ladder, WithholdingDestination.Family(1), 0)?.IdentifiedHomology + "/" + Cell(ladder, WithholdingDestination.Unattributed, 0)?.Signal
+            "with: " + Cell(hr1Control, WithholdingDestination.Family(1), 0)?.IdentifiedHomology + "/" + Cell(hr1Control, WithholdingDestination.Unattributed, 0)?.Signal
             + "; without: " + Cell(old!, WithholdingDestination.Family(1), 0)?.IdentifiedHomology);
         Check("HR1 ladder: the program default stands in when the project recorded no de novo minimum length, and says so",
             ladder.MinimumHomologyLengthSource.Contains("default", StringComparison.Ordinal) && ladder.Method.Contains("D150", StringComparison.Ordinal));
@@ -183,9 +184,9 @@ internal static partial class Program
         var sensitivity = tables.Single(t => t.FileName == "rule_sensitivity.csv");
         var full = WithholdingLadder.RuleFullDatabase(ladder);
         Check("HR1 ladder: the rule sensitivity table has both rules at every step, and the full-database check lists every part",
-            plan.Steps.All(step => new[] { "no minimum", "minimum 7 residues" }.All(rule => sensitivity.Rows.Count(r =>
+            plan.Steps.All(step => new[] { "old", "HR1", "HR1+A" }.All(rule => sensitivity.Rows.Count(r =>
                 r[0] == step.Index.ToString(System.Globalization.CultureInfo.InvariantCulture) && r[2] == rule && r[4] == "") == 1))
-            && sensitivity.Rows.Any(r => r[0] == "1" && r[2] == "minimum 7 residues" && r[4] == "1")
+            && sensitivity.Rows.Any(r => r[0] == "1" && r[2] == "HR1" && r[4] == "1")
             && full.Count > 0 && full.All(s => double.IsFinite(s.ChangePoints))
             && tables.Any(t => t.FileName == "rule_full_database.csv"),
             string.Join(" | ", sensitivity.Rows.Take(4).Select(r => string.Join(",", r))));

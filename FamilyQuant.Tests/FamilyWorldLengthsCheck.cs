@@ -60,12 +60,12 @@ namespace FamilyQuant.Tests
 
             var watch = Stopwatch.StartNew();
             FamilyWorldSummary every = (worldPath == null
-                ? FamilyWorldAnalysis.FromStoredWorld(quant, curation, manifest.SpectrumComparisonRows)
+                ? FamilyWorldAnalysis.FromStoredWorld(quant, curation, manifest.SpectrumComparisonRows, manifest: manifest)
                 : FamilyWorldAnalysis.Run(quant, curation, manifest.SpectrumComparisonRows, world, snapshot.Release,
-                    lengths: FamilyWorldOptions.LengthChoices)).Summary;
+                    lengths: FamilyWorldOptions.LengthChoices, manifest: manifest)).Summary;
             double everySeconds = watch.Elapsed.TotalSeconds;
             watch.Restart();
-            FamilyWorldSummary single = FamilyWorldAnalysis.Run(quant, curation, manifest.SpectrumComparisonRows, world, snapshot.Release).Summary;
+            FamilyWorldSummary single = FamilyWorldAnalysis.Run(quant, curation, manifest.SpectrumComparisonRows, world, snapshot.Release, manifest: manifest).Summary;
             double singleSeconds = watch.Elapsed.TotalSeconds;
             Console.WriteLine("        every length 7 to 15 from one search: " + Seconds(everySeconds) + "; the default length alone, as before B10: " + Seconds(singleSeconds));
 
@@ -101,7 +101,7 @@ namespace FamilyQuant.Tests
             var direct = new List<FamilyWorldAnalysisResult>();
             foreach (int length in FamilyWorldOptions.LengthChoices)
                 direct.Add(FamilyWorldAnalysis.Run(quant, curation, manifest.SpectrumComparisonRows, world, snapshot.Release,
-                    options: new FamilyWorldOptions { MinimumTagLength = length }));
+                    options: new FamilyWorldOptions { MinimumTagLength = length }, manifest: manifest));
             double directSeconds = watch.Elapsed.TotalSeconds;
             Console.WriteLine("        the nine lengths searched one by one: " + Seconds(directSeconds));
             check("family world lengths: each length's table from one search equals an analysis searched at that length alone",

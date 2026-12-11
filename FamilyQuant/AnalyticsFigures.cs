@@ -151,7 +151,7 @@ namespace FamilyQuant
 
             FamilyEnvelopeQuantResult? families = curation == null
                 ? null
-                : FamilyEnvelopeQuant.BuildFromCuration(rowList, curation);
+                : FamilyEnvelopeQuant.BuildFromCuration(rowList, curation, Homology.HomologyDefaults.ForStoredMapping(manifest?.FamilyMapping));
 
             return Save(data, families, folder, topN, asPercentOfTotal,
                         ChartImageExporter.DefaultLayoutWidth, ChartImageExporter.DefaultLayoutHeight,

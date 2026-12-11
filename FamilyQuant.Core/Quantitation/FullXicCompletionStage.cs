@@ -56,7 +56,9 @@ namespace FamilyQuant
                         familyCache, mappingOptions, cancellationToken: operation?.CancellationToken ?? default, operation: operation);
                     familyAttribution = FamilyEnvelopeQuant.AttributeHits(familyHits, options.FamilyCuration);
                     manifest.FamilyMapping = FamilyEnvelopeQuant.ProvenanceForScience(options.FamilyCuration,
-                        familyAttribution.IdentityThreshold, mappingOptions.Science, mappingOptions.MinimumHomologyLength);
+                        familyAttribution.IdentityThreshold, mappingOptions.Science, mappingOptions.MinimumHomologyLength,
+                        shortWindowEvidence: mappingOptions.ShortWindowEvidence,
+                        sharedDomainAttribution: mappingOptions.SharedDomainAttribution, sharedDomainCoverage: familyAttribution.SharedDomainAudit);
                     result.Notes.Add((mappingOptions.Science?.AnyEnabled == true
                         ? "Spectrum-table family attribution: retained User families under the recorded mapping policy at "
                         : "Spectrum-table family attribution: every matching User family at ") +

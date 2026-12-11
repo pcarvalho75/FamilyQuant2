@@ -31,7 +31,7 @@ internal static partial class Program
 
     private sealed class PositionHandler : HttpMessageHandler
     {
-        public bool FailInterPro, CancelInterPro;
+        public bool FailInterPro, CancelInterPro, OmitInterProRelease;
         public string? Next;
         public int PositionCalls;
         public string InterProReply = PositionInterProReply;
@@ -54,7 +54,8 @@ internal static partial class Program
                 Content = new StringContent(metadata ? MetadataReply : interpro ? InterProReply.Replace("\"next\":null", "\"next\":" + JsonSerializer.Serialize(PositionCalls == 1 ? Next : null), StringComparison.Ordinal)
                     .Replace("\"count\":1", "\"count\":" + (Next == null ? "1" : "2"), StringComparison.Ordinal) : UniProtReply),
             };
-            response.Headers.Add(interpro ? "InterPro-Version" : "x-uniprot-release", interpro ? PositionRelease?.Invoke(metadata, PositionCalls) ?? "101.0" : "2026_03");
+            if (!interpro || !OmitInterProRelease)
+                response.Headers.Add(interpro ? "InterPro-Version" : "x-uniprot-release", interpro ? PositionRelease?.Invoke(metadata, PositionCalls) ?? "101.0" : "2026_03");
             return Task.FromResult(response);
         }
     }
@@ -126,6 +127,18 @@ internal static partial class Program
         using var changedRelease = new PositionHandler { PositionRelease = (metadata, _) => metadata ? "101.0" : "102.0" };
         Check("J4a: an InterPro release change is refused", Throws<InvalidDataException>(() => EvidenceFetcher.FetchAsync(
             PositionFile(), changedRelease, positionAccessions: new[] { "P00001" }).GetAwaiter().GetResult()));
+        using var noRelease = new PositionHandler { OmitInterProRelease = true };
+        var dated = PositionFile();
+        EvidenceFetcher.FetchAsync(dated, noRelease, positionAccessions: new[] { "P00001" }).GetAwaiter().GetResult();
+        var datedSource = dated.MyExtendedFastaItems[0].Evidence!.Positions!.DomainSource!;
+        Check("LX1 positions without a reported release retain dates, endpoints and hashes rather than inventing a release",
+            datedSource.Release == "" && datedSource.RetrievedAtUtc > DateTimeOffset.UnixEpoch
+            && datedSource.Responses.Count == 2 && datedSource.Responses.All(r => r.ReportedRelease == null
+                && r.RetrievedAtUtc > DateTimeOffset.UnixEpoch && r.Url.StartsWith("https://www.ebi.ac.uk/", StringComparison.Ordinal) && r.Sha256.Length == 64));
+        string datedPath = Path.Combine(workDir, "dated-positions.fqproj");
+        ProjectStore.WriteFqproj(datedPath, dated, Array.Empty<QuantRow>(), new());
+        Check("LX1 dated position receipts reopen without network or a made-up release", JsonSerializer.Serialize(dated.MyExtendedFastaItems[0].Evidence!.Positions)
+            == JsonSerializer.Serialize(ProjectStore.ReadFqproj(datedPath).fcf.MyExtendedFastaItems[0].Evidence!.Positions));
         var concurrentEdit = PositionFile();
         using var editHandler = new PositionHandler { DuringPosition = () => concurrentEdit.MyExtendedFastaItems[0].Sequence = "ACDEFGHIKA" };
         Check("J4a: a local sequence edit during the remote fetch refuses the stale commit", Throws<InvalidDataException>(() => EvidenceFetcher.FetchAsync(
