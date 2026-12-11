@@ -20,6 +20,10 @@ public sealed record PeptideSharingPublicationRow(IReadOnlyList<int> FamilyIds, 
 /// and the shared publication writer. The study and its numeric tables are never changed.</summary>
 public static class PeptideSharingPublication
 {
+    public const string OverallProteinColour = "#17365D";
+    public const string SharedResidualColour = "#D55E00";
+    public const string UnattributedResidualColour = "#B8B8B8";
+    public const string ContaminantResidualColour = "#4D4D4D";
     private const string Basis = "PSM only";
     private sealed record Statistic(double? Mean, double? Sd, int Count);
 
@@ -143,7 +147,7 @@ public static class PeptideSharingPublication
         double rowTop = bTop + (wide ? 32 : 42), chartBottom = rowTop + rowHeights.Sum();
         figure.SetHeightPoints(chartBottom + 41);
         figure.RegisterStudy("study", study);
-        string muted = FamilyColours.PublicationMuted, accent = FamilyColours.Palette[0], additional = Tint(accent);
+        string muted = FamilyColours.PublicationMuted, accent = OverallProteinColour, additional = Tint(accent);
         void Rect(double x, double y, double w, double h, string fill, string stroke = "none", double line = .5)
         {
             if (w <= 0) return;
@@ -169,9 +173,9 @@ public static class PeptideSharingPublication
         figure.Text(margin, 14, "A", 10);
         double overallX = barX, overallWidth = width - margin - overallX - (wide ? 30 : 25);
         var segments = new[] { (pu.Mean.Value, accent), (extra.Mean ?? 0, additional),
-            (shared.Mean ?? 0, FamilyColours.Neutral("shared between families")),
-            (unattributed.Mean ?? 0, FamilyColours.Neutral("unattributed")),
-            (contaminants.Mean ?? 0, FamilyColours.Neutral("contaminants")) }
+            (shared.Mean ?? 0, SharedResidualColour),
+            (unattributed.Mean ?? 0, UnattributedResidualColour),
+            (contaminants.Mean ?? 0, ContaminantResidualColour) }
             .Concat(conflictPercent > 0 ? new[] { (conflictPercent, FamilyColours.Neutral("others")) } : Array.Empty<(double, string)>()).ToArray();
         string[] segmentNames = { "Protein-unique", "Family-only increment", "Shared between families", "Unattributed", "Contaminants", "Assignment conflicts" };
         var segmentStats = new[] { pu, extra, shared, unattributed, contaminants }
@@ -207,7 +211,7 @@ public static class PeptideSharingPublication
         {
             double y = 53 + rule * 32, x = overallX;
             const double height = 24;
-            figure.Text(margin, y - 3, rule == 0 ? "Protein-unique" : "Family-unique", font);
+            figure.Text(margin, y + height / 2 + font / 3, rule == 0 ? "Protein-unique" : "Family-unique", font);
             for (int i = 0; i < segments.Length; i++)
             {
                 var segment = segments[i]; double w = segment.Item1 / 100 * overallWidth;
@@ -215,7 +219,15 @@ public static class PeptideSharingPublication
                     "%", "segments", "[" + i + "].Mean", segmentStats[i].Sd, segmentStats[i].Count, "sample SD (caption)"));
                 bool uncredited = rule == 0 && i == 1;
                 if (uncredited) Discarded(x, y, w, height);
-                else Rect(x, y, w, height, segment.Item2);
+                else
+                {
+                    Rect(x, y, w, height, segment.Item2);
+                    if (w > 0)
+                    {
+                        figure.TagLastAttribute("data-overall-rule", rule == 0 ? "Protein-unique" : "Family-unique");
+                        figure.TagLastAttribute("data-overall-segment", segmentNames[i]);
+                    }
+                }
                 if (uncredited && w > 0)
                 {
                     string[] labels = w >= 80 ? new[] { Whole(segment.Item1) + " discarded:", "shared among proteins" }
@@ -327,21 +339,17 @@ public static class PeptideSharingPublication
     public static string Caption(PeptideSharingResult study, FamilyClusterFile project)
     {
         int n = Overall(study, "Family-unique").Runs.Count(r => r.Fraction.HasValue);
-        return "Protein-unique against family-unique signal. PSM-only base: the measured isotope-envelope ion current of identified peptide representatives, "
-            + "one representative per run, peptidoform and charge. Protein-unique credit requires exact containment in one database protein with I/L folded and " + SequenceLabels.DecoyPrefix + " decoys excluded. "
-            + "Family-unique is FamilyQuant's credited rule: the peptide reaches one noncontaminant, nonconflicted family. Contaminant-only families remain separate. Singleton assignment-conflict credit is reported as assignment conflicts, never as an ordinary family or Others and never as protein-unique or family-unique credit. Multiple-family candidates remain shared, including candidates reaching a conflict slot. "
-            + "A: the two 100% bars compare the rules. Protein-unique signal is solid; the family-only increment is hatched grey as discarded under protein-unique and filled under family-unique. "
-            + "Shared-between-families, unattributed, contaminant and any assignment-conflict signal use fixed neutral colours and direct leader labels above the top bar. Segment labels use whole percentages. "
-            + "The caption readings below are means ± sample SD over n = " + n.ToString(CultureInfo.InvariantCulture) + " available runs, with one decimal; sample SD uses n-1 and is NA below two runs. SD below 0.05 percentage points prints <0.1. "
-            + "The family-only SD is computed from each run's family-unique minus protein-unique fraction, not by subtracting SDs. "
-            + "B: families follow the canonical report headline at its " + (100 * (project.ReportThreshold ?? FamilyReportThreshold.DefaultThreshold)).ToString("0.###", CultureInfo.InvariantCulture)
-            + "% threshold and panel decisions, with a further figure-only cutoff above 1% mean family-unique signal on the PSM-only base, ordered by family-unique share. Each pale bar is family-unique; its solid part is protein-unique. "
-            + "The right readings are protein-unique / family-unique percentages of the same base, then their ratio as a whole percentage (ratio of the two unrounded means). Ranked-family ratios use primary ink. "
-            + "Only duplicate labels carry an ID. Panel abbreviations are used when available. Values below 0.05% print < 0.1, without E notation. "
-            + "Others contains the report's Others families and ranked families at or below the 1% display cutoff; at 85 mm it also includes eligible families beyond the top eight. Excluded and conflicting report groups are not relabelled as Others. The full report threshold and study are unchanged. "
-            + "Family colours are stored on the project and remain fixed across figures. Arial numerals are tabular; text is regular weight. "
-            + "The full per-family table, exact fractions, per-run values and uncertainty are in the report and native CSV/workbook.\n\nOverall means ± sample SD (%; SD in percentage points):\n"
-            + StatisticsCaption(study) + "\n";
+        string statistics = StatisticsCaption(study).Replace("Protein-unique:", "PU:", StringComparison.Ordinal)
+            .Replace("Family-unique:", "FU:", StringComparison.Ordinal).Replace("Family-only increment:", "FU-PU:", StringComparison.Ordinal)
+            .Replace("Shared between families:", "Shared:", StringComparison.Ordinal).Replace("Assignment conflicts:", "Conflicts:", StringComparison.Ordinal)
+            .Replace("\n", "; ", StringComparison.Ordinal);
+        return "Percentages of identified-peptide ion current (PSM-only base), one representative per run/peptidoform/charge. "
+            + "PU/FU: protein-/family-unique. PU needs one exact protein (I/L folded; " + SequenceLabels.DecoyPrefix + " decoys excluded); FU one noncontaminant, nonconflicted family. "
+            + "Assignment conflicts: never as an ordinary family or Others. A: closure; hatching is FU-PU discarded by PU. "
+            + "B: PU within FU; right: mean shares, then their ratio. Report-eligible families above 1% are shown; Others pools remaining eligible families (after eight at 85 mm). "
+            + "n = " + n.ToString(CultureInfo.InvariantCulture) + " available runs; means ± sample SD; sample SD uses n-1, NA below two runs. "
+            + "FU-PU SD uses paired differences; SD <0.05 pp prints <0.1. The full per-family table/uncertainty: native CSV/workbook.\n"
+            + statistics + "\n";
     }
 
     public static IReadOnlyList<PublicationFigureFiles> Write(PeptideSharingResult study, FamilyClusterFile project, string directory,
