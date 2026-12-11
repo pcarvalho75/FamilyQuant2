@@ -32,7 +32,7 @@ internal static partial class Program
             !svg.Elements().Any(element => element.Attribute("data-plot-role")?.Value.StartsWith("variant-", StringComparison.Ordinal) == true)
             && svg.Elements().Any(element => element.Value == "Family 1†"));
         Check("PF3 FamilyQuant subtitle names the actual rescaled common set",
-            svg.Elements().Any(element => element.Attribute("data-method-subtitle")?.Value == "Rescaled to the 7 families in common"));
+            svg.Elements().Any(element => element.Attribute("data-method-subtitle")?.Value == "Rescaled to the 7 families common to all three"));
         Check("PF3 reference citations use uniform metadata-derived author-year labels with Unicode intact",
             svg.Elements().Any(element => element.Attribute("data-citation") != null && element.Value == "Díaz-Example et al. 2018")
             && svg.Elements().Any(element => element.Attribute("data-citation") != null && element.Value == "Reader et al. 2019"));
@@ -76,6 +76,62 @@ internal static partial class Program
         Check("S8 caption preserves the native unavailable-rho reason below three families",
             ReferenceComparisonFigure.Build(new[] { smallResult }, colours, variants: new[] { smallVariant }, allVariants: true)
                 .Caption.Contains("rho not computed (n < 3), n = 2", StringComparison.Ordinal));
+        fixture.Reference.Variants.Add(new() { Id = "no-change", Name = "Coverage included", Reason = "Synthetic zero-signal candidate",
+            Mappings = new(StringComparer.Ordinal) { ["Unmapped"] = "user:8" } });
+        var noChange = ReferenceComparisonStudy.Compare(ReferenceComparisonStudy.Expand(fixture.Reference)[2], fixture.Headline);
+        var suppressed = ReferenceComparisonFigure.Build(comparisons, colours, variants: new[] { variant, noChange }, allVariants: true);
+        var suppressedSvg = XElement.Parse(suppressed.Scene.BuildSvg());
+        Check("S8b identical native comparison is not drawn as a mapping subrow",
+            !suppressedSvg.Elements().Any(element => element.Attribute("data-variant-label")?.Value == noChange.Reference.Id)
+            && suppressedSvg.Elements().Any(element => element.Attribute("data-variant-label")?.Value == variant.Reference.Id));
+        Check("S8b unchanged variants remain in exact source and workbook table records",
+            suppressed.Variants.Count == 2 && suppressed.ThreeProfileTable.Rows.Any(row => row[0] == noChange.Reference.Name));
+        Check("S8b caption explains an unchanged comparison from its data",
+            suppressed.Caption.Contains("unchanged", StringComparison.OrdinalIgnoreCase));
+        var metricChanged = noChange with { Rho = noChange.Rho - .01 };
+        Check("S8b a changed pairwise metric prevents display suppression even with equal profiles",
+            XElement.Parse(ReferenceComparisonFigure.Build(comparisons, colours, variants: new[] { metricChanged }, allVariants: true).Scene.BuildSvg())
+                .Elements().Any(element => element.Attribute("data-variant-label")?.Value == metricChanged.Reference.Id));
+        var percentChanged = noChange with { Families = noChange.Families.Select((family, index) => index == 0
+            ? family with { ReferencePercent = family.ReferencePercent + 1e-10 } : family).ToArray() };
+        Check("S8b exact percentage changes cannot be hidden by equal printed rounding",
+            XElement.Parse(ReferenceComparisonFigure.Build(comparisons, colours, variants: new[] { percentChanged }, allVariants: true).Scene.BuildSvg())
+                .Elements().Any(element => element.Attribute("data-variant-label")?.Value == percentChanged.Reference.Id));
+
+        var extraHeadline = fixture.Headline.Select(value => value.Key == "user:8" ? value with { HeadlinePercent = 6, Label = "Extra" } : value).ToArray();
+        var extraPrimary = ReferenceComparisonStudy.Compare(fixture.Reference, extraHeadline);
+        var extraSecond = ReferenceFixture().Reference; extraSecond.Id = "extra-second";
+        extraSecond.Rows.Single(row => row.FamilyKey == "user:8").FamilyKey = null;
+        var extraDrawing = ReferenceComparisonFigure.Build(new[] { extraPrimary, ReferenceComparisonStudy.Compare(extraSecond, extraHeadline) }, colours);
+        var extraSvg = XElement.Parse(extraDrawing.Scene.BuildSvg());
+        Check("S8b subtitle states the all-three common-family count",
+            extraSvg.Elements().Any(element => element.Attribute("data-method-subtitle")?.Value == "Rescaled to the 7 families common to all three"));
+        Check("S8b centre identifies extra native pairwise families after its n",
+            extraSvg.Elements().Any(element => element.Value.Contains("n = 8", StringComparison.Ordinal) && element.Value.Contains("adds Extra", StringComparison.Ordinal)));
+        Check("S8b caption explains pairwise bases with the largest native rescaling difference",
+            extraDrawing.Caption.Contains("per pair", StringComparison.Ordinal) && extraDrawing.Caption.Contains("adds Extra", StringComparison.Ordinal)
+            && extraDrawing.Caption.Contains("30.0 drawn", StringComparison.Ordinal) && extraDrawing.Caption.Contains("28.3 pairwise", StringComparison.Ordinal));
+        var widePair = new ReferenceComposition { Id = "wide-pair", Name = "Synthetic comparison", Rows = new()
+        {
+            new() { Label = "A", Percent = 60, FamilyKey = "user:1" }, new() { Label = "B", Percent = 40, FamilyKey = "user:2" },
+            new() { Label = "C", Percent = 100 },
+        }, Variants = new() { new() { Id = "extended", Name = "Extended mapping", Reason = "Synthetic additional positive family",
+            Mappings = new() { ["C"] = "user:3" } } } };
+        var threeValues = new[] { new ReferenceFamilyValue("user:1", "A", 60), new ReferenceFamilyValue("user:2", "B", 40), new ReferenceFamilyValue("user:3", "C", 20) };
+        var wideExpanded = ReferenceComparisonStudy.Expand(widePair);
+        var wideDefault = ReferenceComparisonStudy.Compare(wideExpanded[0], threeValues);
+        var wideVariant = ReferenceComparisonStudy.Compare(wideExpanded[1], threeValues);
+        var otherPair = new ReferenceComposition { Id = "other-wide", Name = "Other synthetic comparison", Rows = new()
+        { new() { Label = "A", Percent = 50, FamilyKey = "user:1" }, new() { Label = "B", Percent = 50, FamilyKey = "user:2" } } };
+        Check("S8b supplement largest difference includes displayed variant views",
+            ReferenceComparisonFigure.Build(new[] { wideDefault, ReferenceComparisonStudy.Compare(otherPair, threeValues) }, colours,
+                variants: new[] { wideVariant }, allVariants: true).Caption.Contains("60.0 drawn, 30.0 pairwise", StringComparison.Ordinal));
+        foreach (var size in new[] { PublicationSize.DoubleColumn, PublicationSize.SingleColumn })
+        {
+            var extraGeometry = PublicationFigureGeometry.Check(ReferenceComparisonFigure.Build(new[] { extraPrimary,
+                ReferenceComparisonStudy.Compare(extraSecond, extraHeadline) }, colours, size).Scene);
+            Check("S8b added-family centre geometry " + size, extraGeometry.IsValid, string.Join("; ", extraGeometry.Lines));
+        }
         Check("PF3 primary and all-variants views share identical numeric input and comparison rows",
             JsonSerializer.Serialize(drawing.Inputs.Rows) == JsonSerializer.Serialize(supplement.Inputs.Rows)
             && JsonSerializer.Serialize(drawing.ThreeProfileTable.Rows) == JsonSerializer.Serialize(supplement.ThreeProfileTable.Rows));
