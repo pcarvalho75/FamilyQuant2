@@ -24,6 +24,11 @@ public static class PanelEvidenceHelp
             + "Without a scope annotation, compatible observed domains are also required, with no conflicting domain evidence.\n\n"
             + "A protein without qualifying evidence stays outside panel families. There is no domain-only fallback. "
             + "Excluded rows stay outside; merged rows follow the user's target key. Quantify and Report under others remain distinct panel decisions. "
-            + "Review proposals before applying. One locked, undoable transaction stores grouping and link choices; the saved recipe reproduces them offline.";
+            + "Review proposals before applying. One locked, undoable transaction stores grouping and link choices; the saved recipe reproduces them offline.\n\n"
+            + "Curation leave-one-out checks a copy of a saved project against its stored reviewed source annotations and family list, using the recorded grouping options. "
+            + "It hides each protein's source family and excludes its entry and isoforms from training. Counts include right, wrong, abstained and unscorable answers; "
+            + "a shared Pfam domain marks a wrong answer for interpretation without changing its outcome. When recorded quantitation can be attributed to one protein, "
+            + "the check also reports signal-weighted fractions and that protein's share of its family's family-unique signal. Ambiguous signal is not split; "
+            + "proteins with no attributable signal are stated explicitly. CSV tables and a workbook give the same readings. This is agreement with stored curation, not an independent biological truth test.";
     }
 }

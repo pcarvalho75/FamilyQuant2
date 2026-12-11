@@ -54,7 +54,7 @@ public sealed class PanelDraftDifference
 public static class PanelEvidenceValidation
 {
     public static PanelLeaveOneOutResult LeaveOneOut(FamilyClusterFile file, EvidenceClassificationOptions options,
-        NeighbourSearch search, Action<int, int>? progress = null)
+        NeighbourSearch search, Action<int, int>? progress = null, bool perProtein = false)
     {
         var panel = file.FamilyPanel ?? throw new InvalidOperationException("A panel is required.");
         var references = PanelEvidenceClassifier.References(file, options);
@@ -64,14 +64,18 @@ public static class PanelEvidenceValidation
         var full = new PanelEvidenceClassifier.ClassificationContext(panel, PanelEvidenceClassifier.BuildLinks(panel, references, options));
         var reviewed = file.MyExtendedFastaItems.Select((p, i) => (Protein: p, Index: i))
             .Where(r => !NearestReviewed.IsDecoy(r.Protein) && !SequenceLabels.IsContaminant(r.Protein.SequenceIdentifier)
-                && r.Protein.Evidence?.Reviewed == true && EvidenceClassifier.IsInScope(r.Protein.Evidence, options.ScopeTerms)).ToArray();
+                && r.Protein.Evidence?.Reviewed == true && (perProtein || EvidenceClassifier.IsInScope(r.Protein.Evidence, options.ScopeTerms))).ToArray();
+        // The historical audit reports one entry. The curation command tests every protein sequence,
+        // including isoforms, while withholding the entire entry from each fold's reference support.
         var entries = reviewed.GroupBy(r => Entry(r.Protein), StringComparer.Ordinal).ToArray();
+        var byEntry = entries.ToDictionary(entry => entry.Key, StringComparer.Ordinal);
+        var queries = perProtein ? reviewed : entries.Select(entry => entry.First()).ToArray();
         var neighbours = search.ByQuery();
         var rows = new List<PanelLeaveOneOutRow>();
-        for (int position = 0; position < entries.Length; position++)
+        for (int position = 0; position < queries.Length; position++)
         {
-            var query = entries[position].First();
-            var own = entries[position].SelectMany(r => new[] { NearestReviewed.EntryAccession(r.Protein.SequenceIdentifier),
+            var query = queries[position];
+            var own = byEntry[Entry(query.Protein)].SelectMany(r => new[] { NearestReviewed.EntryAccession(r.Protein.SequenceIdentifier),
                     NearestReviewed.EntryAccession(r.Protein.Evidence?.Accession) }).Where(s => s.Length > 0).ToHashSet(StringComparer.Ordinal);
             bool IsOwn(NeighbourReference r) => own.Contains(NearestReviewed.EntryAccession(r.Accession))
                 || own.Contains(NearestReviewed.EntryAccession(r.Identifier))
@@ -95,7 +99,7 @@ public static class PanelEvidenceValidation
                 Outcome = !known ? PanelLeaveOneOutOutcome.Unscorable : predicted == expected.Family ? PanelLeaveOneOutOutcome.Right
                     : predicted == null ? PanelLeaveOneOutOutcome.Abstained : PanelLeaveOneOutOutcome.Wrong,
             });
-            progress?.Invoke(position + 1, entries.Length);
+            progress?.Invoke(position + 1, queries.Length);
         }
         return new() { ReviewedProteins = reviewed.Length, Rows = rows };
     }

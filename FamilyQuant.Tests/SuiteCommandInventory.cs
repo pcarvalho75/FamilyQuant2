@@ -8,6 +8,8 @@ internal static class SuiteCommandInventory
 {
     internal static IReadOnlyList<SuiteCommandRule> Entries { get; } =
     [
+        SuiteCommandRule.Covered("--test-curation-leave-one-out", "FamilyQuant.Tests.Program.CurationLeaveOneOutTests(System.String)"),
+        SuiteCommandRule.Excluded("--curation-leave-one-out", "Copy-only selected-project producer; CurationLeaveOneOutTests exercises the native route with stored synthetic evidence and quantitation in DefaultSuite."),
         SuiteCommandRule.Covered("--test-html-ring-remainder-display", "FamilyQuant.Tests.Program.HtmlRingRemainderDisplayTests(System.String)"),
         SuiteCommandRule.Covered("--test-signal-base-names", "FamilyQuant.Tests.Program.SignalBaseNameTests(System.String)"),
         SuiteCommandRule.Covered("--test-review-nonempty-tabs", "FamilyQuant.Tests.Program.ReviewNonemptyTabTests(System.String)"),
