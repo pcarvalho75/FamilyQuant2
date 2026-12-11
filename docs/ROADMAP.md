@@ -1,23 +1,25 @@
 # FamilyQuant 2.0 roadmap (remaining work only)
 
-Version 24, 2026-12-10 15:00 (Pacific), no release. Theme: the analyses the manuscript needs, built as FamilyQuant features (reference comparison, protein-unique against family-unique signal, a withholding ladder) and the paper's benchmark on 2.1.20.
+Version 25, 2026-12-10 21:53 (Pacific), release 2.1.21 staged, then published on Paulo's word. Theme: finish the homology leak fix, freeze 2.1.21, run the canonical benchmark under both Rule B scopes, and hand the manuscript its [V] set and figures.
 Finished rows leave this file and go to `docs/ROADMAP-archive.md`; the needle restarts at zero with each version.
 
-Version 23 delivered 19 of 20 steps, now in the archive: 2.1.20 (contaminant-only families in one row, Save families as (.fcf), From TIC to families, five base names, the TIC remainder split, log-log diversity; CT3, CT4). Its last open step, AP5, is carried here.
+Version 24 delivered 20 of 31 steps, now in the archive: the reference comparison with its palette and geometry gate (RC1a to RC1-geo), protein-unique against family-unique (PU1), the withholding ladder with its leak table (KO1, KO1-leak), terminal markers (NT1), the homology minimum (HR1), curation by evidence (CF1, VES1, CA1), leave-one-out (LO1), and the manuscript's methods and acquisition checks (MC1, MC2, ACQ). ENV1 is folded into SEAM1. RC2, PU2 and KO2 become small steps of the canonical run.
 
 ## The goal, in Paulo's and Ana's words
 
 - Paulo, 12-10, relayed by the manuscript session: "Yes, build them" (the three analyses below, as FamilyQuant features).
 - The manuscript session, 12-10: every reviewer critique resolved, the abstract's numbers from FamilyQuant itself, on one stated base that closes to 100%.
+- Paulo, 12-10: "great, so lets fix this and make it a point in the paper" (the homology leak, D154); "Yes, Swiss-Prot set"; "i approve all your decisions that are waiting for me"; "I authorize lifting the data rule" (D159).
+- Paulo, 12-10 21:53: "please clean the green boxes that are already complete and reset the needle and update the roadmap to reflect evey little step in the graph to the completion and revise it for and adjustment necessary for optimal performance and best results... cut any requirred fat" (this version).
 
 ## Rules every worker follows
 
 1. **Only the program makes results.** Python may investigate or check a number, never make one that reaches a person.
 2. **No exception lists.** No family, protein, Pfam or keyword literal in a rule; evidence and data decide, and what a user chooses is stored in the project. Nothing the user sees names an organism, a venom, a toxin or a sample's numbers (D21; the suite tests it). Protein family and domain names (for example serum albumin, whey acidic protein domain) are protein names, not samples (desk ruling 11-06 on Z12p2c).
 3. **No function is lost.** The feature ledger is the contract: only Paulo can drop a row. A rename keeps the function; a ledger row that pins an old name is mapped in the ledger's "Added contracts after the frozen source" section, never edited to make a check pass.
-4. **Numbers stay equal unless a step says otherwise.** In this version no step changes a stored quantity, a family assignment or any existing report number: RC1, PU1 and KO1 add new studies beside them.
+4. **Numbers stay equal unless a step says otherwise.** In this version LX1 changes homology credits by design (D154), measured under both Rule B scopes (D160); BM1c moves sister families by D156; every other step leaves stored quantities unchanged.
 5. **Deployable at every merge.** One step per commit, with its test; tests go into DefaultSuite. Builders run focused checks; the desk runs the whole suite once per release (D61 mode).
-6. **A step counts as done when the reviewer approves it** (Paulo, 11-05 13:41: "many approvals and no green boxes?"). Each release still ships only after its own full suite (RL11 in this version) is green on the merged commit; a suite failure reopens the step it points to until the fix is approved.
+6. **A step counts as done when the reviewer approves it** (Paulo, 11-05 13:41: "many approvals and no green boxes?"). Each release still ships only after its own full suite (RL13c in this version) is green on the merged commit; a suite failure reopens the step it points to until the fix is approved.
 7. **A family panel is user data.** Ana's families, domains, subclasses and decisions live in her file and the project, never in code.
 8. **Never write inside `C:/Users/paulo/Desktop/AnaG`** except a delivery to `AnaG/Bjararaca/Relatorio` on Paulo's word.
 9. **The code repository stays private.** Releases go out as a Setup.exe and a zip on the public releases-only repository (D31, D32).
@@ -28,20 +30,21 @@ Version 23 delivered 19 of 20 steps, now in the archive: 2.1.20 (contaminant-onl
 
 ## The team
 
-| Name | Engine | Role in version 24 | Worktree |
+| Name | Engine | Role in version 25 | Worktree |
 |---|---|---|---|
-| Orchestrator | Claude, main session | Runs the benchmark on 2.1.20 (BM1) and each new study on it (RC2, PU2, KO2), routes reviews, merges, keeps this file and the board true, answers the manuscript session | |
-| FQRef (RF) | Sol 6.1 xhigh | RC1, compare with a published composition | `D:/FamilyQuant-wt/ref` |
-| FQUniq (UQ) | Sol 6.1 xhigh | PU1, protein-unique against family-unique signal | `D:/FamilyQuant-wt/unique` |
-| FQKnock (KN) | Opus 5.5 xhigh, Juliana's account | KO1, the withholding ladder (in-place knockout); may read the desk's benchmark copy (D121) | `D:/FamilyQuant-wt/knock` |
-| FQRevG (RG) | Grok 4.7 xhigh | Reviews and fixes small defects | launched with the first READY |
-| FQRevK (RK) | Kimi K3.1 Pro | Reviews the step Grok did not take | launched with the first READY |
+| Orchestrator | Claude, main session | Merges approved branches into fq/v2121-analyses, compiles the [V] set, keeps this file and the board true, answers the manuscript session | |
+| FQLoo (LO) | Sol 6.1 xhigh | LX1 integration: Rule A, Rule B merged, the D158 fallbacks, the D160 scope setting, KO1's rule sets | `D:/FamilyQuant-wt/loo` |
+| FQUniq (UQ) | Sol 6.1 xhigh | Freezes 2.1.21: release branch, notes, full suite, package (RL13 to RL13d) | `D:/FamilyQuant-wt/unique` |
+| FQConf (CJ) | Opus 5.5 xhigh, Juliana's account | Runs the canonical benchmark with its runner (BM1 to BM1e, RC2, PU2, KO2) | `D:/FamilyQuant-wt/conf` |
+| FQKnock (KN) | Opus 5.5 xhigh, Juliana's account | LX1 acceptance on the desk copy (LX1-bench) and Figure 1 from the screens (FIG1) | `D:/FamilyQuant-wt/knock` |
+| FQRevG (RG) | Grok 4.7 xhigh | Reviews Rule B (LX1-B-rev) and approves SEAM1 (SEAM1-rev) | `D:/FamilyQuant-wt/revg` |
+| FQRevK (RK) | Kimi K3.1 Pro | Fixes SEAM1 (text contrast, tied markers) and reviews the LX1 integration (LX1-rev) | `D:/FamilyQuant-wt/revk` |
 
-FQKnock may read the desk's copy of Ana's benchmark under `D:/FamilyQuant-data/out-desk/paper` (D121); every other worker sees code and synthetic data only.
+Any worker may read the collaborator's data (D159); nobody writes in AnaG. FQRef finished its lane in version 24 and has no step here.
 
 ## Design rules for the look (hard requirements)
 
-1. **No yellow or gold anywhere,** the focus ring included. One accent colour, for the primary action and selection only.
+1. **No yellow or gold anywhere on the program's screens,** the focus ring included. One accent colour, for the primary action and selection only. (Publication figure data colours follow D149.)
 2. **One surface family.** Every colour comes from a token.
 3. **Colour means status or nothing.**
 4. **One primary button per panel,** the others quiet.
@@ -51,42 +54,51 @@ FQKnock may read the desk's copy of Ana's benchmark under `D:/FamilyQuant-data/o
 
 ## Workstreams
 
-Every row is a small step with its own done-check. A step is done when a reviewer approves it (rule 6). Ids never change.
+Every row is a small step with its own done-check. A step is done when a reviewer approves it (rule 6), or for the desk's and Paulo's steps when its done-check is met. Ids never change.
 
-### W48 The paper's numbers and analyses (Orchestrator, FQRef, FQUniq, FQKnock)
+### W49 The homology leak fix (D154, D158, D160)
 
 | ID | Step | Diff | Hrs | Blocked by | Opens | Done-check | Worker | Status | Prog | Cred | ETA |
 |---|---|---|---|---|---|---|---|---|---|---|---|
-| BM1 | The canonical benchmark run (D147): on the staged 2.1.21 build (D152); the 11-03 project walked with her 38-family list, conflicts resolved by CF1, Quantify with her settings and the complete PEAKS export DeNovo_ALC-50percent (hashes recorded), export; then PU1, RC1, KO1 and LO1 on that project; numbers sent tagged [V] only from this run | M | 2.0 | RL13 | RC2, PU2, KO2 | Input hashes recorded; AnaG unchanged; every number traced to a FamilyQuant output; closure table lines for the CF1-moved proteins and for VES (D151); KO1 under both homology rules (D150) | Orchestrator | Orchestrator | 0 | 0 |  |
-| RC1a | Family colours and a publication figure writer, shared by RC1, PU1 and KO1 (D144): one fixed colour per family stored in the project, assigned once from the full-database ranking; SVG with PNG and PDF from the same drawing, 85 and 175 mm presets | M | 1.5 |  | RC1, PU1, KO1 | Colours stable across reopen and rankings; reviewer approves | RF | FQRef | 0 | 0 |  |
-| RC1a-2 | Palette revision and the colour guard: the first seven family colours mutually distinct (all 21 pairs, CIE76 before and after deuteranopia and protanopia simulation), no yellow or gold; FamilyColours recognised by the existing 'UI colors use tokens/palette' check, which RC1a broke (found by FQKnock) | L | 0.5 | RC1a | RC1, PU1, KO1 | Minimum pairwise distances reported; the colour guard passes; reviewer approves | RF | FQRef | 0 | 0 |  |
-| RC1a-3 | Second palette revision: the first seven family colours from seven different hue families (wine and dark red read alike at print size, found by the manuscript session); checked on a 3 mm swatch strip at 300 DPI and under protanopia and deuteranopia | L | 0.3 | RC1a-2 | RC1-fig | Distances reported; reviewer approves | RF | FQRef | 0 | 0 |  |
-| RC1 | Compare with a published composition: the user types a reference table (family, percent, citation) stored in the project and maps its rows to families; FamilyQuant rescales the families present in both to 100% and reports profile overlap (sum of minima), Spearman rho with n and per-family differences, in HTML, Word, workbook and CSV; a command for a reproducible run (D142) | M | 3.0 | RC1a | RC1-fig | Known-answer test fails first and passes; no existing number moves; reviewer approves | RF | FQRef | 0 | 0 |  |
-| RC1-fig | The comparison figure to the manuscript standard (D144): three donuts with the overlap and rho in their centres, a dot plot with FamilyQuant whiskers centred on the point, variant markers, value columns, caption.txt; reviewed by the manuscript session round by round | M | 1.5 | RC1, RC1a-3 | RC2 | The manuscript session accepts the render; reviewer approves the drawing logic | RF | FQRef | 0 | 0 |  |
-| RC2 | The desk runs RC1 on the benchmark with the two reference tables the manuscript session checked | L | 0.3 | RC1, BM1 |  | Results sent tagged [V] | Orchestrator | Orchestrator | 0 | 0 |  |
-| PU1 | Protein-unique against family-unique signal: per peptide representative, proteins and families reached; ion current kept under protein-unique only, family-unique, shared between families, unattributed and contaminants, overall and per family, per run with mean and SD, on PSM only (headline) and PSM and de novo (D140); fractions of identified peptides and their ion current matching more than one protein or family | M | 3.0 |  | PU2 | Known-answer test fails first and passes; family-unique plus shared plus unattributed plus contaminants equals the existing closure; reviewer approves | UQ | FQUniq | 0 | 0 |  |
-| PU1-fig | The protein-unique figure to the standard: panel A two 100% bars (42% against 97% on the test project), panel B nested per-family bars, caption.txt | M | 1.0 | PU1 | PU2 | The manuscript session accepts the render; reviewer approves | UQ | FQUniq | 0 | 0 |  |
-| PU2 | The desk runs PU1 on the benchmark | L | 0.3 | PU1, BM1 |  | Results sent tagged [V] | Orchestrator | Orchestrator | 0 | 0 |  |
-| KO1 | Withholding ladder, in-place knockout (D141): taxa withheld from attribution only at species, genus and subfamily from UniProt taxonomy, families frozen; identified peptides without a remaining protein go through the homology route; leak matrix per step in ion current, recovery per family by route, composition coherence; a command | H | 6.0 |  | KO2 | Known-answer test fails first and passes; a step that withholds nothing gives the identity; reviewer approves | KN | FQKnock | 0 | 0 |  |
-| KO1-fig | The ladder figures to the standard: recovery by step for the ranked families with an IQR band for the rest, and the leak matrix as a heat map, caption.txt | M | 1.0 | KO1 | KO2 | The manuscript session accepts the render; reviewer approves | KN | FQKnock | 0 | 0 |  |
-| KO2 | The desk runs KO1 on the benchmark | L | 0.5 | KO1, BM1 |  | Results sent tagged [V] | Orchestrator | Orchestrator | 0 | 0 |  |
-| FIG1 | Figure 1, the workflow, from FamilyQuant's own screens: one figure of the four steps (family building, evidence curation, Quantify, Results) rendered headlessly from the canonical project as real program output, 175 mm, with caption.txt; no hand-drawn data (D157) | M | 2.0 | BM1 |  | Figure and caption from the screens harness on the canonical project | FQKnock | Orchestrator | 0 | 0 |  |
-| ACQ | Acquisition settings read from run 01's RAW file (instrument method, scan filters and trailers, read-only with RawFileReader) and any PEAKS parameter files on this machine, sent verbatim to the manuscript session | S | 0.5 |  |  | Method text saved with the file's SHA-256 | FQKnock | Orchestrator | 0 | 0 |  |
-| NT1 | PatternLab's N-terminal marker "n[...]" read as residue N in DeNovoReconciler.NormalizeSequence (found by FQKnock on the benchmark: 3,152 of 12,784 identified sequences; nearly all identified keys no protein contains). Measure the effect on attribution, family shares and protein-unique counts first, then fix in one place with a failing test (D146) | M | 2.0 |  | BM1 | Measured effect posted; the fix changes only what the measurement predicts; reviewer approves | KN | FQKnock | 0 | 0 |  |
-| CF1 | Resolve panel assignment conflicts by FamilyQuant's evidence (D147): outside members of a family linked to a panel row move where the evidence proposal places them, through the program's own Apply code; a move log; proteins the evidence cannot decide are listed for Paulo, never moved | M | 3.0 |  | BM1 | Known-answer test fails first and passes; on the canonical project the conflicts before and after, moves and undecided counts are posted; reviewer approves | CJ | FQConf | 0 | 0 |  |
-| LO1 | Curation leave-one-out as a command: right, wrong, abstained and unscorable per class, shared-domain wrongs marked by Pfam overlap, counts and ion-current-weighted fractions | M | 2.0 |  | BM1 | Known-answer test fails first and passes; reviewer approves | LO | FQLoo | 0 | 0 |  |
-| ENV1 | The eight quick-suite checks that fail on this machine at ea4913f1 (offscreen proof windows, R4c, Y10 Help release, native update fixture, ledger receipt scan): diagnose and fix or document, so the release suite can pass | M | 2.0 |  | RL13 | The release suite passes, or each remaining failure is explained and approved by Paulo | FQUniq | Orchestrator | 0 | 0 |  |
-| SEAM1 | Integration seams on fq/v2121-analyses 02381403: PU1's figure against RC1a-3's writer (publication ink, font weights), the ui-colors literal in PeptideSharingPublication.cs, PU1 prefix handling through NT1's SequenceLabels, and the Results screen's Top N and Export check against RC1's Reference comparison button | S | 1.0 |  | BM1 | peptide-sharing, ui-colors and the two named big-suite checks pass; PU1 outputs byte-identical | FQRevK (fixer), FQRevG approves | Orchestrator | 0 | 0 |  |
-| HR1 | Identified-peptide homology rescue uses the same minimum length as the de novo homology route (D150): decode which setting that route applies, apply the same one, no new number; KO1 reports the ladder under the old and the new rule (PLA2 leak under each); the full-database composition moves no more than rounding | M | 2.0 |  | RL13 | Known-answer test; KO1 sensitivity row; full-database shares equal before and after within rounding on the desk copy | FQKnock | Orchestrator | 0 | 0 |  |
-| KO1-leak | The ladder writes a complete leak-detail table: every family leaking at least 1% to other families at any step, its full-database share, leak per step under both homology rules, destinations, the peptide representatives behind each leak (sequences and window lengths when 10 or fewer) and whether source and destination share a Pfam domain | M | 2.0 | HR1 | RL13 | Known-answer test; table written by the ladder; PLI 40433 explained on the desk copy | FQKnock | Orchestrator | 0 | 0 |  |
-| LX1 | Homology leak fix (D154): Rule A, a homology-only window lying at least 50% inside a Pfam domain carried by two or more curated families makes the peptide shared; Rule B, a minimum evidence for short windows calibrated by known answers on the repository test project only, then frozen; both rules on every homology credit, exact containment untouched; KO1 reports old, HR1 and HR1 + LX1 | L | 4.0 | HR1 | LX1-bench | Known-answer tests; frozen value and calibration curve recorded; provenance and legacy reopen | FQLoo | Orchestrator | 0 | 0 |  |
-| LX1-bench | LX1 acceptance on the desk benchmark copy under BOTH Rule B scopes (D160): full-database shares with every change reported (the 0.05 pp stop reports, it does not halt), FamilyWorld known-answer and decoy rates, KO1 leak per family under old, HR1, HR1 + LX1 identified-only and HR1 + LX1 all-routes with destinations, same-family recovery per step | M | 1.5 | LX1, KO1-leak | RL13 | Four checks reported; nothing past the stop threshold, or reported and decided | FQKnock | Orchestrator | 0 | 0 |  |
-| CA1 | Curation audit of sister families, then the approved rule (D156): every family outside the list rows that shares a row's Pfam domain or UniProt family is listed with members, domains, share, the row it resembles and why the walk did not place it; families FamilyQuant's own evidence flags as the same protein type join their row through the existing move code with every move logged; families marked different stay apart with their evidence | M | 2.0 | VES1 | RL13 | Known-answer tests for the audit and the apply; audit and moves run on the desk copy and reported; the BM1 runner gains the step | FQConf | Orchestrator | 0 | 0 |  |
-| VES1 | Follow the domain evidence for 40427 (VES) (D151): members, their domains and signal; consistent vespryn domain keeps them in the VES row with the overruled list row recorded, mixed evidence keeps VES out of the headline as its own closure line | S | 1.5 |  | RL13 | Members, domains and signal reported; outcome by the rule; any code change is general, with a test | FQConf | Orchestrator | 0 | 0 |  |
-| MC1 | Methods check, part 1: the manuscript draft's 48 statements about FamilyQuant's behaviour checked against the 2.1.21 integration code (OK, corrected with file:line, or not in code), sent to the manuscript session | M | 2.0 |  |  | 48 answers posted | FQLoo | Orchestrator | 0 | 0 |  |
-| MC2 | Methods check, part 2: the SEPro parameters stored in Bjararaca.sepr2, decoded read-only with System.Formats.Nrbf, and the [DATA] fields from the canonical project (releases, de novo export hashes, identification row count) | S | 1.0 | VES1 |  | Values posted with their source fields | FQConf | Orchestrator | 0 | 0 |  |
-| RC1-geo | The reference figure's no-hide geometry check runs on every export and gates the canonical run: a geometry line, nonzero exit on any collision (manuscript session's condition on approving RC1-fig5) | S | 1.0 |  | BM1 | A real-like near-collision at 85 mm is reported by the export | FQRef | Orchestrator | 0 | 0 |  |
-| RL13 | Stage 2.1.21 (D148, D152): merge every approved step, bump, notes, ledger refresh, full suite, package; BM1 runs on this staged build; publication only on Paulo's word | M | 2.0 | CF1, ENV1, SEAM1, RC1-geo, HR1, VES1, KO1-leak, LX1-bench, CA1 | BM1 | Suite line 0 failed; package checks pass; candidate staged | Orchestrator | Orchestrator | 0 | 0 |  |
+| LX1-B-rev | Grok reviews Rule B at 0d1ae575 (fq/v2121-lx1b): the identity gate of 0.89 for windows of 10 residues or fewer, the Swiss-Prot calibration selected on the homology subset, provenance, legacy off; re-runs the calibration from the committed public input | S | 0.7 |  | LX1-rev | APPROVED verdict; calibration re-run gives the same selection and hashes | FQRevG | Orchestrator | 0 | 0 |  |
+| LX1 | Integrate the leak fix on fq/v2121-lx1 (on f27d4b4c): Rule A (a homology-only window at least 50% inside a Pfam domain carried by two or more curated families becomes shared; domain positions' source recorded, targets without positions counted), Rule B merged (0d1ae575), the four D158 fallbacks through the stored mapping, the D160 scope setting (AllRoutes default, IdentifiedOnly override), KO1's seven rule sets, panel B before and after, captions | L | 2.5 |  | LX1-rev | READY LX1 with known-answer tests; Release 0 warnings | FQLoo | Orchestrator | 0 | 0 |  |
+| LX1-rev | Kimi reviews the LX1 integration: Rule A as stated, both scopes, the fallbacks, provenance and legacy, KO1's rule sets, the figures | M | 1.0 | LX1, LX1-B-rev, SEAM1 | LX1-merge | APPROVED verdict | FQRevK | Orchestrator | 0 | 0 |  |
+| LX1-merge | The desk merges LX1 into fq/v2121-analyses after SEAM1; build 0 warnings; focused tests (homology, ladder, sensitivity, resolve, sister audit, coverage) | S | 0.5 | LX1-rev, SEAM1-merge | LX1-bench, RL13, BM1 | Merge commit; focused tests 0 failed | Orchestrator | Orchestrator | 0 | 0 |  |
+| LX1-bench | LX1 acceptance on the desk benchmark copy under BOTH Rule B scopes (D160): full-database shares with every change reported (the 0.05 pp stop reports, it does not halt), FamilyWorld known-answer and decoy rates, KO1 leak per family under old, HR1, HR1 + LX1 identified-only and all-routes with destinations, same-family recovery per step | M | 1.5 | LX1-merge | LX1-scope | Four checks reported under both scopes | FQKnock | Orchestrator | 0 | 0 |  |
+| LX1-scope | Paulo decides Rule B's scope (D160) with LX1-bench's and BM1's numbers in hand: identified-only (the manuscript session's recommendation) or all routes (D154 as written) | L | 0.1 | LX1-bench | RL13-pub | Decision recorded in the roadmap | Paulo | Paulo | 0 | 0 |  |
+
+### W50 Integration seams (SEAM1, with ENV1 folded in)
+
+| ID | Step | Diff | Hrs | Blocked by | Opens | Done-check | Worker | Status | Prog | Cred | ETA |
+|---|---|---|---|---|---|---|---|---|---|---|---|
+| SEAM1 | Kimi fixes SEAM1-3 on fq/v2121-seam (with ENV1's commits and f27d4b4c merged): direct labels in a darkened text variant of each family colour (at least 4.5:1), one text grey, a contrast check over every text element of PU1, KO1 and RC1 at both widths; KO1 markers where families tie pass the geometry gate while real overlaps are still caught | M | 1.0 |  | SEAM1-rev | READY SEAM1-3 with the lowest contrast pair per figure; ladder, PU1, reference and colour tests pass | FQRevK | Orchestrator | 0 | 0 |  |
+| SEAM1-rev | Grok approves SEAM1 at SEAM1-3 under D153 (one ink, contrast at least 4.5:1 on every fill under text) | S | 0.7 | SEAM1 | SEAM1-merge | APPROVED verdict | FQRevG | Orchestrator | 0 | 0 |  |
+| SEAM1-merge | The desk merges SEAM1 into fq/v2121-analyses; quick suite 0 failed apart from the receipt check D155 skips | S | 0.7 | SEAM1-rev | LX1-merge | Merge commit; quick suite line | Orchestrator | Orchestrator | 0 | 0 |  |
+
+### W51 Freeze 2.1.21 (D148, D152, D155)
+
+| ID | Step | Diff | Hrs | Blocked by | Opens | Done-check | Worker | Status | Prog | Cred | ETA |
+|---|---|---|---|---|---|---|---|---|---|---|---|
+| RL13 | Release branch fq/v2121-release from the analyses tip after LX1-merge; bump all three version fields to 2.1.21 | S | 0.5 | LX1-merge | RL13b | Version 2.1.21 in the app, core and tests; build 0 warnings | FQUniq | Orchestrator | 0 | 0 |  |
+| RL13b | Release notes final from the desk draft (notes/RL13-release-notes-draft.md): Rule B's value 0.89 and its scope setting, the D155 receipt statement, every new command | S | 0.5 | RL13 | RL13c | RELEASE_NOTES.md section; no em or en dash | FQUniq | Orchestrator | 0 | 0 |  |
+| RL13c | Ledger refresh and the full suite on the release commit; the suite line states the receipt skip plainly (D155) | M | 1.5 | RL13b | RL13d | Full suite 0 failed apart from the stated receipt skip | FQUniq | Orchestrator | 0 | 0 |  |
+| RL13d | Package in test mode (Setup.exe and zip), package checks, staged under D:/FamilyQuant-data/release/2.1.21; nothing published | S | 0.7 | RL13c | BM1b | Package checks pass; hashes recorded | FQUniq | Orchestrator | 0 | 0 |  |
+| RL13-pub | Publish 2.1.21 on Paulo's word: flip the D160 default first if he chose identified-only and re-stage; publish the release page, README, merge to master | S | 0.5 | LX1-scope, BM1i |  | Release page live; digests match | Orchestrator | Paulo | 0 | 0 |  |
+
+### W52 The canonical benchmark (D147) and the [V] set
+
+| ID | Step | Diff | Hrs | Blocked by | Opens | Done-check | Worker | Status | Prog | Cred | ETA |
+|---|---|---|---|---|---|---|---|---|---|---|---|
+| BM1 | The BM1 runner final: LX1's rule-set names, both Rule B scopes, the sister-family step, the positions count; dry pass on the analyses build | S | 0.5 | LX1-merge | BM1b | Dry pass clean | FQConf | Orchestrator | 0 | 0 |  |
+| BM1b | On the staged build: input hashes before; walk the 11-03 project with her 38-family list and UniProt families | S | 0.7 | BM1, RL13d | BM1c | Walked project; hashes recorded | FQConf | Orchestrator | 0 | 0 |  |
+| BM1c | Resolve panel conflicts (CF1 with VES1) and sister families (CA1): 0 conflicts, every move logged | S | 0.3 | BM1b | BM1d | 0 conflicts; moves.csv, kept.csv, sister_moves.csv | FQConf | Orchestrator | 0 | 0 |  |
+| BM1d | Quantify under both Rule B scopes with her settings (ALC 90, length 7, stretch 5 at 90, isotope ceiling 6, minimum points 5, PatternLab wins) | M | 1.5 | BM1c | BM1e, RC2, PU2, KO2, FIG1 | Two computed projects, provenance names the scope | FQConf | Orchestrator | 0 | 0 |  |
+| BM1e | Export the report; LO1; FamilyWorld known answers; closure table with the CF1-moved line; decoy check; input hashes after (AnaG unchanged) | S | 0.7 | BM1d | BM1i | Outputs written; decoy count equals SEPro's; hashes equal | FQConf | Orchestrator | 0 | 0 |  |
+| RC2 | RC1 on the canonical project: both reference tables with their variants; geometry gate ok at 85 and 175 mm | S | 0.3 | BM1d | BM1i | geometry.txt reads ok; exit 0 | FQConf | Orchestrator | 0 | 0 |  |
+| PU2 | PU1 on the canonical project: both bases, multi-protein and multi-family fractions | S | 0.3 | BM1d | BM1i | Study and figures written | FQConf | Orchestrator | 0 | 0 |  |
+| KO2 | KO1 on the canonical project: every rule set, the leak-detail table, figures | M | 1.0 | BM1d | BM1i | Ladder, leak_detail.csv and figures written | FQConf | Orchestrator | 0 | 0 |  |
+| BM1i | The desk compiles the [V] set under both scopes, each number traced to an output file and line, and sends it with the figure paths and captions to the manuscript session | M | 1.0 | BM1e, RC2, PU2, KO2 | RL13-pub | Message delivered; every number traced | Orchestrator | Orchestrator | 0 | 0 |  |
+| FIG1 | Figure 1, the workflow, from FamilyQuant's own screens on the canonical project: the four steps, 175 mm, caption.txt; no hand-drawn data (D157) | M | 2.0 | BM1d |  | Figure and caption from the screens harness | FQKnock | Orchestrator | 0 | 0 |  |
 
 ### W46 Carried
 
@@ -102,18 +114,23 @@ Every row is a small step with its own done-check. A step is done when a reviewe
 | Manuscript session, 12-10 (Paulo: "Yes, build them") | Comparison with published compositions | RC1, RC2 | Desk: no such feature in 2.1.20 |
 | Same | Protein-unique against family-unique signal; sharing fractions | PU1, PU2 | Desk: no such feature in 2.1.20 |
 | Same | Database withholding at composition level | KO1, KO2 | Desk: needs a new search to be faithful; the in-place knockout is the FamilyQuant-only version (D141) |
+| Paulo, 12-10, via the manuscript session | Fix the homology leak and report it before and after | LX1, LX1-B-rev, LX1-rev, LX1-bench | Desk: PLA2 leaks through 7 to 8 residue windows; PLI through one 20-residue peptide to a sister family |
+| Manuscript session, 12-10 | Sister families the curation keeps apart | CA1 (done), BM1c | Desk: none reaches 0.1% of the signal |
+| Manuscript session, 12-10 | Methods claims, SEPro filters, acquisition settings | MC1, MC2, ACQ (done) | Desk: 37 of 48 claims needed narrowing |
+| Paulo, 12-10 | Figure 1 from the program's screens | FIG1 | |
+| Paulo, 12-10 21:53 | Clean the green boxes, reset the needle, every small step to completion, cut the fat | Version 25 (this file) | Desk: RC2, PU2 and KO2 folded into the canonical run; ENV1 into SEAM1; the freeze no longer waits for LX1-bench |
 
 ## Critical path
 
-BM1 first (it unblocks the abstract). RC1, PU1 and KO1 run in parallel; each is reviewed, merged on fq/v2121-analyses and run on the benchmark by the desk (RC2, PU2, KO2). No release in this version (Paulo owns publishing).
+SEAM1 (Kimi) and LX1 (FQLoo) run in parallel; Grok reviews Rule B, then approves SEAM1; Kimi reviews LX1. LX1-merge opens three lines at once: LX1-bench on the desk copy, the freeze (RL13 to RL13d) and the BM1 runner. The freeze no longer waits for LX1-bench, which only measures and reports (D160). The staged build then runs the canonical benchmark (BM1b to BM1e, RC2, PU2, KO2) under both scopes; FIG1 starts as soon as BM1d's projects exist. The [V] set (BM1i) ends the paper's numbers; publication waits for Paulo's scope choice and his word.
 
 ## Paulo's decisions
 
-Open: whether to run PatternLab re-searches for a faithful withholding test (D141 says not without his yes).
+Open with Paulo: Rule B's scope (D160, LX1-scope); publishing 2.1.21 (RL13-pub); the delivery into her Relatorio folder (AP5).
 
 ### Decisions in force
 
-The full history, D1 to D39, is in `docs/ROADMAP-archive.md`.
+The full history, D1 to D39, and the decisions taken before version 24 (D1xx below D139) are in `docs/ROADMAP-archive.md`.
 
 | ID | Question | Taken |
 |---|---|---|
@@ -139,36 +156,6 @@ The full history, D1 to D39, is in `docs/ROADMAP-archive.md`.
 | D141 | How to test withholding | In-place knockout ladder, variant 1 (families frozen from the full curation): taxa withheld from attribution only, from UniProt taxonomy (species, genus, subfamily), else species and genus; no PatternLab re-searches without Paulo's explicit yes; the PSM route under a reduced database is not tested and the text says so. Desk proposal, agreed by the manuscript session, 12-10 |
 | D142 | Which external numbers the comparison uses | Only the two published percent tables (Goncalves-Machado 2016 Fig. 3C; Nicolau 2017), typed from Ana's slide 19 or from the papers, checked by the manuscript session before any computation |
 | D143 | Which de novo input the benchmark uses | AnaG/DeNovo_ALC-50percent (all three runs) at ALC >= 90, accepted only if the de novo count per run equals her screen (1,800 / 1,846 / 1,847); her AnaG/Bjararaca/DeNovoPeaks_ALL holds run 01 only |
-| D134 | Two saved files (her slide 1)? | Yes: File > Save families as (.fcf) writes the curated families without quantitation; the .fqproj is the results project (FS1). Desk default, 11-14 |
-| D135 | One name per base (her slides 7 to 9)? | PSM only; PSM and de novo; Isotope envelopes (measured); Isotope envelopes (measured and identified); TIC; "peptide-feature signal" no longer names a base (TM1). Her suggestion, 11-14 |
-| D136 | The remainder under TIC (her slide 6)? | Split into other families, shared and unattributed, and not explained by PSM and de novo (WD1). Desk default, 11-14 |
-| D137 | Log-log for abundance against diversity (her slide 10)? | Yes, zero values on the axis floor with a mark (LG1). Her request, 11-14 |
-| D138 | Her TIC-to-families numbers on the Results screen (her slides 4 and 5)? | Yes, from the program's own values (RS1). Her request, 11-14 |
-| D133 | Where does the signal of a contaminant-only family go? | One explicit "contaminants" row beside shared and unattributed; the total still closes to 100% and no other row changes; mixed families stay families (CT1). Desk default, 11-14; the alternative (removing it from the denominator) would move every percentage |
-| D132 | Kimi on the team? | Yes, as the second reviewer: FQKimi reviews XP2 and XP3 (code and synthetic data only), FQRev the rest, so both review in parallel. Paulo, 11-13 21:00: "have kimi join the team as well as a reviewer" |
-| D129 | The team for 2.1.19? | FQGroup (Opus 5.5 xhigh on Juliana's account), FQSimple and FQDeNovo (Sol 6.1), FQRev (Grok 4.7) reviewing; no worker on the desktop account. Paulo, 11-13 20:40 |
-| D130 | What should the assignment facts depend on? | Only on what grouping reads; the stored UniProt family world is left out (XP2). Desk default, 11-13 |
-| D131 | A project already blocked by a later fetch? | Recompute the proposal at export; if nothing would move, refresh the facts and export, otherwise keep the refusal with the count (XP3). Desk default, 11-13 |
-| D128 | Which base does the pie use? | The pooled all-peptide-features base of the Results bars, with separate slices for other families, shared between families and unattributed, stated in the caption; it does not follow Normalize to (FQHtml's Q PI1, 11-12 18:06: the TIC and detector bases cannot sum to 100% without an invented remainder). Desk ruling, 11-12 |
-| D127 | More hands? | One more Sol 6.1 (FQHtml, the report side: NM1, PI1, PI2) and Grok 4.7 back as the reviewer (FQRev); the builders no longer review each other. Paulo, 11-12 18:05: "add grok as a reviewer and one more sol worker" |
-| D118 | The team for 2.1.18? | One Sol 6.1 (FQDeNovo) and one Opus 5.5 xhigh on Juliana's account (FQGroup); each reviews the other's steps, cross-family. Paulo, 11-12 17:40: "only with 2 workers for this, 1 sol and one opus from the juliana account" |
-| D119 | Should her list win over the scope words? | Revised after GA1 (11-12 18:21): the scope words stay; what changes is RG5's refusal. A row that names a UniProt family still refuses a protein whose own family differs, and now accepts a protein with no family of its own whose whole Pfam set the row lists (GA2). GA1: 471 of the 599 left outside carry the scope words and were refused only for lacking their own UniProt family. Desk ruling, 11-12 |
-| D120 | Domain ties by overlap both ways? | Only if GA2's new route needs it; today's rule (most shared domains, then the shorter list) already places three-domain proteins in the four-domain row (FQRev R0, GA1). Desk ruling, 11-12 18:35 |
-| D121 | May FQGroup read her data? | Yes, the desk's copies under `D:/FamilyQuant-data/out-desk` only, counts out, nothing committed; it is an Anthropic model, as the desk and the 11-07 walks. FQDeNovo stays on code and synthetic data. Desk default, 11-12 |
-| D122 | Take the sheet's codes as written? | Yes, before or after Fetch evidence; un-confirm later (IM10). Ana, slide 2 |
-| D123 | The panel order? | Quantify last, after Group by words; Fetch UniProt families where GA1's measurement puts it (PO1, PO2). Ana's comment, 11-12 |
-| D124 | A pie chart? | Yes, a chart choice in the HTML report and on the Results screen, the same numbers as the bars (PI1, PI2). Ana, slide 8 |
-| D125 | A report in English? | A "Family names" choice (Name or Other-language name) in the Export window, stored in the project (NM1). Ana, slide 1 |
-| D126 | How much testing? | As D116: one focused test per behaviour change, a render only where the look changed, reviews in two batches, the full suite once on the candidate, GA5 on her data. No website update unless Paulo asks. Desk default, 11-12 |
-| D117 | A 2.1.17 tonight for the Review grouping layout defects found in 2.1.16? | Yes, before Ana's session; the website pictures and the deck are taken from 2.1.17. Paulo, 11-11: "yes i agree with a next version" |
-| D110 | Remove "Try with the example", the colour categories, and the template Decision and Notes columns and colour legend? | Yes. Older sheets with them still import; no ledger row had to be dropped. Paulo, 11-11 ("defaults") |
-| D111 | Settle ties by how completely a protein covers each tied row's Pfam list? | Yes; only real ties are asked and a user's choice wins (on her project 16 questions became 4). Paulo, 11-11 ("defaults") |
-| D112 | Write tie choices back into the sheet as a "UniProt family" column? | Yes. Paulo, 11-11 ("defaults") |
-| D113 | A row's own UniProt family brings its proteins into scope (BJ46a and the fetuins into SVMPI)? | Yes, exactly that family's proteins. Paulo, 11-11 ("defaults") |
-| D114 | Names "Use template" and "Fetch UniProt families"? | Yes. Paulo, 11-11 ("defaults") |
-| D115 | The team? | Four Sol builders (FQDeNovo, FQImport, FQPanel, FQSimple) and FQRev (Grok) reviewing, launched 11-11 13:47 on Paulo's "im assuming you are already working on the new roadmap" |
-| D109 | One release or two? | One: 2.1.16 with every step, by early morning 11-12. Paulo, 11-11 13:50: "simplify execution as much as possible ... this should be ready by early morning" |
-| D116 | How much testing? | Lean gates: one focused test per step that changes behaviour; a screen render only for layout steps (IM8, RG1, RG6, RG7, SF2); the reviewer runs the step's own test; reviews and merges in batches (one build per lane tip, the batch's new tests only); the full suite once at RL1; the ledger refreshed only for touched rows. Paulo, 11-11 13:50: "only test when really necessary"; 13:56: "bundle reviewes and merges and dont do major tests for every step" |
 | D21 | Is the program general? | Yes: nothing the user sees names an organism, a venom or a sample's numbers. Paulo, 11-02 |
 | D31 | How releases reach users | A zip on the public releases-only repo pcarvalho75/FamilyQuant2-releases; Help > Check for updates reads it. The code repo stays private. Paulo, 11-02 |
 | D32 | Publishing | The desk publishes when Paulo asks. 2.1.0 asked for on 11-03 ("we publish it in github and she installs it from there") |
@@ -238,22 +225,14 @@ The full history, D1 to D39, is in `docs/ROADMAP-archive.md`.
 | D97 | One day | This version holds only what fits in one day; the rest of the 11-09 plan waits for the next roadmap, planned with Paulo. Paulo, 11-09 ("very straight forward, something to be done in one day") |
 | D98 | The figures live in the HTML report | The HTML report gets tabs with every Results figure and plain legends; "Screen figures (PNG)" leaves the program. Paulo, 11-09 ("ideally everything in the html so we get rid of the export figures and simplify") |
 | D99 | Simpler | Fewer options on screen, advanced controls behind "Show all options", one Export window. Paulo, 11-09 ("too many options,and simplify the program,.. multiple exports, everything should be significantly simplified!") |
-| D100 | The team for 2.1.14 | Three Sol 6.1 builders (FQDeNovo, FQCount, FQHtml) and one Grok 4.7 reviewer (FQRev); the desk runs every check on Ana's data. Paulo, 11-09 ("put 3 sol workers and a grok reviewer, get it going") |
-| D101 | Which exports stay (was P2) | The default, taken with Paulo's go: keep the Report (HTML, Word, workbook), the CSV tables, Suggested additions (FASTA), Families (.fcf) and Interpretation input (Markdown); remove Screen figures (PNG) and the Presentation evidence pack. Paulo, 11-09 ("get it going") |
-| D102 | A fourth builder | FQSimple (Sol 6.1) takes T17, T12 and T18 from the other three lanes, so the day is shorter. Paulo, 11-09 ("recruit a 4th sol worker") |
-| D103 | Bigger review bundles | FQRev reviews one lane at a time at its newest commit, every landed step of that lane in one pass (one build, all focused commands, one read of the diff); after the first pass, one final bundle per lane when its last step lands. Paulo, 11-09 ("bundle many things in a single review") |
-| D104 | The HTML replots by normalization | A page-wide radio button selects the normalization and every chart that depends on it redraws (T15b, T11b), before 2.1.14 ships. Paulo, 11-09 ("i would like the html to be able to replot depending on the normalization, so there would be a radio button to select the normalization on the html") |
-| D105 | The website follows 2.1.14 | A new upload folder for the website with the science text and screenshots of this release (T21); Paulo uploads it. Paulo, 11-09 ("does this roadmap include and update in the website?") |
-| D106 | Ledger rows this release changed on purpose | Rows whose proofs went stale because of the intended 2.1.14 changes and that the refresh cannot bring back are reopened as OPEN, named in docs/LEDGER-REVERIFY-2.1.14.md, to verify again after release (as D88 for 2.1.11); 2.1.14 ships when the full suite is green. Paulo, 11-09 ("well just verify agin"), leaving until 20:00 ("i expect this project to be done by then") |
-| D107 | Every protein's coverage in the HTML | The HTML Coverage tab lists every protein with placed peptides in every family, as a 2.1.15 release published when its checks pass. Paulo, 11-09 ("exactly you need to fix that, list every protein like you did") |
-| D108 | The HTML report draws its own charts | Every picture in the HTML report becomes a native HTML chart drawn from payload data (hover values, legends, themes), with the same numbers as the program; the Word report keeps its pictures; the HTML is checked on real data before 2.1.15 ships. Paulo, 11-09 ("double check on this html report, if thisgs are working, fix and republish"; "improve on the images in the html report, does not look nice... should be more htmlis"; "fix that too and republish") |
 
 ## Risks and triggers
 
 | Risk | Trigger | Response |
 |---|---|---|
-| The benchmark's de novo input differs from hers | BM1 | Accepted only if the per-run de novo counts equal her screen (D143) |
-| A new study moves an existing number | RC1, PU1, KO1 | Each step runs the existing report tests; PU1 checks its closure against the family table |
-| The knockout is read as a faithful withholding test | KO1, KO2 | Help and outputs say the PSM route under a reduced database is not tested (D141) |
-| A value other than the contaminant families moves | CT1 | CT1's test checks every other row is unchanged; CT2 compares her shares with 2.1.19 |
-| A family mixing contaminants and venom proteins is pulled out | CT1 | Only families whose every target member is a contaminant move |
+| Rule B on all routes shifts de novo composition | LX1-bench check 1 above 0.05 pp | Both scopes are measured and labelled (D160); Paulo chooses; the default flips in one line |
+| A canonical figure trips the geometry gate | RC2, PU2, KO2 | Fix the layout on its branch, re-run only that step |
+| Juliana's weekly limit (61% used at 12-10 20:38, resets 12-12 22:00) | FQConf or FQKnock pauses | Move the step to a Sol worker (D159 allows it) |
+| The full suite fails on the release commit | RL13c | Reopen the step the failure points to; re-stage |
+| A reviewer stalls | No verdict within 90 minutes | Swap to the other reviewer |
+| The staged build and the [V] set drift apart | Any code change after RL13d | Re-stage and re-run the affected BM1 steps |
