@@ -29,6 +29,8 @@ public sealed class FamilyColours
     public const string PublicationSharedResidual = "#D55E00";
     public const string PublicationUnattributedResidual = "#B8B8B8";
     public const string PublicationContaminantResidual = "#4D4D4D";
+    // D153: a semantic leak accent, deliberately outside the family Palette.
+    public const string PublicationLeakAccent = "#C0392B";
     // RC1a-2: the first seven form the manuscript's complete compared-family set. Their
     // pairwise CIE76 separation is checked under normal, simulated protanopic and
     // deuteranopic viewing. The earlier near-blue/green hues are parked after them.

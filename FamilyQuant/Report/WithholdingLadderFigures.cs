@@ -22,7 +22,7 @@ public static partial class WithholdingLadderFigures
     private static readonly string RuleColour = Mix(FamilyColours.Neutral("unattributed"), .5);
     // D153: leakage has a dedicated non-family colour; family colours retain only their family meaning.
     private static readonly string NeutralEnd = FamilyColours.Neutral("contaminants");
-    private static readonly string WarmAccent = "#C0392B";
+    private static readonly string WarmAccent = FamilyColours.PublicationLeakAccent;
     private const string Minus = "−", Arrow = "→";
 
     // KO1's one colour seam for panel C: figure route colours, not family colours (see LadderRouteColours).
