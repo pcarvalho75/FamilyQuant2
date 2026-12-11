@@ -676,6 +676,8 @@ internal static partial class Program
             unitRecoveryCaption + "\n" + unitLeakCaption);
         Check("PF2 FIG4 captions stay within 1200 characters and retain S7 references",
             unitRecoveryCaption.Length <= 1200 && unitLeakCaption.Length <= 1200
+            && unitRecoveryCaption.Contains("A: recovery, the share of a family's full-database family-unique signal still credited to it", StringComparison.Ordinal)
+            && !unitRecoveryCaption.Contains("  ", StringComparison.Ordinal) && !unitLeakCaption.Contains("  ", StringComparison.Ordinal)
             && unitRecoveryCaption.Contains("recovery.csv", StringComparison.Ordinal)
             && unitLeakCaption.Contains("rule_sensitivity.csv", StringComparison.Ordinal)
             && unitLeakCaption.Contains("leak_detail.csv", StringComparison.Ordinal),
@@ -702,8 +704,8 @@ internal static partial class Program
             .Select(l => l.Substring("identified, target kept, not contained by a remaining protein".Length).Split(' ', StringSplitOptions.RemoveEmptyEntries)).SingleOrDefault();
         Check("KO1 the not-contained row is printed with its value at every step even when the slice is 0, and the caption says it is exactly 0",
             zeroRow != null && zeroRow.Length == plan.Steps.Count && zeroRow.All(v => v == "0.0")
-            && containedCaption.Contains("and is exactly 0 at every step here", StringComparison.Ordinal)
-            && containedCaption.Contains("protein\" and is exactly 0 at every step here", StringComparison.Ordinal)
+            && containedCaption.Contains("The not-contained row: target-kept signal no remaining protein contains (I = L); exactly 0 at every step here.", StringComparison.Ordinal)
+            && !containedCaption.Contains("  ", StringComparison.Ordinal)
             && containedCaption.Contains("\r\nidentified, target kept ", StringComparison.Ordinal),
             containedCaption);
         var expectedBand = WithholdingLadder.OthersBand(result, twoUnits.Others);
