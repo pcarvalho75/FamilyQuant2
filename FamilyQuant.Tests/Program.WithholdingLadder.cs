@@ -109,21 +109,33 @@ internal static partial class Program
         }
         File.WriteAllBytes(Path.Combine(output, "withholding_ladder.xlsx"), WithholdingLadder.Workbook(result));
         files.Add("withholding_ladder.xlsx");
-        string Label(int id) => result.Labels.TryGetValue(id, out string? name) && name.Length > 0 ? name : WithholdingDestination.Family(id);
-        string? Colour(int id) => curation.FamilyColours.ByFamily.TryGetValue(colourKey(id), out string? colour) ? colour : null;
-        var figures = new List<FamilyQuant.Report.PublicationFigureFiles>
+        // Figures at 175 and 85 mm, each with its caption beside it; graphics and a compact key only.
+        WithholdingFigureUnits units = WithholdingLadder.FigureUnits(result, curation, manifest);
+        var figures = new List<FamilyQuant.Report.PublicationFigureFiles>();
+        foreach (var (size, millimetres) in new[] { (FamilyQuant.Report.PublicationSize.DoubleColumn, "175mm"), (FamilyQuant.Report.PublicationSize.SingleColumn, "85mm") })
+            figures.Add(FamilyQuant.Report.PublicationFigureWriter.Write(FamilyQuant.Report.WithholdingLadderFigures.Recovery(result, units, size),
+                Path.Combine(output, "recovery_by_step_" + millimetres)));
+        File.WriteAllText(Path.Combine(output, "recovery_by_step.caption.txt"), WithholdingLadder.RecoveryCaption(result, units), new UTF8Encoding(false));
+        files.Add("recovery_by_step.caption.txt");
+        if (plan.Steps.Count > 1)
         {
-            FamilyQuant.Report.PublicationFigureWriter.Write(FamilyQuant.Report.WithholdingLadderFigures.Recovery(result, Label, Colour), Path.Combine(output, "recovery_by_step")),
-        };
-        if (plan.Steps.FirstOrDefault(s => s.Rank == "genus") is { } genus)
-            figures.Add(FamilyQuant.Report.PublicationFigureWriter.Write(FamilyQuant.Report.WithholdingLadderFigures.LeakHeatMap(result, genus.Index, Label, Colour),
-                Path.Combine(output, "leak_matrix_genus")));
+            var abbreviations = new Dictionary<int, string>();
+            string Abbreviation(int family) => abbreviations.TryGetValue(family, out string? known) ? known
+                : abbreviations[family] = WithholdingLadder.FamilyFigureName(curation, manifest, family);
+            foreach (var (size, millimetres) in new[] { (FamilyQuant.Report.PublicationSize.DoubleColumn, "175mm"), (FamilyQuant.Report.PublicationSize.SingleColumn, "85mm") })
+                figures.Add(FamilyQuant.Report.PublicationFigureWriter.Write(FamilyQuant.Report.WithholdingLadderFigures.LeakSteps(result, units, size, Abbreviation),
+                    Path.Combine(output, "leak_by_step_" + millimetres)));
+            File.WriteAllText(Path.Combine(output, "leak_by_step.caption.txt"), WithholdingLadder.LeakCaption(result, units,
+                step => FamilyQuant.Report.WithholdingLadderFigures.LeakColumns(result, units, step), Abbreviation), new UTF8Encoding(false));
+            files.Add("leak_by_step.caption.txt");
+        }
         files.AddRange(figures.SelectMany(f => new[] { f.Svg, f.Png, f.Pdf }).Select(path => Path.GetFileName(path)));
         File.WriteAllText(Path.Combine(output, "summary.json"), JsonSerializer.Serialize(new
         {
             SourceProject = project, SourceSha256 = original, ProjectCopy = copy, SampleTaxon = taxon, plan.SampleName,
             Lineages = lineages == null ? "unavailable: " + unavailable : lineageOrigin, plan.LineageSource, plan.UniProtRelease,
-            plan.UsedFallback, plan.Notes, Labels = basisNote, ColoursStoredInCopy = coloured, result.Method, result.IdentityThreshold,
+            plan.UsedFallback, plan.Notes, Labels = basisNote, ColoursStoredInCopy = coloured, FigureFamilies = units.Basis,
+            FigureUnits = units.Units.Select(u => u.Abbreviation + " (" + u.Members.Count.ToString(CultureInfo.InvariantCulture) + ")").ToArray(), FigureNotes = units.Skipped, OtherFamilies = units.Others.Count, result.Method, result.IdentityThreshold,
             Runs = result.Runs.Count, Families = result.Families.Count,
             Steps = plan.Steps, result.Counts, FullStepAgainstStoredRunShares = storedShares, Files = files,
         }, new JsonSerializerOptions { WriteIndented = true }), new UTF8Encoding(false));
@@ -226,9 +238,9 @@ internal static partial class Program
     private const string KoP7 = "GMEFRCWTDK", KoP9 = "KCTGYEFWHN", KoU1 = "WWYYCCMMHH";
     // Twelve residues: one homolog at 11 of 12 (92%), another at 10 of 12 (83%), both past the 80% gate.
     private const string KoP10 = "RCYDTHWGENMK", KoP10a = "RCYDTHWGQNMK", KoP10b = "RCYDTHWGQNMR";
-    // NT1 removes the lowercase N-terminal modification marker, so this is exact containment
-    // of KoP12; an uppercase N before the annotation would remain a residue.
-    private const string KoP12 = "YHGSDWMKFT", KoP12h = "YHGSDWMKYT", KoP12Modified = "n[42.0106]" + KoP12;
+    // An identified peptide no protein contains: one residue away from A1's window (9 of 10) and two from A2's (8 of 10),
+    // so the full-database identified rule reaches A1 alone, by its best homologous window rather than by containment.
+    private const string KoP12 = "YHGSDWMKFT", KoP12h = "YHGSDWMKYT", KoP12Variant = "YHGSDWMRFT";
 
     private static FastaItemExtended KoProtein(string id, string description, int family, params string[] peptides) => new()
     {
@@ -288,9 +300,59 @@ internal static partial class Program
         Add(id, KoP4, 40, 20);
         Add(id, KoP5, 60, 80); Add(id, KoP6, 25, 35); Add(id, KoP8, 15, 5);
         Add(id, KoP7, 10, 10); Add(id, KoP9, 20, 22); Add(id, KoU1, 5, 7);
-        Add(id, KoP10, 12, 18); Add(id, KoP12Modified, 10, 20);
+        Add(id, KoP10, 12, 18); Add(id, KoP12Variant, 10, 20);
         return rows;
     }
+
+    /// <summary>CIE L* of an sRGB colour under D65, the lightness ChartPalette's CIE76 distance uses.</summary>
+    private static double LadderLightness(string hex)
+    {
+        double Linear(int at)
+        {
+            double v = byte.Parse(hex.Substring(at, 2), NumberStyles.HexNumber, CultureInfo.InvariantCulture) / 255d;
+            return v <= .04045 ? v / 12.92 : Math.Pow((v + .055) / 1.055, 2.4);
+        }
+        double y = .2126729 * Linear(1) + .7151522 * Linear(3) + .0721750 * Linear(5);
+        return 116 * (y > 216.0 / 24389 ? Math.Cbrt(y) : 841.0 / 108 * y + 4.0 / 29) - 16;
+    }
+
+    /// <summary>M10: panel C's route encodings. Decision (desk M10, from the manuscript session, option b): for route
+    /// encodings the redundant cue is the hatch, not the family dE floor, so routes are not held to the family floor; the
+    /// floor stays in force for family colours. Numbers keep 4.5:1 on every fill (ink on homology), the homology hatch is
+    /// drawn in the bar and in the key, and homology, de novo and the white "not recovered" box stay apart in lightness.</summary>
+    private static void LadderRouteColourTests(string routeSvg)
+    {
+        IReadOnlyList<string> routes = FamilyQuant.Report.WithholdingLadderFigures.RouteColours;
+        IReadOnlyList<string> names = FamilyQuant.Report.WithholdingLadderFigures.RouteLabels;
+        System.Windows.Media.SolidColorBrush Brush(string hex) => new(System.Windows.Media.Color.FromRgb(
+            byte.Parse(hex.Substring(1, 2), NumberStyles.HexNumber, CultureInfo.InvariantCulture),
+            byte.Parse(hex.Substring(3, 2), NumberStyles.HexNumber, CultureInfo.InvariantCulture),
+            byte.Parse(hex.Substring(5, 2), NumberStyles.HexNumber, CultureInfo.InvariantCulture)));
+        string Number(string fill) => FamilyQuant.Report.WithholdingLadderFigures.RouteNumberColour(fill);
+        double[] contrast = routes.Select(r => ChartPalette.ContrastRatio(Brush(Number(r)), Brush(r))).ToArray();
+        string F(double v, string format = "F1") => v.ToString(format, CultureInfo.InvariantCulture);
+        Check("KO1 panel C numbers keep at least 4.5:1 on every route fill, ink on the homology gold",
+            contrast.All(c => c >= 4.5) && Number(LadderRouteColours.Homology) == LadderRouteColours.Exact && Number(LadderRouteColours.Exact) == "#FFFFFF",
+            string.Join("; ", routes.Select((r, i) => names[i] + " " + r + " numbers " + Number(r) + " " + F(contrast[i], "F2") + ":1")));
+        int hatches = System.Text.RegularExpressions.Regex.Matches(routeSvg, "<line [^>]*stroke=\"" + LadderRouteColours.HomologyHatch + "\" stroke-width=\"0.4\"").Count;
+        Check("KO1 the homology route carries a fine low-contrast diagonal hatch, in the bars and in the key",
+            hatches >= 3 && ChartPalette.ContrastRatio(Brush(LadderRouteColours.HomologyHatch), Brush(LadderRouteColours.Homology)) < 2,
+            hatches + " hatch lines; hatch to fill " + F(ChartPalette.ContrastRatio(Brush(LadderRouteColours.HomologyHatch), Brush(LadderRouteColours.Homology)), "F2") + ":1");
+        const string White = "#FFFFFF";
+        var pairs = new[] { ("homology", LadderRouteColours.Homology, "de novo", LadderRouteColours.DeNovo), ("de novo", LadderRouteColours.DeNovo, "not recovered", White),
+            ("homology", LadderRouteColours.Homology, "not recovered", White), ("target kept", LadderRouteColours.Exact, "homology", LadderRouteColours.Homology) };
+        var measured = pairs.Select(p => (Text: p.Item1 + " vs " + p.Item3, DeltaE: ChartPalette.PerceptualDistance(Brush(p.Item2), Brush(p.Item4)),
+            DeltaL: Math.Abs(LadderLightness(p.Item2) - LadderLightness(p.Item4)))).ToArray();
+        Check("KO1 homology, de novo and the white box stay apart in normal vision: CIE76 at least 30 and L* at least 20 apart",
+            measured.All(m => m.DeltaE >= 30 && m.DeltaL >= 20),
+            string.Join("; ", measured.Select(m => m.Text + " CIE76 " + F(m.DeltaE) + ", dL* " + F(m.DeltaL))));
+        Console.WriteLine("KO1 route colours " + string.Join(", ", routes.Select((r, i) => names[i] + " " + r + " (L* " + F(LadderLightness(r)) + ", numbers "
+            + Number(r) + " " + F(contrast[i], "F2") + ":1)")) + "; hatch " + LadderRouteColours.HomologyHatch + " (L* " + F(LadderLightness(LadderRouteColours.HomologyHatch)) + ")");
+        Console.WriteLine("KO1 route separation: " + string.Join("; ", measured.Select(m => m.Text + " CIE76 " + F(m.DeltaE) + ", dL* " + F(m.DeltaL))));
+    }
+
+    private static string SvgTexts(string svg) =>
+        string.Join("|", System.Text.RegularExpressions.Regex.Matches(svg, ">([^<]+)</text>").Select(m => m.Groups[1].Value));
 
     private static double KoLeak(WithholdingLadderResult result, int step, int from, string to, int run) =>
         result.Leak.Where(c => c.Step == step && c.FromFamily == from && c.To == to && c.Run == result.Runs[run]).Sum(c => c.Fraction);
@@ -343,7 +405,7 @@ internal static partial class Program
         Check("KO1 full database: the leak matrix is the identity",
             result.Leak.Where(c => c.Step == 0).All(c => c.ToFamily == c.FromFamily && c.Signal == c.BaseSignal));
         bool sums = result.Leak.GroupBy(c => (c.Step, c.Run, c.FromFamily)).All(g => KoNear(g.Sum(c => c.Fraction), 1)
-            && KoNear(g.Sum(c => c.IdentifiedKept + c.IdentifiedHomology + c.DeNovo), g.First().BaseSignal))
+            && KoNear(g.Sum(c => c.IdentifiedContained + c.IdentifiedNotContained + c.IdentifiedHomology + c.DeNovo), g.First().BaseSignal))
             && result.LeakSummary.GroupBy(s => (s.Step, s.FromFamily)).All(g => KoNear(g.Sum(s => s.Fraction.Mean!.Value), 1));
         Check("KO1 every row of L adds up to 100% of the family's full-database signal, by run and as means", sums);
 
@@ -384,10 +446,23 @@ internal static partial class Program
         Check("KO1 the stored de novo options are used: with the recorded best-score tier only the closer homolog's family is credited",
             KoNear(KoLeak(tieredResult, 1, 9, Family(10), 0), 1) && KoNear(KoLeak(tieredResult, 1, 9, Family(10), 1), 1));
         Check("KO1 an identified peptide the database never contained exactly is routed by its full-database targets, and counted",
-            DeNovoReconciler.NormalizeSequence(KoP12Modified) == KoP12
-            && result.Counts.All(c => c.IdentifiedContainedInFullDatabase == 11 && c.IdentifiedSequences == 12)
-            && result.Leak.Where(c => c.Step == 1 && c.FromFamily == 1).All(c => c.IdentifiedKept == 0),
+            result.Counts.All(c => c.IdentifiedContainedInFullDatabase == 10 && c.IdentifiedSequences == 12)
+            && result.Leak.Where(c => c.Step == 1 && c.FromFamily == 1).All(c => c.IdentifiedContained + c.IdentifiedNotContained == 0),
             string.Join(",", result.Counts.Select(c => c.IdentifiedContainedInFullDatabase + "/" + c.IdentifiedSequences)));
+        // KO1-fig5: the identified rule credits the variant to A1 through its best homologous window while A1 remains, so its
+        // signal is on the target-kept route but not contained; the route keeps it (desk M10 rename branch) and measures it apart.
+        WithholdingLeakCell FullCell(int run) => result.Leak.Single(c => c.Step == 0 && c.FromFamily == 1 && c.Run == result.Runs[run]);
+        double PooledBase(int step, int run) => result.Leak.Where(c => c.Step == step && c.Run == result.Runs[run]).GroupBy(c => c.FromFamily).Sum(g => g.First().BaseSignal);
+        var fullSplit = WithholdingLadder.RouteSplit(result, 0, result.Families.Select(f => f.FamilyUserId).ToHashSet());
+        Check("KO1 an identified peptide no remaining protein contains stays on the target-kept route and is measured apart as not contained",
+            FullCell(0).IdentifiedContained == 100 && FullCell(0).IdentifiedNotContained == 10 && FullCell(0).DeNovo == 40
+            && FullCell(1).IdentifiedContained == 120 && FullCell(1).IdentifiedNotContained == 20 && FullCell(1).DeNovo == 60
+            && result.Counts.Single(c => c.Step == 0).IdentifiedKeptNotContainedSequences == 1 && result.Counts.Single(c => c.Step == 1).IdentifiedKeptNotContainedSequences == 0
+            && KoNear(fullSplit.KeptNotContained.Mean!.Value, (10 / PooledBase(0, 0) + 20 / PooledBase(0, 1)) / 2)
+            && fullSplit.Homology.Mean == 0 && fullSplit.Kept.Mean > fullSplit.KeptNotContained.Mean
+            && KoNear(fullSplit.Kept.Mean!.Value + fullSplit.DeNovo.Mean!.Value, 1),
+            FullCell(0).IdentifiedContained + "/" + FullCell(0).IdentifiedNotContained + "/" + FullCell(0).DeNovo + "; "
+            + string.Join(",", result.Counts.Select(c => c.IdentifiedKeptNotContainedSequences)));
         WithholdingRecallSummary? recall = result.RecallSummary.SingleOrDefault(r => r.Step == 1 && r.FamilyUserId == 1);
         Check("KO1 withheld signal and the part the homology route brings back are measured per family",
             recall != null && KoNear(recall.WithheldFraction.Mean!.Value, (110.0 / 150 + 140.0 / 200) / 2) && recall.BroughtBackFraction.Mean == 1
@@ -436,6 +511,96 @@ internal static partial class Program
             Check("KO1 workbook sheets: steps, leak, recovery and composition per step, coherence",
                 new[] { "Steps", "S0 Leak", "S1 Leak", "S3 Recovery", "S2 Composition", "Coherence" }.All(n => book.Contains("name=\"" + n + "\"", StringComparison.Ordinal)));
         }
+        WithholdingBand band = WithholdingLadder.OthersBand(result, new HashSet<int> { 2, 3, 4, 8 }).Single(b => b.Step == 1);
+        Check("KO1 the other families' band is the median and interquartile range of their mean recoveries",
+            band.Count == 4 && band.Median == .5 && band.Lower == 0 && band.Upper == 1);
+        Check("KO1 a ranked unit's recovery pools its members' signal per run before the mean",
+            KoNear(WithholdingLadder.UnitRecovery(result, 1, new HashSet<int> { 1, 5 }).Mean!.Value, (175.0 / 235 + 235.0 / 315) / 2));
+        var twoUnits = new WithholdingFigureUnits(new[]
+        {
+            new WithholdingFigureUnit(FamilyColours.UserKey(1), "AAA", "Recovered toxin", FamilyColours.Palette[0], new HashSet<int> { 1 }),
+            new WithholdingFigureUnit(FamilyColours.UserKey(5), "BBB", "Sharing toxin", FamilyColours.Palette[1], new HashSet<int> { 5 }),
+        }, new HashSet<int> { 2, 3, 4, 8, 9, 6 }, "test");
+        string bandSvg = FamilyQuant.Report.WithholdingLadderFigures.Recovery(result, twoUnits, FamilyQuant.Report.PublicationSize.SingleColumn).BuildSvg();
+        var threeUnits = twoUnits with
+        {
+            Units = twoUnits.Units.Append(new WithholdingFigureUnit(FamilyColours.UserKey(2), "CCC", "Leaking toxin", FamilyColours.Palette[2], new HashSet<int> { 2 })).ToArray(),
+            Others = new HashSet<int> { 3, 4, 8, 9, 6 },
+        };
+        string pooledSvg = FamilyQuant.Report.WithholdingLadderFigures.LeakSteps(result, threeUnits, FamilyQuant.Report.PublicationSize.SingleColumn, f => "F" + f).BuildSvg();
+        Check("KO1 figures: abbreviations with last-step values, the other families as one key and one pooled row, whole percents and \"< 1\"",
+            bandSvg.Contains(">AAA 100%<", StringComparison.Ordinal) && bandSvg.Contains(">BBB 100%<", StringComparison.Ordinal)
+            && bandSvg.Contains(">other families (n = 6), pooled<", StringComparison.Ordinal)
+            && pooledSvg.Contains(">other (n = 5)<", StringComparison.Ordinal)
+            && pooledSvg.Contains(">70<", StringComparison.Ordinal) && WithholdingLadder.CellPercent(.004) == "< 1" && WithholdingLadder.CellPercent(0) == "0",
+            SvgTexts(bandSvg) + " || " + SvgTexts(pooledSvg));
+        Check("KO1 panel A names the entries each step withholds; panel C splits the recovered signal by route",
+            bandSvg.Contains(">\u22125 entries<", StringComparison.Ordinal) && bandSvg.Contains(">\u22127 of 15<", StringComparison.Ordinal)
+            && bandSvg.Contains(">C</text>", StringComparison.Ordinal) && bandSvg.Contains(">identified, target kept<", StringComparison.Ordinal)
+            && bandSvg.Contains(">homology<", StringComparison.Ordinal));
+        var split = WithholdingLadder.RouteSplit(result, 1, result.Families.Select(f => f.FamilyUserId).ToHashSet());
+        double SameFamily(int run) => result.Leak.Where(c => c.Step == 1 && c.Run == result.Runs[run] && c.ToFamily == c.FromFamily).Sum(c => c.Signal)
+            / result.Leak.Where(c => c.Step == 1 && c.Run == result.Runs[run]).GroupBy(c => c.FromFamily).Sum(g => g.First().BaseSignal);
+        Check("KO1 panel C's route split adds up to every family's signal kept in its own family, pooled per run",
+            KoNear(split.Kept.Mean!.Value + split.Homology.Mean!.Value + split.DeNovo.Mean!.Value, (SameFamily(0) + SameFamily(1)) / 2)
+            && split.Homology.Mean > 0);
+        Check("KO1 panel B: one map per step, the leak of 1% or more lettered and its destination named, contaminants left out when empty",
+            new[] { ">Species", ">Genus", ">Subfamily", ">100 a<", "CCC \u2192 F3 100%" }.All(t => pooledSvg.Contains(t, StringComparison.Ordinal))
+            && !pooledSvg.Contains("...<", StringComparison.Ordinal)
+            && !pooledSvg.Contains(">Contam.<", StringComparison.Ordinal)
+            && FamilyQuant.Report.WithholdingLadderFigures.LeakColumns(result, threeUnits, 1).SequenceEqual(new[] { 0, 1, 2, 3 })
+            && FamilyQuant.Report.WithholdingLadderFigures.LeakColumns(result, threeUnits, 3).SequenceEqual(new[] { 0, 1, 2, 3 }),
+            string.Join(";", Enumerable.Range(1, 3).Select(k => string.Join(",", FamilyQuant.Report.WithholdingLadderFigures.LeakColumns(result, threeUnits, k)))));
+        double pooledOther = WithholdingLadder.UnitLeak(result, 3, twoUnits.Others, pooledOthers: true)[0].Mean!.Value;
+        Check("KO1 panel A: the other families' pooled recovery as a dashed line with its end label, no median line; panel C has no axis title",
+            (bandSvg.Contains(">other " + Math.Round(100 * pooledOther, MidpointRounding.AwayFromZero).ToString(CultureInfo.InvariantCulture) + "%<", StringComparison.Ordinal)
+                || bandSvg.Contains(">other " + (100 * pooledOther).ToString("0.0", CultureInfo.InvariantCulture) + "%<", StringComparison.Ordinal))
+            && !bandSvg.Contains("Signal still credited", StringComparison.Ordinal)
+            && bandSvg.Contains(">other families (n = 6), pooled<", StringComparison.Ordinal), SvgTexts(bandSvg));
+        var twins = new FamilyClusterFile { MyExtendedFastaItems = new List<FastaItemExtended>
+        {
+            KoProtein("sp|P0DTW1|T1", "Twin toxin OS=Genusa speciesa OX=1001", 21, KoP1), KoProtein("sp|P0DTW2|T2", "Twin toxin OS=Genusa speciesa OX=1001", 22, KoP2),
+        } };
+        Check("KO1 a leak destination is named in full, and by its UniProt accession only when its name is shared",
+            WithholdingLadder.FamilyFigureName(curation, manifest, 3) == "Receiving toxin" && WithholdingLadder.FamilyFigureName(curation, manifest, 1) == "Recovered toxin"
+            && WithholdingLadder.FamilyFigureName(twins, new QuantManifest(), 22) == "Twin toxin (P0DTW2)",
+            WithholdingLadder.FamilyFigureName(curation, manifest, 3) + " / " + WithholdingLadder.FamilyFigureName(twins, new QuantManifest(), 22));
+        LadderRouteColourTests(bandSvg);
+        // KO1-fig5: a column is left out only when every cell of its map is exactly 0, the same rule for shared and contaminants.
+        var oneUnit = new WithholdingFigureUnits(new[]
+        {
+            new WithholdingFigureUnit(FamilyColours.UserKey(1), "AAA", "Recovered toxin", FamilyColours.Palette[0], new HashSet<int> { 1 }),
+        }, new HashSet<int>(), "test");
+        WithholdingLadderResult Tiny(double shared, double contaminants) => new()
+        {
+            Runs = new List<string> { "r1" },
+            Families = new List<WithholdingFamily> { new() { FamilyUserId = 1, FullSignal = 1000 } },
+            Leak = new List<WithholdingLeakCell>
+            {
+                new() { Step = 1, Run = "r1", FromFamily = 1, To = WithholdingDestination.Family(1), ToFamily = 1, BaseSignal = 1000, IdentifiedContained = 1000 - shared - contaminants },
+                new() { Step = 1, Run = "r1", FromFamily = 1, To = WithholdingDestination.Shared, BaseSignal = 1000, IdentifiedContained = shared },
+                new() { Step = 1, Run = "r1", FromFamily = 1, To = WithholdingDestination.Contaminants, BaseSignal = 1000, IdentifiedContained = contaminants },
+            },
+        };
+        string Columns(double shared, double contaminants) => string.Join(",", FamilyQuant.Report.WithholdingLadderFigures.LeakColumns(Tiny(shared, contaminants), oneUnit, 1));
+        Check("KO1 panel B keeps a shared or contaminants column with any cell above 0, even below 0.5%, and leaves it out only at exactly 0",
+            Columns(1, 0) == "0,1,2,3" && Columns(0, 1) == "0,1,3,4" && Columns(1e-9, 1e-9) == "0,1,2,3,4" && Columns(0, 0) == "0,1,3",
+            Columns(1, 0) + " | " + Columns(0, 1) + " | " + Columns(1e-9, 1e-9) + " | " + Columns(0, 0));
+        string unitRecoveryCaption = WithholdingLadder.RecoveryCaption(result, twoUnits);
+        string unitLeakCaption = WithholdingLadder.LeakCaption(result, threeUnits, step => FamilyQuant.Report.WithholdingLadderFigures.LeakColumns(result, threeUnits, step), f => "F" + f);
+        Check("KO1 captions state the rounding, that printed values may not add up to 100, and the target-kept route with its uncontained part; no 0.5% column rule",
+            unitRecoveryCaption.Contains("halves rounded away from zero", StringComparison.Ordinal) && unitRecoveryCaption.Contains("may not add up to 100", StringComparison.Ordinal)
+            && unitRecoveryCaption.Contains("\r\nidentified, target kept ", StringComparison.Ordinal) && unitRecoveryCaption.Contains("\r\n  of which not contained ", StringComparison.Ordinal)
+            && !unitRecoveryCaption.Contains("exact containment", StringComparison.Ordinal)
+            && unitLeakCaption.Contains("may not add up to 100", StringComparison.Ordinal) && !unitLeakCaption.Contains("below 0.5% in every cell", StringComparison.Ordinal),
+            unitRecoveryCaption + "\n" + unitLeakCaption);
+        // Without the uncontained variant that part is exactly 0 at every step: the caption says so and drops its rows.
+        string containedCaption = WithholdingLadder.RecoveryCaption(WithholdingLadder.Run(rows.Where(r => r.Sequence != KoP12Variant).ToList(),
+            manifest, curation, plan), twoUnits);
+        Check("KO1 when no kept identified signal is uncontained at any step, the caption says it is exactly 0 and gives no rows for it",
+            containedCaption.Contains("is exactly 0 at every step here", StringComparison.Ordinal)
+            && !containedCaption.Contains("of which not contained", StringComparison.Ordinal) && containedCaption.Contains("\r\nidentified, target kept ", StringComparison.Ordinal),
+            containedCaption);
         Check("KO1 heat map rows add up to one with other families pooled",
             WithholdingLadder.LeakHeatMap(result, 2).Rows.All(r => KoNear(r.Means.Sum(m => m ?? 0), 1)));
 
@@ -454,16 +619,31 @@ internal static partial class Program
         Check("KO1 command: the project copy stores the lineages with the UniProt release; the input is unchanged and holds none",
             exit == 0 && cached?.Release == "2026_04" && cached.Covers(needed) && TestFileHash.Upper(project) == before
             && ProjectStore.ReadFqproj(project).manifest.TaxonLineages == null);
-        string recoverySvg = File.ReadAllText(Path.Combine(output, "recovery_by_step.svg"));
-        Check("KO1 figures use the family colours stored in the copy: the largest family takes the first colour, labels sit at the line ends",
+        string recoverySvg = File.ReadAllText(Path.Combine(output, "recovery_by_step_175mm.svg"));
+        string recoveryNarrow = File.ReadAllText(Path.Combine(output, "recovery_by_step_85mm.svg"));
+        string leakSvg = File.ReadAllText(Path.Combine(output, "leak_by_step_175mm.svg"));
+        string recoveryCaption = File.ReadAllText(Path.Combine(output, "recovery_by_step.caption.txt"));
+        Check("KO1 figures use the family colours stored in the copy: the largest family takes the first colour, labelled at the line end",
             copied.FamilyColours?.Get(FamilyColours.UserKey(1)) == FamilyColours.Palette[0]
             && recoverySvg.Contains("stroke=\"" + FamilyColours.Palette[0] + "\"", StringComparison.Ordinal)
-            && recoverySvg.Contains("Recovered toxin  100%", StringComparison.Ordinal)
-            && File.ReadAllText(Path.Combine(output, "leak_matrix_genus.svg")).Contains("Same family", StringComparison.Ordinal));
+            && recoverySvg.Contains(">Recovered toxin 100%<", StringComparison.Ordinal));
+        Check("KO1 figures carry graphics and a compact key only: no title inside, the axis title, panel letters, one bold mark, the other-families band",
+            !recoverySvg.Contains("withholding ladder</text>", StringComparison.Ordinal) && !recoverySvg.Contains("Sample ", StringComparison.Ordinal)
+            && recoverySvg.Contains("Recovered share of the family's full-database signal (%)", StringComparison.Ordinal)
+            && recoverySvg.Contains(">A</text>", StringComparison.Ordinal) && leakSvg.Contains(">B</text>", StringComparison.Ordinal)
+            && new[] { recoverySvg, recoveryNarrow }.All(svg => svg.Split("font-weight=\"500\"").Length == 3) && leakSvg.Split("font-weight=\"500\"").Length == 2
+            && recoveryNarrow.Contains("width=\"85mm\"", StringComparison.Ordinal));
+        Check("KO1 captions hold the title, the definitions, what is not tested and the per-step table",
+            recoveryCaption.StartsWith("Recovery per protein family across the withholding ladder (sample Genusa speciesa, taxon 1001)", StringComparison.Ordinal)
+            && recoveryCaption.Contains("The PSM route under a reduced database is not tested", StringComparison.Ordinal)
+            && recoveryCaption.Contains("Recovered toxin", StringComparison.Ordinal) && recoveryCaption.Contains("Subfamily", StringComparison.Ordinal)
+            && File.ReadAllText(Path.Combine(output, "leak_by_step.caption.txt")).Contains("\"< 1\" is above 0 and below 0.5%", StringComparison.Ordinal));
         Check("KO1 command writes the CSVs, the workbook, the recovery figure and the genus heat map",
             new[] { "ladder_steps.csv", "leak_matrix.csv", "recovery.csv", "composition.csv", "coherence.csv", "withholding_ladder.xlsx",
-                "recovery_by_step.svg", "recovery_by_step.png", "recovery_by_step.pdf", "leak_matrix_genus.svg", "leak_matrix_genus.png",
-                "leak_matrix_genus.pdf", "summary.json" }.All(f => File.Exists(Path.Combine(output, f))));
+                "recovery_by_step_175mm.svg", "recovery_by_step_175mm.png", "recovery_by_step_175mm.pdf", "recovery_by_step_85mm.svg",
+                "recovery_by_step_85mm.png", "recovery_by_step_85mm.pdf", "recovery_by_step.caption.txt", "leak_by_step_175mm.svg",
+                "leak_by_step_175mm.png", "leak_by_step_175mm.pdf", "leak_by_step_85mm.svg", "leak_by_step_85mm.png",
+                "leak_by_step_85mm.pdf", "leak_by_step.caption.txt", "summary.json" }.All(f => File.Exists(Path.Combine(output, f))));
         string again = Path.Combine(folder, "ladder-again");
         RunWithholdingLadder(new[] { "--withholding-ladder", copy, "1001", again, "--no-fetch" });
         Check("KO1 a second run reads the stored lineages without fetching and repeats every CSV byte for byte",
