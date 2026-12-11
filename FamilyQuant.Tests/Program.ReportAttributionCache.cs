@@ -77,9 +77,9 @@ internal static partial class Program
             p.Events.Where(e => phases.Contains(e.Stage) || e.Stage == "report-primary-cache")
                 .All(e => e.Completed == 2 && e.Total == 8)));
         Check("J32 warm report CSV data equal cold report CSV data", cold.CsvExports.Count == warm.CsvExports.Count
-            && cold.CsvExports.All(kv => warm.CsvExports.TryGetValue(kv.Key, out string? value) && value == kv.Value));
+            && cold.CsvExports.All(kv => warm.CsvExports.TryGetValue(kv.Key, out var value) && value.Equals(kv.Value)));
         Check("J32 report CSV data also equal the original uncached search path", fresh.CsvExports.Count == warm.CsvExports.Count
-            && fresh.CsvExports.All(kv => warm.CsvExports.TryGetValue(kv.Key, out string? value) && value == kv.Value));
+            && fresh.CsvExports.All(kv => warm.CsvExports.TryGetValue(kv.Key, out var value) && value.Equals(kv.Value)));
         byte[] coldBook = ReportSupplementWorkbook.BuildBytes(cold.Document, cold.SupplementSheets);
         byte[] warmBook = ReportSupplementWorkbook.BuildBytes(warm.Document, warm.SupplementSheets);
         Check("J32 warm and cold companion workbook bytes, and therefore cells, are identical", coldBook.SequenceEqual(warmBook));

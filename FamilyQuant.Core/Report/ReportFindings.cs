@@ -38,7 +38,7 @@ public static class ReportFindings
     public const string CsvFile = "report_findings.csv";
     public const string NotResolvedMethod = "A peptide is credited to a subclass only when every candidate protein carries the same subclass; peptides shared by subclasses are counted in the not-resolved part.";
 
-    public static (ReportSection Section, string Csv)? FromProject(FamilyClusterFile curation, QuantManifest manifest,
+    public static (ReportSection Section, ReportCsvContent Csv)? FromProject(FamilyClusterFile curation, QuantManifest manifest,
         FamilyReportThresholdResult? grouping, IReadOnlyDictionary<int, string> labels)
         => InputFromProject(curation, manifest, grouping, labels) is { } input ? Build(input) : null;
 
@@ -97,7 +97,7 @@ public static class ReportFindings
             .OrderByDescending(f => f.FamilySignal).ThenBy(f => f.FamilyUserId).ToList();
     }
 
-    public static (ReportSection Section, string Csv) Build(ReportFindingsInput input)
+    public static (ReportSection Section, ReportCsvContent Csv) Build(ReportFindingsInput input)
     {
         ArgumentNullException.ThrowIfNull(input);
         var blocks = new List<ReportBlock>();
@@ -213,7 +213,7 @@ public static class ReportFindings
         // The numbers table below becomes a workbook reference paragraph; it stays on this sentence's page.
         Say("choices", "Analysis choices in force: " + string.Join("; ", choices) + ".", keepWithNext: true);
 
-        string csv = Csv(new[] { "statement", "quantity", "value" }, numbers);
+        ReportCsvContent csv = Csv(new[] { "statement", "quantity", "value" }, numbers);
         blocks.Add(new ReportTable("findings-numbers", "Numbers in the summary of findings", new[] { "Statement", "Quantity", "Value" }, numbers,
             "Every number printed in the summary of findings, as printed, with the statement that prints it.") { SupplementOnly = true });
         return (new ReportSection(ReportSectionIds.Findings, Title, blocks), csv);
@@ -230,12 +230,12 @@ public static class ReportFindings
         ? (100 * value.Value).ToString("G6", CultureInfo.InvariantCulture) : string.Empty;
     private static string Integer(int value) => value.ToString(CultureInfo.InvariantCulture);
 
-    private static string Csv(IReadOnlyList<string> columns, IEnumerable<IReadOnlyList<string>> rows)
+    private static ReportCsvContent Csv(IReadOnlyList<string> columns, IEnumerable<IReadOnlyList<string>> rows)
     {
-        var text = new StringBuilder();
+        using var text = new ReportCsvBuilder();
         void Append(IReadOnlyList<string> row) => text.Append(string.Join(",", row.Select(CsvFormatting.AlwaysQuoted))).Append('\n');
         Append(columns);
         foreach (var row in rows) Append(row);
-        return text.ToString();
+        return text.Complete();
     }
 }

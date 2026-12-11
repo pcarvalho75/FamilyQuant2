@@ -1,3 +1,4 @@
+using FamilyQuant.Report;
 using FamilyQuant.DeNovo;
 using System;
 using System.Collections.Generic;
@@ -348,11 +349,11 @@ namespace FamilyQuant
             return columns.ToArray();
         }
 
-        public static string BuildPeptideCsv(IEnumerable<AnalyticsPeptide> peptides)
+        public static ReportCsvContent BuildPeptideCsv(IEnumerable<AnalyticsPeptide> peptides)
         {
             if (peptides == null) throw new ArgumentNullException(nameof(peptides));
 
-            var sb = new StringBuilder();
+            using var sb = new ReportCsvBuilder();
             sb.Append(string.Join(",", PeptideColumns)).Append('\n');
 
             foreach (AnalyticsPeptide p in peptides)
@@ -377,23 +378,23 @@ namespace FamilyQuant
                 sb.Append('\n');
             }
 
-            return sb.ToString();
+            return sb.Complete();
         }
 
-        public static string BuildSummaryCsv(IEnumerable<NativeRunFraction> fractions, NativeRunFraction? grouped)
+        public static ReportCsvContent BuildSummaryCsv(IEnumerable<NativeRunFraction> fractions, NativeRunFraction? grouped)
         {
             if (fractions == null) throw new ArgumentNullException(nameof(fractions));
 
-            var sb = new StringBuilder();
+            using var sb = new ReportCsvBuilder();
             sb.Append(string.Join(",", SummaryColumns)).Append('\n');
 
             foreach (NativeRunFraction f in fractions) AppendSummaryRow(sb, f);
             if (grouped != null) AppendSummaryRow(sb, grouped);
 
-            return sb.ToString();
+            return sb.Complete();
         }
 
-        private static void AppendSummaryRow(StringBuilder sb, NativeRunFraction f)
+        private static void AppendSummaryRow(ReportCsvBuilder sb, NativeRunFraction f)
         {
             sb.Append(Field(f.Run)).Append(',');
             sb.Append(f.IsGrouped ? "1" : "0").Append(',');

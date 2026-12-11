@@ -42,7 +42,12 @@ internal static partial class Program
         string Make(string culture)
         {
             var old = CultureInfo.CurrentCulture;
-            try { CultureInfo.CurrentCulture = CultureInfo.GetCultureInfo(culture); return (string)build.Invoke(null, new object[] { file })!; }
+            try
+            {
+                CultureInfo.CurrentCulture = CultureInfo.GetCultureInfo(culture);
+                using var csv = (FamilyQuant.Report.ReportCsvContent)build.Invoke(null, new object[] { file })!;
+                return csv.SmallText();
+            }
             finally { CultureInfo.CurrentCulture = old; }
         }
         file.MyExtendedFastaItems[0].UserID = 7;

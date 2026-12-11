@@ -31,7 +31,7 @@ internal static partial class Program
         var (curation, rows, manifest) = ProjectStore.ReadFqproj(project);
         EnsureApplication();
         string figures = Path.Combine(Path.GetDirectoryName(output)!, Path.GetFileNameWithoutExtension(output) + "_figures");
-        var export = ReportProjectExporter.Build(rows, manifest, curation, figures);
+        using var export = ReportProjectExporter.Build(rows, manifest, curation, figures);
         ReportProjectExporter.Write(export, output);
         if (FileFingerprint.Sha256(project) != before) throw new InvalidOperationException("The report export changed its source project.");
         Console.WriteLine("Report: " + output);

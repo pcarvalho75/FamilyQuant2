@@ -33,31 +33,46 @@ public static class ReportSupplementWorkbook
     }
 
     public static byte[] BuildBytes(ReportDocument document, IReadOnlyList<ReportSupplementSheet> sheets,
-        ReportSelection? selection = null) => Build(document, sheets, selection, null);
+        ReportSelection? selection = null) => BuildBytesCore(document, sheets, selection, null);
 
     public static byte[] BuildBytes(ReportDocument document, IReadOnlyList<ReportSupplementSheet> sheets,
-        ReportSelection? selection, OperationContext operation) => Build(document, sheets, selection, operation);
+        ReportSelection? selection, OperationContext operation) => BuildBytesCore(document, sheets, selection, operation);
+
+    private static byte[] BuildBytesCore(ReportDocument document, IReadOnlyList<ReportSupplementSheet> sheets,
+        ReportSelection? selection, OperationContext? operation)
+    {
+        using var stream = new MemoryStream(); Build(stream, document, sheets, selection, operation); return stream.ToArray();
+    }
 
     public static void Write(string path, ReportDocument document, IReadOnlyList<ReportSupplementSheet> sheets,
         ReportSelection? selection = null, OperationContext? operation = null)
+        => WriteCore(path, document, sheets, selection, operation, staged: false);
+
+    /// <summary>Writes a private completed artifact without committing its caller's report bundle.</summary>
+    public static void WriteStaged(string path, ReportDocument document, IReadOnlyList<ReportSupplementSheet> sheets,
+        ReportSelection? selection = null, OperationContext? operation = null)
+        => WriteCore(path, document, sheets, selection, operation, staged: true);
+
+    private static void WriteCore(string path, ReportDocument document, IReadOnlyList<ReportSupplementSheet> sheets,
+        ReportSelection? selection, OperationContext? operation, bool staged)
     {
         ArgumentException.ThrowIfNullOrWhiteSpace(path);
         if (!path.EndsWith(".xlsx", StringComparison.OrdinalIgnoreCase)) throw new ArgumentException("Use an .xlsx file name for the supplement workbook.", nameof(path));
-        byte[] bytes = Build(document, sheets, selection, operation);
         string full = Path.GetFullPath(path);
         Directory.CreateDirectory(Path.GetDirectoryName(full)!);
         string temporary = full + "." + Guid.NewGuid().ToString("N") + ".tmp";
         try
         {
-            File.WriteAllBytes(temporary, bytes);
+            using (var stream = new FileStream(temporary, FileMode.CreateNew, FileAccess.ReadWrite, FileShare.None))
+                Build(stream, document, sheets, selection, operation);
             operation?.Report("supplement-publish", "Publishing the completed supplement workbook", 1, 1);
             void Publish() => File.Move(temporary, full, true);
-            if (operation == null) Publish(); else operation.Commit(Publish);
+            if (operation == null || staged) Publish(); else operation.Commit(Publish);
         }
         finally { if (File.Exists(temporary)) File.Delete(temporary); }
     }
 
-    private static byte[] Build(ReportDocument document, IReadOnlyList<ReportSupplementSheet> sheets,
+    private static void Build(Stream destination, ReportDocument document, IReadOnlyList<ReportSupplementSheet> sheets,
         ReportSelection? selection, OperationContext? operation)
     {
         ArgumentNullException.ThrowIfNull(document);
@@ -89,29 +104,43 @@ public static class ReportSupplementWorkbook
                 sheet.Id, sheet.Table.Rows.Count.ToString(CultureInfo.InvariantCulture) }).ToArray(), "");
         var all = new[] { (Name: ContentsName, Table: index) }.Concat(included.Select(sheet => (sheet.Name, sheet.Table))).ToArray();
         operation?.Report("supplement-sheet", "Writing supplement sheets", 0, all.Length);
-        using var stream = new MemoryStream();
-        using (var package = SpreadsheetDocument.Create(stream, SpreadsheetDocumentType.Workbook, true))
+        string scratch = Path.Combine(Path.GetTempPath(), "FamilyQuant.Report.Tables"); Directory.CreateDirectory(scratch);
+        using var stream = new FileStream(Path.Combine(scratch, Guid.NewGuid().ToString("N") + ".xlsx"),
+            FileMode.CreateNew, FileAccess.ReadWrite, FileShare.Read | FileShare.Delete, 65536, FileOptions.DeleteOnClose);
+        var worksheetFiles = new Dictionary<string, string>(StringComparer.Ordinal);
+        try
         {
-            var workbook = package.AddWorkbookPart();
-            workbook.Workbook = new S.Workbook();
-            var styles = workbook.AddNewPart<WorkbookStylesPart>("rIdStyles");
-            styles.Stylesheet = Styles();
-            var list = new S.Sheets();
-            workbook.Workbook.Append(new S.BookViews(new S.WorkbookView { ActiveTab = 0U }));
-            workbook.Workbook.Append(list);
-            for (int i = 0; i < all.Length; i++)
+            using (var package = SpreadsheetDocument.Create(stream, SpreadsheetDocumentType.Workbook, true))
             {
-                operation?.Report("supplement-sheet", "Sheet " + (i + 1).ToString(CultureInfo.InvariantCulture) + " of "
-                    + all.Length.ToString(CultureInfo.InvariantCulture) + ": " + all[i].Name, i + 1, all.Length);
-                string relation = "rIdSheet" + (i + 1).ToString(CultureInfo.InvariantCulture);
-                var part = workbook.AddNewPart<WorksheetPart>(relation);
-                WriteSheet(part, all[i].Table, i == 0 ? included : null, operation);
-                list.Append(new S.Sheet { Id = relation, SheetId = (uint)i + 1, Name = all[i].Name });
+                var workbook = package.AddWorkbookPart();
+                workbook.Workbook = new S.Workbook();
+                var styles = workbook.AddNewPart<WorkbookStylesPart>("rIdStyles");
+                styles.Stylesheet = Styles();
+                var list = new S.Sheets();
+                workbook.Workbook.Append(new S.BookViews(new S.WorkbookView { ActiveTab = 0U }));
+                workbook.Workbook.Append(list);
+                for (int i = 0; i < all.Length; i++)
+                {
+                    operation?.Report("supplement-sheet", "Sheet " + (i + 1).ToString(CultureInfo.InvariantCulture) + " of "
+                        + all.Length.ToString(CultureInfo.InvariantCulture) + ": " + all[i].Name, i + 1, all.Length);
+                    string relation = "rIdSheet" + (i + 1).ToString(CultureInfo.InvariantCulture);
+                    var part = workbook.AddNewPart<WorksheetPart>(relation);
+                    // System.IO.Packaging buffers a part even when its parent package is a file.
+                    // Keep only a tiny placeholder there; the canonical ZIP copy substitutes the
+                    // complete worksheet written by the same XML writer directly to disk.
+                    part.Worksheet = new S.Worksheet(new S.SheetData()); part.Worksheet.Save();
+                    string worksheet = Path.Combine(scratch, Guid.NewGuid().ToString("N") + ".worksheet.xml");
+                    worksheetFiles.Add(part.Uri.OriginalString.TrimStart('/'), worksheet);
+                    using (var output = new FileStream(worksheet, FileMode.CreateNew, FileAccess.Write, FileShare.None))
+                        WriteSheet(output, all[i].Table, i == 0 ? included : null, operation);
+                    list.Append(new S.Sheet { Id = relation, SheetId = (uint)i + 1, Name = all[i].Name });
+                }
+                workbook.Workbook.Save();
             }
-            workbook.Workbook.Save();
+            operation?.ThrowIfCancellationRequested();
+            stream.Position = 0; CanonicalPackage(stream, destination, worksheetFiles, operation);
         }
-        operation?.ThrowIfCancellationRequested();
-        return CanonicalPackage(stream.ToArray());
+        finally { foreach (string worksheet in worksheetFiles.Values) if (File.Exists(worksheet)) File.Delete(worksheet); }
     }
 
     private static void ValidateName(string name)
@@ -142,7 +171,7 @@ public static class ReportSupplementWorkbook
         return LiteralEscape.Replace(value, "_x005F_").Replace("\r", "_x000D_", StringComparison.Ordinal);
     }
 
-    private static void WriteSheet(WorksheetPart part, ReportTable table, ReportSupplementSheet[]? index,
+    private static void WriteSheet(Stream output, ReportTable table, ReportSupplementSheet[]? index,
         OperationContext? operation)
     {
         int columns = table.Columns.Count;
@@ -150,7 +179,7 @@ public static class ReportSupplementWorkbook
             throw new InvalidDataException("A source table exceeds Excel's row or column limit; no rows or columns were dropped.");
         if (table.Rows.Any(row => row == null || row.Count != columns)) throw new InvalidDataException("A supplement source table has inconsistent row widths.");
         string range = "A1:" + Column(columns) + ((long)table.Rows.Count + 1).ToString(CultureInfo.InvariantCulture);
-        using var writer = OpenXmlWriter.Create(part);
+        using var writer = OpenXmlWriter.Create(output);
         writer.WriteStartElement(new S.Worksheet());
         writer.WriteElement(new S.SheetDimension { Reference = range });
         writer.WriteElement(new S.SheetViews(new S.SheetView(new S.Pane
@@ -178,7 +207,8 @@ public static class ReportSupplementWorkbook
             writer.WriteEndElement();
         }
         Row(table.Columns, 1, true);
-        for (int row = 0; row < table.Rows.Count; row++) Row(table.Rows[row], (uint)row + 2, false);
+        uint rowNumber = 2;
+        foreach (var cells in table.Rows) Row(cells, rowNumber++, false);
         writer.WriteEndElement();
         writer.WriteElement(new S.AutoFilter { Reference = range });
         if (index != null && index.Length > 0)
@@ -201,16 +231,17 @@ public static class ReportSupplementWorkbook
             new S.CellFormat(new S.Alignment { WrapText = true, Vertical = S.VerticalAlignmentValues.Top }) { NumberFormatId = 49U, FontId = 1U, FillId = 0U, BorderId = 0U, FormatId = 0U, ApplyNumberFormat = true, ApplyFont = true, ApplyAlignment = true }) { Count = 2U },
         new S.CellStyles(new S.CellStyle { Name = "Normal", FormatId = 0U, BuiltinId = 0U }) { Count = 1U });
 
-    private static byte[] CanonicalPackage(byte[] original)
+    private static void CanonicalPackage(Stream original, Stream result, IReadOnlyDictionary<string, string> worksheets, OperationContext? operation)
     {
-        using var source = new ZipArchive(new MemoryStream(original));
-        using var result = new MemoryStream();
+        using var source = new ZipArchive(original, ZipArchiveMode.Read, true);
         using (var zip = new ZipArchive(result, ZipArchiveMode.Create, true))
         {
             foreach (var item in source.Entries.OrderBy(entry => entry.FullName, StringComparer.Ordinal))
             {
+                operation?.ThrowIfCancellationRequested();
                 var entry = zip.CreateEntry(item.FullName, CompressionLevel.Optimal); entry.LastWriteTime = PackageDate;
-                using var output = entry.Open(); using var input = item.Open();
+                using var output = entry.Open(); using var input = worksheets.TryGetValue(item.FullName, out string? worksheet)
+                    ? File.OpenRead(worksheet) : item.Open();
                 if (item.FullName != "_rels/.rels") { input.CopyTo(output); continue; }
                 var xml = XDocument.Load(input);
                 var links = xml.Root!.Elements().OrderBy(link => (string?)link.Attribute("Target"), StringComparer.Ordinal)
@@ -223,6 +254,5 @@ public static class ReportSupplementWorkbook
                 output.Write(Encoding.UTF8.GetBytes(xml.ToString(SaveOptions.DisableFormatting)));
             }
         }
-        return result.ToArray();
     }
 }

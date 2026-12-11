@@ -1,3 +1,4 @@
+using FamilyQuant.Report;
 using System;
 using System.Collections.Generic;
 using System.Globalization;
@@ -336,11 +337,11 @@ namespace FamilyQuant.DeNovo
             return Math.Abs(referenceMz - otherMz) / referenceMz * 1_000_000.0;
         }
 
-        public static string BuildCsv(IdentificationConcordanceSummary s)
+        public static ReportCsvContent BuildCsv(IdentificationConcordanceSummary s)
         {
             if (s == null) throw new ArgumentNullException(nameof(s));
             s.Validate();
-            var b = new StringBuilder("comparison,stage,count,denominator,definition\n");
+            using var b = new ReportCsvBuilder("comparison,stage,count,denominator,definition\n");
             Row(b, "PatternLab_vs_PEAKS_database", "shared_file_scan", s.SharedDatabaseSearchScanKeys,
                 s.PatternLabScanKeys, "RAW AUDIT: normalized acquisition file + MS2 scan present in both database-search outputs; not the primary sequence-agreement denominator");
             Row(b, "PatternLab_vs_PEAKS_database", "strict_sequence_match_ptm_removed",
@@ -386,10 +387,10 @@ namespace FamilyQuant.DeNovo
             Row(b, deNovoComparison, "strict_sequence_match_same_charge",
                 s.DeNovoRowsExactToPeaksDatabaseAtSameCharge, s.DeNovoRowsSharingPeaksDatabaseScanAndCharge,
                 "same reported charge and sequence equality after removing PTM notation");
-            return b.ToString();
+            return b.Complete();
         }
 
-        private static void Row(StringBuilder b, string comparison, string stage, int count,
+        private static void Row(ReportCsvBuilder b, string comparison, string stage, int count,
             int denominator, string definition) => b.Append(comparison).Append(',').Append(stage).Append(',')
             .Append(count.ToString(CultureInfo.InvariantCulture)).Append(',')
             .Append(denominator.ToString(CultureInfo.InvariantCulture)).Append(',').Append('"')

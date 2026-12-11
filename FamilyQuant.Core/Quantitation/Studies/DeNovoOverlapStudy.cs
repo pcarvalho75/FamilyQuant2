@@ -1,3 +1,4 @@
+using FamilyQuant.Report;
 using System;
 using System.Collections.Generic;
 using System.Globalization;
@@ -200,12 +201,12 @@ namespace FamilyQuant.DeNovo
             return summary;
         }
 
-        public static string BuildSummaryCsv(DeNovoOverlapSummary s)
+        public static ReportCsvContent BuildSummaryCsv(DeNovoOverlapSummary s)
         {
             if (s == null) throw new ArgumentNullException(nameof(s));
             s.Validate();
 
-            var b = new StringBuilder();
+            using var b = new ReportCsvBuilder();
             b.Append("stage,count,denominator,definition\n");
             Row(b, "raw_de_novo_rows", s.RawDeNovoRows, s.RawDeNovoRows,
                 "raw imported rows from " + s.SourceScopeLabel + " before FamilyQuant filtering");
@@ -245,10 +246,10 @@ namespace FamilyQuant.DeNovo
                 "inside the same-file/scan/charge/mz comparable-precursor set; different residue letters after removing PTM notation; I and L remain distinct; this is an alternative de novo hypothesis, not a database-search accuracy estimate");
             Row(b, "sequence_divergence_after_il_fold", s.SequenceDivergencesAfterIleLeuFold, s.SamePrecursorWithinTolerance,
                 "different sequence even after PTM removal and I/L folding");
-            return b.ToString();
+            return b.Complete();
         }
 
-        private static void Row(StringBuilder b, string stage, int count, int denominator, string definition)
+        private static void Row(ReportCsvBuilder b, string stage, int count, int denominator, string definition)
         {
             b.Append(stage).Append(',').Append(count.ToString(CultureInfo.InvariantCulture)).Append(',')
              .Append(denominator.ToString(CultureInfo.InvariantCulture)).Append(',')

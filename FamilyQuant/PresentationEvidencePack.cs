@@ -1,4 +1,5 @@
 using FamilyQuant.DeNovo;
+using FamilyQuant.Report;
 using System;
 using System.Collections.Generic;
 using System.Globalization;
@@ -93,10 +94,10 @@ namespace FamilyQuant
             result.FigurePaths.AddRange(PresentationFigures.Save(
                 data, manifest, curation, families, figuresFolder, variant));
 
-            void Write(string fileName, string content)
+            void Write(string fileName, ReportCsvContent content)
             {
                 string path = Path.Combine(rootFolder, fileName);
-                File.WriteAllText(path, content, new UTF8Encoding(false));
+                using (content) content.WriteTo(path);
                 result.DataPaths.Add(path);
             }
 

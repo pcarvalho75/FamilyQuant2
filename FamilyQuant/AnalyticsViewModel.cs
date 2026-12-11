@@ -215,8 +215,8 @@ public sealed class AnalyticsViewModel : ScreenViewModel
         bool asPercent = FamilyAsPercent;
         return ExportKind switch
         {
-            ResultsExportKind.Summary => path => File.WriteAllText(path, AnalyticsCsv.BuildSummaryCsv(Data!.Fractions, Data.Grouped)),
-            ResultsExportKind.Peptides => path => File.WriteAllText(path, AnalyticsCsv.BuildPeptideCsv(Data!.Peptides)),
+            ResultsExportKind.Summary => path => { using var csv = AnalyticsCsv.BuildSummaryCsv(Data!.Fractions, Data.Grouped); csv.WriteTo(path); },
+            ResultsExportKind.Peptides => path => { using var csv = AnalyticsCsv.BuildPeptideCsv(Data!.Peptides); csv.WriteTo(path); },
             ResultsExportKind.Figures => path => {
                 var culture = CultureInfo.CurrentCulture;
                 var uiCulture = CultureInfo.CurrentUICulture;
@@ -250,7 +250,7 @@ public sealed class AnalyticsViewModel : ScreenViewModel
                     "The PNGs are 1920 by 1080 device pixels in the Light palette; the CSV and JSON files contain the exact plotted numbers");
             },
             ResultsExportKind.Homology => path => HomologyCsv.Write(path, Homology!),
-            ResultsExportKind.DatabaseGap => path => File.WriteAllText(path, DatabaseGap.BuildCsv()),
+            ResultsExportKind.DatabaseGap => path => { using var csv = DatabaseGap.BuildCsv(); csv.WriteTo(path); },
             ResultsExportKind.SuggestedAdditions => path => File.WriteAllText(path, DatabaseGap.BuildSuggestedFasta()),
             _ => throw new InvalidOperationException("Choose a supported export.")
         };

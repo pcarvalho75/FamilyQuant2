@@ -33,7 +33,7 @@ internal static partial class Program
         EnsureApplication();
         string directory = output ?? Path.Combine(Path.GetTempPath(), "FamilyQuant.Tests.PanelHeadline");
         var export = ReportProjectExporter.Build(rows, manifest, file, Path.Combine(directory, "figures"), familyResults: pooled);
-        bool hasPanel = export.CsvExports.TryGetValue("panel_family_composition_headline.csv", out string? panel);
+        bool hasPanel = export.CsvExports.TryGetValue("panel_family_composition_headline.csv", out var panel);
         Check("the report exports the new panel-unit headline separately", hasPanel);
         var table = hasPanel ? ReportCsvTable.Build("test", "Test", panel!, "") : null;
         Check("the shared-within-key peptide changes the headline to one fifty-percent family", table != null
@@ -44,7 +44,7 @@ internal static partial class Program
         Check("automatic findings use the same panel-family mean as the headline", export.Document.Sections
             .Where(s => s.Id == ReportSectionIds.Findings).SelectMany(s => s.Blocks).OfType<ReportParagraph>()
             .Any(p => p.Text.Contains("Main group: 50%", StringComparison.Ordinal)));
-        var findingsTable = export.CsvExports.TryGetValue("panel_family_report_findings.csv", out string? findingsCsv)
+        var findingsTable = export.CsvExports.TryGetValue("panel_family_report_findings.csv", out var findingsCsv)
             ? ReportCsvTable.Build("panel-findings-test", "Panel findings", findingsCsv, "") : null;
         Check("panel findings have a matching native export while the source findings export remains", findingsTable != null
             && findingsTable.Rows.Any(r => r[1] == "Main group mean share (%)" && r[2] == "50")
@@ -98,7 +98,7 @@ internal static partial class Program
         {
             Directory.CreateDirectory(output);
             File.WriteAllText(Path.Combine(output, "before-userid.csv"), original);
-            if (hasPanel) File.WriteAllText(Path.Combine(output, "after-panel.csv"), panel);
+            if (hasPanel) panel!.WriteTo(Path.Combine(output, "after-panel.csv"));
         }
     }
 }

@@ -12,7 +12,7 @@ public static class ReportWordMembership
         : grouping.OtherFamilies.Concat(grouping.ExcludedFamilies).Select(f => f.FamilyUserId)
             .Concat(grouping.ConflictFamilies.Select(f => f.Family.FamilyUserId)).ToHashSet();
 
-    public static ReportTable Filter(ReportTable table, string nativeCsv, FamilyReportThresholdResult? grouping)
+    public static ReportTable Filter(ReportTable table, ReportCsvContent nativeCsv, FamilyReportThresholdResult? grouping)
     {
         if (table.Id == "others-members") return table with { SupplementOnly = true };
         if (grouping == null || table.Id == "assignment-conflicts-table") return table;
@@ -47,9 +47,11 @@ public static class ReportWordMembership
             var full = ReportCsvTable.Build(table.Id, table.Title, recipe.Csv, "");
             if (full.Rows.Count != table.Rows.Count) throw new InvalidOperationException("Word rows do not match their supplement source.");
             string Row(IReadOnlyList<string> cells) => string.Join(",", cells.Select(CsvFormatting.AlwaysQuoted)) + "\n";
-            recipe = recipe with { Csv = Row(full.Columns) + string.Concat(indexes.Select(i => Row(full.Rows[i]))) };
+            using var csv = new ReportCsvBuilder(Row(full.Columns));
+            foreach (int index in indexes) csv.Append(Row(full.Rows[index]));
+            recipe = recipe with { Csv = csv.Complete() };
         }
-        return table with { Rows = indexes.Select(i => table.Rows[i]).ToArray(), SupplementSource = recipe,
+        return table with { Rows = ReportDiskRows.Create(indexes.Select(i => table.Rows[i])), SupplementSource = recipe,
             ListColumns = ReportListSheets.KeepRows(table, indexes) };
     }
 }

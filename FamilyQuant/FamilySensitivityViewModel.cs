@@ -1,4 +1,5 @@
 using FamilyQuant.Operations;
+using FamilyQuant.Report;
 using System;
 using System.Collections.Generic;
 using System.Globalization;
@@ -93,7 +94,7 @@ public sealed class FamilySensitivityViewModel : ScreenViewModel
             : "The sensitivity table was not changed: " + ex.Message; }
     }
 
-    public string BuildCsv()
+    public ReportCsvContent BuildCsv()
     {
         Refresh();
         if (!HasData || manifest?.FamilySensitivity == null) throw new InvalidOperationException("No current sensitivity table is available.");
