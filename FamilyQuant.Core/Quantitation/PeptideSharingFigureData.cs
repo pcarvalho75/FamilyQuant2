@@ -9,6 +9,7 @@ public sealed record PeptideSharingFigureData(IReadOnlyList<PeptideSharingFigure
     double? ProteinUniquePercent, double? FamilyUniquePercent, double? SharedPercent,
     double? UnattributedPercent, double? ContaminantPercent)
 {
+    public double? AssignmentConflictPercent { get; init; }
     public const string Base = "PSM only; percent of measured identified peptide-envelope ion current; mean of runs";
 
     public static PeptideSharingFigureData FromStudy(PeptideSharingResult study, IReadOnlyDictionary<int, string> names)
@@ -20,7 +21,8 @@ public sealed record PeptideSharingFigureData(IReadOnlyList<PeptideSharingFigure
                 string.IsNullOrWhiteSpace(names.GetValueOrDefault(s.FamilyUserId.Value)) ? "Family " + s.FamilyUserId.Value : names[s.FamilyUserId.Value],
                 100 * series.Single(p => p.FamilyUserId == s.FamilyUserId && p.Metric == "Protein-unique").Mean,
                 100 * s.Mean)).ToArray();
-        return new(families, Mean("Protein-unique"), Mean("Family-unique"), Mean("Shared between families"), Mean("Unattributed"), Mean("Contaminants"));
+        return new(families, Mean("Protein-unique"), Mean("Family-unique"), Mean("Shared between families"), Mean("Unattributed"), Mean("Contaminants"))
+            { AssignmentConflictPercent = 100 * series.SingleOrDefault(s => s.Metric == PeptideSharingStudy.AssignmentConflicts && !s.FamilyUserId.HasValue)?.Mean };
     }
 }
 

@@ -5,6 +5,7 @@ namespace FamilyQuant;
 /// <summary>PU1 measured-envelope comparison, separate from primary family quantities.</summary>
 public sealed class PeptideSharingResult : IFamilyMembershipStudy
 {
+    public int FormatVersion { get; set; } = 1;
     public string? MembershipSha256 { get; set; }
     public string Method { get; set; } = string.Empty;
     public string ProteinSetSha256 { get; set; } = string.Empty;
@@ -21,6 +22,7 @@ public sealed class PeptideSharingResult : IFamilyMembershipStudy
     public List<PeptideSharingSeries> Series { get; set; } = new();
     public Dictionary<int, string> ColourKeys { get; set; } = new();
     public List<FamilyColourRank> ColourRanking { get; set; } = new();
+    public List<int> AssignmentConflictFamilyIds { get; set; } = new();
 }
 
 public sealed class PeptideSharingRepresentative

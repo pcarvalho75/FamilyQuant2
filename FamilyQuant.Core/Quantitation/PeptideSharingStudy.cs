@@ -12,20 +12,24 @@ using FamilyQuant.Operations;
 
 namespace FamilyQuant;
 
-public static class PeptideSharingStudy
+public static partial class PeptideSharingStudy
 {
+    public const int CurrentFormatVersion = 2;
+    public const string AssignmentConflicts = "assignment conflicts";
     public const string DeNovoDefinition = "a de novo peptide counts as protein-unique only if all its best-score homology hits fall in one protein";
     public const string Method = "Protein-unique against family-unique signal. Native largest-M+0 representative per run, side, " +
         "peptidoform and charge, with identified-equivalent de novo suppression. Measured isotope-envelope ion current; no RAW extraction or peptide identification search. " +
         "PSM only is the headline; PSM and de novo is supplementary. Identified protein counts use exact I/L-folded containment in all database targets, " +
         "including contaminants and excluding Reverse_ decoys. For the supplementary base, " + DeNovoDefinition + ". " +
-        "Family counts reuse the family-table attribution, collapsed to effective panel keys when the report does so. Contaminant-only families form a separate row; " +
-        "their signal is excluded from both kept rules. Family-unique, shared between families, unattributed and contaminants partition each base. " +
+        "Family counts follow the attribution source recorded with this study, collapsed to effective panel keys when the report does so. Contaminant-only families form a separate row; " +
+        "their signal is excluded from both kept rules. Singleton assignment-conflict credit follows the headline classification and is reported only as assignment conflicts, never as a family or Others; " +
+        "it is excluded from protein-unique and family-unique credit. Representatives reaching multiple families remain shared, including those with a conflict among their candidates. " +
+        "Family-unique, shared between families, unattributed, contaminants and assignment conflicts partition each base. " +
         "Protein-unique retained signal is the one-protein subset of noncontaminant family-unique credit; a tag with one best-score protein but a wider shared legacy family mapping stays shared. " +
         "Means and sample SD use available per-run fractions (sample SD needs two runs). Family ratio is protein-unique / family-unique within each run; " +
         "a zero denominator is unavailable. Sharing counts concern identified representatives only. Distinct sequences are normalized with I/L folded, pooled across runs; " +
         "their ion current is the sum of all matching identified representatives, never a fabricated sequence intensity. Percentages print six decimal places; " +
-        "display rounding closes the four overall partition rows to 100.000000% by adjusting only the largest residual bucket. Exact stored fractions are unchanged.";
+        "display rounding closes the five overall partition rows to 100.000000% by adjusting only the largest residual bucket. Exact stored fractions are unchanged.";
 
     public static PeptideSharingResult Build(IEnumerable<QuantRow> rows, QuantManifest manifest,
         FamilyClusterFile curation, PeptideFamilyAttribution? attribution = null, OperationContext? operation = null)
@@ -35,6 +39,7 @@ public static class PeptideSharingStudy
         var peptides = FamilyEnvelopeQuant.PreparePeptides(rowList);
         var options = HomologyDefaults.ForStoredMapping(manifest.FamilyMapping);
         string familySource = "Supplied current PeptideFamilyAttribution.";
+        bool recomputed = false;
         if (attribution == null)
         {
             attribution = StoredAttribution(manifest, curation, peptides);
@@ -43,6 +48,7 @@ public static class PeptideSharingStudy
             {
                 attribution = FamilyEnvelopeQuant.BuildAttributionFromCuration(rowList, curation, options, operation: operation,
                     progressPrefix: "peptide-sharing-attribution");
+                recomputed = true;
                 familySource = manifest.FamilyMapping == null
                     ? "Complete stored attribution and mapping options unavailable; recomputed peptide-to-family homology with the attribution defaults (legacy science options off)."
                     : "Stored complete attribution unavailable; recomputed peptide-to-family homology with the stored mapping options.";
@@ -51,6 +57,7 @@ public static class PeptideSharingStudy
         string membership = FamilyStudyMembership.Fingerprint(curation);
         if (attribution.MembershipSha256 != membership) throw new InvalidDataException(FamilyStudyMembership.ChangedMessage);
         var assigned = FamilyEnvelopeQuant.AttributePeptides(peptides, attribution);
+        if (recomputed) familySource += " " + VerifyFallbackFamilySignal(assigned, manifest, membership);
         var targets = curation.MyExtendedFastaItems.Where(p => !SequenceLabels.IsDecoy(p.SequenceIdentifier ?? "")).ToList();
         if (targets.Any(p => string.IsNullOrWhiteSpace(p.SequenceIdentifier))
             || targets.GroupBy(p => p.SequenceIdentifier, StringComparer.Ordinal).Any(g => g.Count() != 1))
@@ -70,7 +77,8 @@ public static class PeptideSharingStudy
         if (bestOptions.Science != null) bestOptions.Science.QueryRole = HomologyQueryRole.DeNovo;
         var result = new PeptideSharingResult
         {
-            MembershipSha256 = membership, Method = Method, FamilyAttributionSource = familySource,
+            FormatVersion = CurrentFormatVersion, MembershipSha256 = membership, Method = Method + " Attribution source: " + familySource,
+            FamilyAttributionSource = familySource,
             ProteinSetSha256 = FamilyEnvelopeQuant.ProteinSetFingerprint(curation),
             QuantSha256 = QuantFingerprint(rowList), SearchOptionsSha256 = Hash(bestOptions),
             FamilySearchOptions = attribution.EffectiveOptions.Clone(), DeNovoSearchOptions = bestOptions.Clone(),
@@ -100,6 +108,7 @@ public static class PeptideSharingStudy
 
         Dictionary<int, int>? remap = null;
         HashSet<int> contaminants = FamilyContaminants.OnlyIds(curation);
+        var conflicts = new HashSet<int>();
         var familyIds = targets.Select(p => p.UserID).Distinct().Order().ToList();
         result.ColourKeys = familyIds.ToDictionary(id => id, FamilyColours.UserKey);
         if (curation.FamilyPanel != null)
@@ -113,6 +122,22 @@ public static class PeptideSharingStudy
                 var sourceIds = slots.ToDictionary(s => s.StudyFamilyId, s => (IReadOnlyList<int>)s.SourceUserIds);
                 contaminants = FamilyContaminants.OnlyIds(curation, sourceIds);
                 familyIds = slots.Select(s => s.StudyFamilyId).ToList();
+                var users = slots.ToDictionary(s => s.StudyFamilyId, s =>
+                {
+                    var originals = s.SourceUserIds.Where(map.UserFamilies.ContainsKey).Select(id => map.UserFamilies[id]).ToArray();
+                    return new FamilyQuant.Panels.PanelFamilyUserMap
+                    {
+                        FamilyUserId = s.StudyFamilyId,
+                        PanelFamilyKey = s.PanelFamilyKey ?? originals.Select(f => f.PanelFamilyKey).Distinct(StringComparer.Ordinal).SingleOrDefault(),
+                        PanelKeys = originals.SelectMany(f => f.PanelKeys).Distinct(StringComparer.Ordinal).Order(StringComparer.Ordinal).ToArray(),
+                        HasConflict = s.Kind == EffectivePanelFamilyKind.AssignmentConflict,
+                        HasOutsideMembers = originals.Any(f => f.HasOutsideMembers),
+                    };
+                });
+                conflicts = FamilyReportThreshold.Build(new FamilyRunSharesResult { Families = familyIds.Select(id => new FamilyRunShareSummary
+                    { FamilyUserId = id, MeanShare = 0 }).ToList() }, curation,
+                    new FamilyQuant.Panels.PanelFamilyMap { IsCurrent = true, UserFamilies = users }, sourceIds)
+                    .ConflictFamilies.Select(f => f.Family.FamilyUserId).ToHashSet();
                 result.ColourKeys = slots.ToDictionary(s => s.StudyFamilyId, s =>
                 {
                     string? key = s.PanelFamilyKey ?? s.SourceUserIds.Where(map.UserFamilies.ContainsKey)
@@ -121,8 +146,13 @@ public static class PeptideSharingStudy
                 });
                 result.UsesPanelFamilies = true;
             }
-            else foreach (var entry in map.UserFamilies.Values.Where(f => f.PanelFamilyKey != null))
-                result.ColourKeys[entry.FamilyUserId] = FamilyColours.PanelKey(entry.PanelFamilyKey!);
+            else
+            {
+                foreach (var entry in map.UserFamilies.Values.Where(f => f.PanelFamilyKey != null))
+                    result.ColourKeys[entry.FamilyUserId] = FamilyColours.PanelKey(entry.PanelFamilyKey!);
+                conflicts = FamilyReportThreshold.Build(new FamilyRunSharesResult { Families = familyIds.Select(id => new FamilyRunShareSummary
+                    { FamilyUserId = id, MeanShare = 0 }).ToList() }, curation, map).ConflictFamilies.Select(f => f.Family.FamilyUserId).ToHashSet();
+            }
             result.PanelMapSha256 = PanelFingerprint(curation);
         }
         foreach (var item in assigned.Peptides)
@@ -139,7 +169,8 @@ public static class PeptideSharingStudy
                 Families = item.FamilyUserIds.Select(id => remap?.GetValueOrDefault(id) ?? id).Distinct().Order().ToList(),
             });
         }
-        BuildSeries(result, familyIds, contaminants, manifest.PerRunTic.Keys);
+        result.AssignmentConflictFamilyIds = conflicts.Order().ToList();
+        BuildSeries(result, familyIds, contaminants, conflicts, manifest.PerRunTic.Keys);
         var colourAttribution = new FamilyPeptideAttribution(assigned.Peptides.Select(p => new FamilyAttributedPeptide(p.Peptide,
             p.FamilyUserIds.Select(id => remap?.GetValueOrDefault(id) ?? id).Distinct().Order().ToArray())).ToList()) { MembershipSha256 = membership };
         var headline = FamilyCompositionStudy.BuildRunShares(colourAttribution, manifest.PerRunTic.Keys,
@@ -168,6 +199,8 @@ public static class PeptideSharingStudy
 
     public static void RequireCurrent(PeptideSharingResult study, IEnumerable<QuantRow> rows, FamilyClusterFile curation)
     {
+        if (study.FormatVersion != CurrentFormatVersion)
+            throw new InvalidDataException("Refresh the peptide-sharing study with the current FamilyQuant build to verify assignment conflicts and fallback family-table parity before reporting it.");
         if (study.MembershipSha256 != FamilyStudyMembership.Fingerprint(curation)
             || study.ProteinSetSha256 != FamilyEnvelopeQuant.ProteinSetFingerprint(curation)
             || study.QuantSha256 != QuantFingerprint(rows) || study.PanelMapSha256 != PanelFingerprint(curation))
@@ -207,11 +240,12 @@ public static class PeptideSharingStudy
             .ContainsKey(DeNovoReconciler.NormalizeSequence(p.Sequence))) ? result : null;
     }
 
-    private static void BuildSeries(PeptideSharingResult result, List<int> familyIds, HashSet<int> contaminants, IEnumerable<string> storedRuns)
+    private static void BuildSeries(PeptideSharingResult result, List<int> familyIds, HashSet<int> contaminants, HashSet<int> conflicts, IEnumerable<string> storedRuns)
     {
         var names = storedRuns.Select(DeNovoReconciler.NormalizeRunName).Concat(result.Representatives.Select(p => p.Run))
             .Where(s => s.Length > 0).Order(StringComparer.OrdinalIgnoreCase).ThenBy(s => s, StringComparer.Ordinal).Distinct(StringComparer.OrdinalIgnoreCase).ToArray();
-        bool Own(PeptideSharingRepresentative p) => p.Families.Count == 1 && !contaminants.Contains(p.Families[0]);
+        bool Own(PeptideSharingRepresentative p) => p.Families.Count == 1 && !contaminants.Contains(p.Families[0]) && !conflicts.Contains(p.Families[0]);
+        bool Conflict(PeptideSharingRepresentative p) => p.Families.Count == 1 && conflicts.Contains(p.Families[0]);
         PeptideSharingSeries Add(string basis, string population, string metric, int? family = null, string unit = "%", bool distinct = false)
         {
             var series = new PeptideSharingSeries { Basis = basis, Population = population, Metric = metric, FamilyUserId = family, Unit = unit, AcrossRuns = distinct };
@@ -227,6 +261,7 @@ public static class PeptideSharingStudy
                 ("Protein-unique", p => Own(p) && p.ProteinCount == 1), ("Family-unique", Own),
                 ("Shared between families", p => p.Families.Count > 1), ("Unattributed", p => p.Families.Count == 0),
                 ("Contaminants", p => p.Families.Count == 1 && contaminants.Contains(p.Families[0])),
+                (AssignmentConflicts, Conflict),
             };
             foreach (var rule in rules)
             {
@@ -237,7 +272,7 @@ public static class PeptideSharingStudy
                     Reading(series, run, measured.Where(rule.Keep).Sum(p => p.Envelope), measured.Sum(p => p.Envelope));
                 }
             }
-            foreach (int family in familyIds.Where(id => !contaminants.Contains(id)))
+            foreach (int family in familyIds.Where(id => !contaminants.Contains(id) && !conflicts.Contains(id)))
             {
                 var pu = Add(basis, "Ion current", "Protein-unique", family);
                 var fu = Add(basis, "Ion current", "Family-unique", family);
@@ -250,6 +285,12 @@ public static class PeptideSharingStudy
                     double familySignal = own.Sum(p => p.Envelope), proteinSignal = own.Where(p => p.ProteinCount == 1).Sum(p => p.Envelope);
                     Reading(pu, run, proteinSignal, denominator); Reading(fu, run, familySignal, denominator); Reading(ratio, run, proteinSignal, familySignal);
                 }
+            }
+            var conflictRow = Add(basis, "Family table", AssignmentConflicts);
+            foreach (string run in names)
+            {
+                var measured = all.Where(p => string.Equals(run, p.Run, StringComparison.OrdinalIgnoreCase)).ToList();
+                Reading(conflictRow, run, measured.Where(Conflict).Sum(p => p.Envelope), measured.Sum(p => p.Envelope));
             }
         }
         var psm = result.Representatives.Where(p => p.Side == NativeQuantFractions.SideIdentified).ToList();

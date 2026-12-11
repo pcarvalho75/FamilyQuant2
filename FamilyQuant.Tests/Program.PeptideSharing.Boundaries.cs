@@ -29,7 +29,8 @@ internal static partial class Program
             Qr("identified", "r1", 102, 2, "A(+15.99)AAAAAAK", 7, 7),
             Qr("denovo", "r1", 1, 2, "AAAAAAAK", 10, 10),
         }).ToList();
-        var grain = PeptideSharingStudy.Build(extras, manifest, project);
+        var grain = PeptideSharingStudy.Build(extras, new QuantManifest { PerRunTic = manifest.PerRunTic,
+            FamilyMapping = manifest.FamilyMapping, PeptideSharing = manifest.PeptideSharing }, project);
         Check("PU1 max-M0 grain preserves charge and peptidoform", grain.Representatives.Count == 9
             && grain.Representatives.Single(p => p.Side == "identified" && p.Sequence == "AAAAAAAK" && p.Charge == 2 && !p.Peptidoform.Contains('+')).Envelope == 10);
         Check("PU1 identified-equivalent de novo is suppressed", grain.Representatives.All(p => !(p.Side == "denovo" && p.Sequence == "AAAAAAAK")));

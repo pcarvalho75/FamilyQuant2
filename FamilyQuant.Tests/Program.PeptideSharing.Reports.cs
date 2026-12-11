@@ -87,7 +87,7 @@ internal static partial class Program
         Check("PU1 every HTML cell traces to its exact native workbook cell", ReportNumberTrace.RunHtmlBindings(payload, traceWord,
             ReportSupplementWorkbook.PathForReport(traceWord), project, manifest, Path.Combine(directory, "number-trace.tsv")) == 0);
         CaptureHtmlReportScreens(Path.Combine(directory, "screens"), payload, "families",
-            "if(document.getElementById('peptide-sharing-section').hidden||!document.querySelector('#peptide-sharing-table td')||!document.getElementById('report-normalization').hidden)throw new Error('PU1 standalone table did not render cleanly');document.querySelector('#peptide-sharing-section details').open=true;",
+            "if(document.getElementById('peptide-sharing-section').hidden||!document.querySelector('#peptide-sharing-table td')||!document.getElementById('report-normalization').hidden)throw new Error('PU1 standalone table did not render cleanly');if([...document.querySelectorAll('#peptide-sharing-section select,#peptide-sharing-section summary,#peptide-sharing-table th')].some(e=>!e.title.trim()))throw new Error('PU1 hover help missing');document.querySelector('#peptide-sharing-section details').open=true;",
             "peptide-sharing-section");
         var summary = PeptideSharingReport.Summary(csv);
         Check("PU1 Word summary uses the same CSV display lexemes", summary.Rows.All(r => csv.Contains("\"" + r[3] + "\"", StringComparison.Ordinal)));

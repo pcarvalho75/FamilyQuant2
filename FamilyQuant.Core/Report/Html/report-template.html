@@ -3231,10 +3231,10 @@
             #peptide-sharing-controls { display: flex; gap: 1rem; flex-wrap: wrap; margin: 1rem 0; }
           </style>
           <h2>Protein-unique against family-unique signal</h2>
-          <p class="chart-legend">PSM only is the headline; PSM and de novo is supplementary. Each base is measured peptide-envelope ion current. Values and sample SD are percent and percentage points unless marked ratio. Contaminant-only families are separate. A de novo peptide counts as protein-unique only if all its best-score homology hits fall in one protein.</p>
-          <div id="peptide-sharing-controls"><label>Base <select id="peptide-sharing-base"><option>PSM only</option><option>PSM and de novo</option><option>Both bases</option></select></label><label>Rows <select id="peptide-sharing-view"><option>Summary</option><option>All per-run detail</option></select></label></div>
-          <details open><summary>Run means, per-run values and sharing counts</summary><div id="peptide-sharing-table" role="region" tabindex="0" aria-label="Peptide sharing native values"></div></details>
-          <details><summary>Study definition and stored homology provenance</summary><div id="peptide-sharing-notes"></div></details>
+          <p class="chart-legend">PSM only is the headline; PSM and de novo is supplementary. Each base is measured peptide-envelope ion current. Values and sample SD are percent and percentage points unless marked ratio. Contaminant-only families and singleton assignment-conflict credit are separate. Assignment conflicts are excluded from ordinary families and Others; multiple-family candidates remain shared. A de novo peptide counts as protein-unique only if all its best-score homology hits fall in one protein.</p>
+          <div id="peptide-sharing-controls"><label>Base <select id="peptide-sharing-base" title="Choose the stored PSM-only headline or supplementary PSM and de novo base. This filters the table and changes no project value."><option>PSM only</option><option>PSM and de novo</option><option>Both bases</option></select></label><label>Rows <select id="peptide-sharing-view" title="Show run means and uncertainty, or include each run's numerator, base and value. This changes only the visible rows."><option>Summary</option><option>All per-run detail</option></select></label></div>
+          <details open><summary id="peptide-sharing-values-toggle" title="Expand or collapse the stored run means, per-run values and sharing counts. This changes only this report view.">Run means, per-run values and sharing counts</summary><div id="peptide-sharing-table" role="region" tabindex="0" aria-label="Peptide sharing native values"></div></details>
+          <details><summary id="peptide-sharing-provenance-toggle" title="Read the study definition and whether attribution or best-score homology hits were reused or recomputed.">Study definition and stored homology provenance</summary><div id="peptide-sharing-notes"></div></details>
         </section>
         <div id="family-figures" class="figure-grid"></div>
         </div>
@@ -3625,7 +3625,20 @@
           }
           if (data.peptideSharing) {
             const host = $("peptide-sharing-table"), table = node("table"), head = node("thead"), header = node("tr"), body = node("tbody");
-            data.peptideSharing.columns.forEach(title => header.append(node("th", "", title)));
+            const columnHelp = {
+              "basis": "The identified-only headline or identified plus de novo measured-envelope base.",
+              "scope": "The population or family being reported. Assignment conflicts are kept separate from ordinary families and Others.",
+              "rule": "The uniqueness, sharing or explicit residual category used for this reading.",
+              "statistic": "A mean of available runs, an individual run, or a pooled distinct-sequence reading.",
+              "run": "The acquisition represented by this row; blank for a mean across runs.",
+              "numerator": "The measured ion current or count satisfying the stated rule and population.",
+              "base": "The denominator for this row's signal or count. It is not RAW total ion current.",
+              "value": "The percentage or dimensionless ratio. Closure rows share balanced display rounding; exact fractions remain in the native workbook and CSV.",
+              "unit": "Percent of the named base, or a dimensionless protein-unique / family-unique ratio.",
+              "sample sd": "Sample SD across available run values, using n-1; percentage points for percentages, ratio units for ratios. Unavailable below two runs.",
+              "available runs": "Number of available readings with a positive base. An across-run distinct-sequence total is one pooled reading."
+            };
+            data.peptideSharing.columns.forEach(title => { const cell = node("th", "", title); cell.scope = "col"; cell.title = columnHelp[title] || "Stored native peptide-sharing reading."; header.append(cell); });
             head.append(header);
             const rows = data.peptideSharing.rows.map(row => { const tr = node("tr"); row.forEach(id => tr.append(field(id, "td", false))); body.append(tr); return { element: tr, basis: fields[row[0]].text, statistic: fields[row[3]].text }; });
             const filter = () => rows.forEach(row => { row.element.hidden = ($("peptide-sharing-base").value !== "Both bases" && row.basis !== $("peptide-sharing-base").value) || ($("peptide-sharing-view").value === "Summary" && row.statistic === "Per run"); });

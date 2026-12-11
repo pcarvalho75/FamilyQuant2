@@ -36,6 +36,8 @@ public static class PeptideSharingReport
 
     public static string Csv(PeptideSharingResult study, IReadOnlyDictionary<int, string> labels)
     {
+        if (study.FormatVersion != PeptideSharingStudy.CurrentFormatVersion)
+            throw new InvalidDataException("Refresh the peptide-sharing study with the current FamilyQuant build before reporting assignment conflicts and fallback parity.");
         var text = new StringBuilder();
         void Row(IEnumerable<string> values) => text.AppendJoin(',', values.Select(CsvFormatting.AlwaysQuoted)).Append('\n');
         Row(Columns);
@@ -44,14 +46,15 @@ public static class PeptideSharingReport
             ? (value.Value * (percentage ? 100 : 1)).ToString(percentage ? "G6" : "R", CultureInfo.InvariantCulture) : "";
         foreach (var series in OrderedSeries(study))
         {
-            string scope = series.FamilyUserId is int id ? (string.IsNullOrWhiteSpace(labels.GetValueOrDefault(id)) ? "Family" : labels[id]) + " (F" + id.ToString(CultureInfo.InvariantCulture) + ")"
+            string scope = series.Population == "Family table" ? PeptideSharingStudy.AssignmentConflicts
+                : series.FamilyUserId is int id ? (string.IsNullOrWhiteSpace(labels.GetValueOrDefault(id)) ? "Family" : labels[id]) + " (F" + id.ToString(CultureInfo.InvariantCulture) + ")"
                 : series.Population == "Ion current" ? "Overall ion current" : "Identified " + series.Population.ToLowerInvariant();
             bool percent = series.Unit == "%";
             string Format(double? value) => value.HasValue ? (value.Value * (percent ? 100 : 1)).ToString(percent ? "F6" : "G6", CultureInfo.InvariantCulture) : "";
             string Display(string statistic, string run, double? value)
             {
                 string metric = series.Metric == "Multiple families" ? "Shared between families" : series.Metric;
-                return !series.FamilyUserId.HasValue && series.Population == "Ion current"
+                return !series.FamilyUserId.HasValue && (series.Population == "Ion current" || series.Population == "Family table")
                     && closure.TryGetValue((series.Basis, statistic, run, metric), out string? closed) ? closed : Format(value);
             }
             void Emit(string statistic, string run, double? numerator, double? denominator, double? value, double? sd) => Row(new[]
@@ -78,7 +81,7 @@ public static class PeptideSharingReport
     private static Dictionary<(string Basis, string Statistic, string Run, string Metric), string> ClosedDisplays(PeptideSharingResult study)
     {
         var displays = new Dictionary<(string, string, string, string), string>();
-        string[] names = { "Family-unique", "Shared between families", "Unattributed", "Contaminants" };
+        string[] names = { "Family-unique", "Shared between families", "Unattributed", "Contaminants", PeptideSharingStudy.AssignmentConflicts };
         foreach (string basis in new[] { "PSM only", "PSM and de novo" })
         {
             var series = names.Select(name => study.Series.Single(s => s.Basis == basis && s.Metric == name
@@ -90,7 +93,7 @@ public static class PeptideSharingReport
                 decimal[] values = fractions.Select(f => Math.Round((decimal)f!.Value * 100, 6, MidpointRounding.ToEven)).ToArray();
                 // Keep the family-unique display independently rounded. The largest residual bucket
                 // absorbs at most a few units of the last printed decimal, without changing stored data.
-                int largest = Enumerable.Range(1, 3).OrderByDescending(i => values[i]).First();
+                int largest = Enumerable.Range(1, names.Length - 1).OrderByDescending(i => values[i]).First();
                 values[largest] += 100 - values.Sum();
                 if (values[largest] < 0) throw new InvalidDataException("Peptide-sharing display rounding produced a negative bucket.");
                 for (int i = 0; i < names.Length; i++) displays[(basis, statistic, run, names[i])] = values[i].ToString("F6", CultureInfo.InvariantCulture);
@@ -106,7 +109,7 @@ public static class PeptideSharingReport
     {
         var ranks = study.Series.Where(s => s.Basis == "PSM only" && s.FamilyUserId.HasValue && s.Metric == "Family-unique")
             .ToDictionary(s => s.FamilyUserId!.Value, s => s.Mean ?? -1);
-        return study.Series.OrderBy(s => s.Basis == "PSM only" ? 0 : 1).ThenBy(s => s.FamilyUserId.HasValue ? 1 : s.Population == "Ion current" ? 0 : 2)
+        return study.Series.OrderBy(s => s.Basis == "PSM only" ? 0 : 1).ThenBy(s => s.FamilyUserId.HasValue || s.Population == "Family table" ? 1 : s.Population == "Ion current" ? 0 : 2)
             .ThenByDescending(s => s.FamilyUserId.HasValue ? ranks.GetValueOrDefault(s.FamilyUserId.Value) : 0).ThenBy(s => s.FamilyUserId);
     }
 
@@ -114,8 +117,8 @@ public static class PeptideSharingReport
     {
         var table = ReportCsvTable.Build(Id, Title, csv,
             "PSM only is the headline. PSM and de novo is supplementary. Percentage values use each run's measured envelope base; their sample SD is in percentage points. " +
-            "Family ratios are protein-unique / family-unique, with dimensionless ratio SD. Contaminant-only families are separate. Per-run numerators, bases and exact fractions are in peptide_sharing.csv and its native workbook sheet. " +
-            "For the supplementary base, " + PeptideSharingStudy.DeNovoDefinition + ". Percentages print six decimal places; the largest residual bucket absorbs display rounding so the four closure rows sum to 100.000000%. Exact fractions are unchanged. Empty values are unavailable, including SD with fewer than two available runs.",
+            "Family ratios are protein-unique / family-unique, with dimensionless ratio SD. Contaminant-only families and singleton assignment-conflict credit are separate. Assignment conflicts never appear as ordinary family credit or Others; multiple-family candidates remain shared. Per-run numerators, bases and exact fractions are in peptide_sharing.csv and its native workbook sheet. " +
+            "For the supplementary base, " + PeptideSharingStudy.DeNovoDefinition + ". Percentages print six decimal places; the largest residual bucket absorbs display rounding so the five closure rows sum to 100.000000%. Exact fractions are unchanged. Empty values are unavailable, including SD with fewer than two available runs.",
             "basis", "scope", "rule", "statistic", "value", "unit", "sample_sd", "available_runs");
         return table with
         {

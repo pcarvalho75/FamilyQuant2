@@ -138,13 +138,16 @@ public static class PeptideSharingPublication
         var extra = Additional(study);
         var shared = Stats(Overall(study, "Shared between families")); var unattributed = Stats(Overall(study, "Unattributed"));
         var contaminants = Stats(Overall(study, "Contaminants"));
+        double conflictPercent = 100 * (study.Series.SingleOrDefault(s => s.Basis == Basis && s.Population == "Ion current"
+            && s.Metric == PeptideSharingStudy.AssignmentConflicts)?.Mean ?? 0);
         if (!pu.Mean.HasValue || !fu.Mean.HasValue) throw new InvalidOperationException("The PSM-only publication base is unavailable.");
         figure.Text(margin, 14, "A", 10);
         double overallX = wide ? 94 : 79, overallWidth = width - margin - overallX - (wide ? 30 : 25);
         var segments = new[] { (pu.Mean.Value, accent), (extra.Mean ?? 0, additional),
             (shared.Mean ?? 0, FamilyColours.Neutral("shared between families")),
             (unattributed.Mean ?? 0, FamilyColours.Neutral("unattributed")),
-            (contaminants.Mean ?? 0, FamilyColours.Neutral("contaminants")) };
+            (contaminants.Mean ?? 0, FamilyColours.Neutral("contaminants")) }
+            .Concat(conflictPercent > 0 ? new[] { (conflictPercent, FamilyColours.Neutral("others")) } : Array.Empty<(double, string)>()).ToArray();
         for (int rule = 0; rule < 2; rule++)
         {
             double y = 25 + rule * 25, x = overallX;
@@ -176,7 +179,8 @@ public static class PeptideSharingPublication
         }
         var key = new[] { ("Protein-unique", accent), ("Family-only", additional),
             ("Shared", FamilyColours.Neutral("shared between families")), ("Unattributed", FamilyColours.Neutral("unattributed")),
-            ("Contaminants", FamilyColours.Neutral("contaminants")) };
+            ("Contaminants", FamilyColours.Neutral("contaminants")) }
+            .Concat(conflictPercent > 0 ? new[] { ("Assignment conflicts", FamilyColours.Neutral("others")) } : Array.Empty<(string, string)>());
         double keyX = margin, keyY = wide ? 127 : 162;
         foreach (var item in key)
         {
@@ -222,7 +226,7 @@ public static class PeptideSharingPublication
         int n = Overall(study, "Family-unique").Runs.Count(r => r.Fraction.HasValue);
         return "Protein-unique against family-unique signal. PSM-only base: the measured isotope-envelope ion current of identified peptide representatives, "
             + "one representative per run, peptidoform and charge. Protein-unique credit requires exact containment in one database protein with I/L folded and Reverse_ decoys excluded. "
-            + "Family-unique is FamilyQuant's credited rule: the peptide reaches one noncontaminant family. Contaminant-only families remain separate. "
+            + "Family-unique is FamilyQuant's credited rule: the peptide reaches one noncontaminant, nonconflicted family. Contaminant-only families remain separate. Singleton assignment-conflict credit is reported as assignment conflicts, never as an ordinary family or Others and never as protein-unique or family-unique credit. Multiple-family candidates remain shared, including candidates reaching a conflict slot. "
             + "A: the two 100% bars compare the rules. Protein-unique signal is solid; the family-only increment is unfilled under protein-unique and filled under family-unique. "
             + "Shared-between-families, unattributed and contaminant signal use the fixed neutral colours. Segment labels use whole percentages. "
             + "The small readings are means ± sample SD over n = " + n.ToString(CultureInfo.InvariantCulture) + " available runs, with one decimal; sample SD uses n-1 and is NA below two runs. "
