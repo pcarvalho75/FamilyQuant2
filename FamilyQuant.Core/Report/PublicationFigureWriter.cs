@@ -30,7 +30,7 @@ public sealed class PublicationFigure
     }
     internal static string N(double value) => double.IsFinite(value) ? value.ToString("R", CultureInfo.InvariantCulture)
         : throw new ArgumentException("Publication geometry must be finite.");
-    public void Text(double x, double y, string text, double points = 8, string anchor = "start", string fill = "#222222", bool bold = false)
+    public void Text(double x, double y, string text, double points = 8, string anchor = "start", string fill = PublicationPalette.Ink, bool bold = false)
     {
         if (!double.IsFinite(points) || points < 7) throw new ArgumentOutOfRangeException(nameof(points), "Publication text must be at least 7 pt.");
         if (anchor is not ("start" or "middle" or "end")) throw new ArgumentException("Unknown text anchor.", nameof(anchor));

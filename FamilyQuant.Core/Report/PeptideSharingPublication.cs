@@ -210,7 +210,7 @@ public static class PeptideSharingPublication
                     string label = i == 0 ? Whole(segment.Item1) : "+" + Whole(segment.Item1) + " family-only";
                     if (w < label.Length * 3.7 + 4 && i == 1) label = "+" + Whole(segment.Item1);
                     if (w >= label.Length * 3.7 + 4) figure.Text(x + w / 2, y + height / 2 + 2.5, label, 7.5, "middle",
-                        i == 0 ? "white" : "#222222");
+                        i == 0 ? PublicationPalette.OnColour : PublicationPalette.Ink);
                 }
                 x += w;
             }
