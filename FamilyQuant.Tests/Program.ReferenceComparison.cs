@@ -418,6 +418,8 @@ internal static partial class Program
         Check("reproducibility command completes the native saved-project route", ReferenceComparisonCommand(new[] { "--reference-comparison", cliInput, cliRef, cliOutput }) == 0);
         Check("reproducibility command never writes the source project", inputBefore.SequenceEqual(System.Security.Cryptography.SHA256.HashData(File.ReadAllBytes(cliInput)))
             && ProjectStore.ReadFqproj(cliInput).fcf.ReferenceCompositions == null);
+        Check("reproducibility command writes its successful geometry gate result", File.ReadAllLines(Path.Combine(cliOutput, "geometry.txt"))
+            .Any(line => line.StartsWith("geometry: ok", StringComparison.Ordinal)));
         string exportedHtml = File.ReadAllText(Path.Combine(cliOutput, "comparison.html"));
         Check("named mapping variants are reported together", exportedHtml.Contains("mapping variants", StringComparison.Ordinal)
             && Directory.GetFiles(Path.Combine(cliOutput, "comparison_data"), "reference_variants_*.csv").Length == 1);
@@ -441,6 +443,7 @@ internal static partial class Program
             && JsonSerializer.Serialize(panelManifest) == storedBefore);
         ReferenceThreeProfileCounterexamples();
         ReferenceComparisonConflictTests();
+        PublicationGeometryTests(folder);
         Console.WriteLine("Reference fixture: " + folder);
     }
 
@@ -529,10 +532,11 @@ internal static partial class Program
         Check("native highlighted centre and tooltip share the named F1 cell", namedDisplay == "1.2"
             && precisionView.HighlightedShareText(0) == namedDisplay && precisionView.HighlightedShareText(1) == namedDisplay
             && precisionView.ToolTip.ToString()!.Contains(namedDisplay + "%", StringComparison.Ordinal));
-        var excludedWide = System.Xml.Linq.XElement.Parse(ReferenceComparisonFigure.Build(new[] { defaultResult }, colours,
-            variants: new[] { variantResult }).Scene.BuildSvg());
-        var excludedNarrow = System.Xml.Linq.XElement.Parse(ReferenceComparisonFigure.Build(new[] { defaultResult }, colours,
-            PublicationSize.SingleColumn, variants: new[] { variantResult }).Scene.BuildSvg());
+        var excludedWideFigure = ReferenceComparisonFigure.Build(new[] { defaultResult }, colours, variants: new[] { variantResult });
+        var excludedNarrowFigure = ReferenceComparisonFigure.Build(new[] { defaultResult }, colours,
+            PublicationSize.SingleColumn, variants: new[] { variantResult });
+        var excludedWide = System.Xml.Linq.XElement.Parse(excludedWideFigure.Scene.BuildSvg());
+        var excludedNarrow = System.Xml.Linq.XElement.Parse(excludedNarrowFigure.Scene.BuildSvg());
         bool FullExclusion(System.Xml.Linq.XElement svg) => string.Join(" ", svg.Elements()
             .Where(e => e.Attribute("data-variant-excluded") != null).Select(e => e.Value)).Contains("excluded in variant", StringComparison.Ordinal);
         Check("both publication widths spell out excluded in variant at its marker lane", FullExclusion(excludedWide) && FullExclusion(excludedNarrow));
@@ -544,28 +548,10 @@ internal static partial class Program
                 && excludedNarrow.Elements().Any(band => band.Attribute("data-row-family")?.Value == mark.Attribute("data-variant-row")?.Value
                     && double.Parse(mark.Attribute("y")!.Value, CultureInfo.InvariantCulture) > double.Parse(band.Attribute("data-row-top")!.Value, CultureInfo.InvariantCulture)
                     && double.Parse(mark.Attribute("y")!.Value, CultureInfo.InvariantCulture) < double.Parse(band.Attribute("data-row-bottom")!.Value, CultureInfo.InvariantCulture))));
-        bool FullLabelBoxesInsideBand(System.Xml.Linq.XElement svg)
-        {
-            double width = double.Parse(svg.Attribute("viewBox")!.Value.Split(' ')[2], CultureInfo.InvariantCulture);
-            var labels = svg.Elements().Where(mark => mark.Attribute("data-variant-excluded") != null).ToArray();
-            return labels.Length > 0 && labels.All(mark =>
-            {
-                var band = svg.Elements().Single(row => row.Attribute("data-row-family")?.Value == mark.Attribute("data-variant-row")?.Value);
-                double top = double.Parse(band.Attribute("data-row-top")!.Value, CultureInfo.InvariantCulture);
-                double bottom = double.Parse(band.Attribute("data-row-bottom")!.Value, CultureInfo.InvariantCulture);
-                var inside = new System.Windows.Rect(15, top, width - 17, bottom - top); inside.Inflate(-3, -3);
-                double points = double.Parse(mark.Attribute("font-size")!.Value, CultureInfo.InvariantCulture);
-                var text = new System.Windows.Media.FormattedText(mark.Value, CultureInfo.InvariantCulture, System.Windows.FlowDirection.LeftToRight,
-                    new System.Windows.Media.Typeface(new System.Windows.Media.FontFamily("Arial"), System.Windows.FontStyles.Italic,
-                        System.Windows.FontWeights.Normal, System.Windows.FontStretches.Normal), points, System.Windows.Media.Brushes.Black, 1);
-                double x = double.Parse(mark.Attribute("x")!.Value, CultureInfo.InvariantCulture);
-                double baseline = double.Parse(mark.Attribute("y")!.Value, CultureInfo.InvariantCulture);
-                var box = new System.Windows.Rect(x - text.Width / 2, baseline - text.Baseline, text.Width, text.Height);
-                return inside.Contains(box);
-            });
-        }
-        Check("175 mm exclusion's full text box has a 3 pt family-band inset", FullLabelBoxesInsideBand(excludedWide));
-        Check("85 mm exclusion's full two-line box has a 3 pt family-band inset", FullLabelBoxesInsideBand(excludedNarrow));
+        var wideGeometry = PublicationFigureGeometry.Check(excludedWideFigure.Scene);
+        var narrowGeometry = PublicationFigureGeometry.Check(excludedNarrowFigure.Scene);
+        Check("175 mm label containment uses the same geometry gate as export", !wideGeometry.Issues.Any(issue => issue.Kind == "label-outside-family-band"), string.Join("\n", wideGeometry.Lines));
+        Check("85 mm label containment uses the same geometry gate as export", !narrowGeometry.Issues.Any(issue => issue.Kind == "label-outside-family-band"), string.Join("\n", narrowGeometry.Lines));
         var withoutB = Ref("withoutB", "Without B", new[] { ("A", "user:1"), ("B", "user:2") });
         withoutB.Variants.Add(new() { Id = "drop", Name = "A only", Reason = "Map B to unobserved C", Mappings = new() { ["B"] = "user:3" } });
         var dropped = ReferenceComparisonStudy.Expand(withoutB);
@@ -651,19 +637,9 @@ internal static partial class Program
             var variant = ReferenceComparisonStudy.Compare(coincident, tiedHeadline);
             var tiedFigure = ReferenceComparisonFigure.Build(new[] { same, second }, colours,
                 width == 0 ? PublicationSize.DoubleColumn : PublicationSize.SingleColumn, variants: new[] { variant });
-            var marks = System.Xml.Linq.XElement.Parse(tiedFigure.Scene.BuildSvg()).Elements()
-                .Where(e => e.Attribute("data-family")?.Value == "user:1" && e.Attribute("data-marker-x") != null).ToArray();
-            bool separated = marks.Length == 4 && marks.SelectMany((a, index) => marks.Skip(index + 1).Select(b =>
-            {
-                double dx = Math.Abs(double.Parse(a.Attribute("data-marker-x")!.Value, CultureInfo.InvariantCulture)
-                    - double.Parse(b.Attribute("data-marker-x")!.Value, CultureInfo.InvariantCulture));
-                double dy = Math.Abs(double.Parse(a.Attribute("data-marker-y")!.Value, CultureInfo.InvariantCulture)
-                    - double.Parse(b.Attribute("data-marker-y")!.Value, CultureInfo.InvariantCulture));
-                double required = double.Parse(a.Attribute("data-marker-extent")!.Value, CultureInfo.InvariantCulture)
-                    + double.Parse(b.Attribute("data-marker-extent")!.Value, CultureInfo.InvariantCulture) + 1;
-                return dx >= required || dy >= required;
-            })).All(value => value);
-            Check((width == 0 ? "175" : "85") + " mm three-way tie plus coincident variant has disjoint marker bounds", separated);
+            var tieGeometry = PublicationFigureGeometry.Check(tiedFigure.Scene);
+            Check((width == 0 ? "175" : "85") + " mm three-way tie plus coincident variant passes the export geometry gate",
+                tieGeometry.IsValid, string.Join("\n", tieGeometry.Lines));
         }
     }
 

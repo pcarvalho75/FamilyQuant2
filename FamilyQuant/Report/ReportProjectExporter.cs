@@ -13,6 +13,7 @@ namespace FamilyQuant.Report;
 public sealed record ReportProjectExport(ReportDocument Document, IReadOnlyDictionary<string, string> CsvExports,
     IReadOnlyList<ReportPlacedFigure> Figures)
 {
+    public IReadOnlyList<PublicationGeometryResult> PublicationGeometry { get; init; } = Array.Empty<PublicationGeometryResult>();
     public IReadOnlyList<ReportSupplementSheet> SupplementSheets { get; init; } = Array.Empty<ReportSupplementSheet>();
     public ReportSelection? Selection { get; init; }
     public HtmlReportContext HtmlContext { get; init; } = new();
@@ -118,13 +119,22 @@ public static class ReportProjectExporter
         Data(7, "Rendering report figures");
         var studies = ReportStudyFigures.BuildForBasis(manifest, curation, pngFolder, compositionBasis, topProteinsPerPanelFamily: 1,
             reportGrouping: grouping, operation: operation, otherFigureCount: plan.Charts.Count);
-        var referenceFigures = referenceDrawings.Select((drawing, index) =>
+        var publicationGeometry = new List<PublicationGeometryResult>();
+        var referenceFigures = new List<ReportPlacedFigure>();
+        for (int index = 0; index < referenceDrawings.Count; index++)
         {
+            var drawing = referenceDrawings[index];
             operation?.ThrowIfCancellationRequested();
-            var files = ReferenceComparisonFigure.Write(drawing, Path.Combine(pngFolder, "reference_" + index.ToString(CultureInfo.InvariantCulture) + "_" + Guid.NewGuid().ToString("N")));
-            return new ReportPlacedFigure(ReportSectionIds.Results, new ReportFigure("figure:" + drawing.Id, "Published composition comparison",
-                File.ReadAllBytes(files.Png), drawing.Inputs.Caption, files.PixelWidth, files.PixelHeight));
-        }).ToArray();
+            try
+            {
+                var files = ReferenceComparisonFigure.Write(drawing, Path.Combine(pngFolder, "reference_" + index.ToString(CultureInfo.InvariantCulture) + "_" + Guid.NewGuid().ToString("N")));
+                publicationGeometry.Add(files.Geometry);
+                referenceFigures.Add(new(ReportSectionIds.Results, new ReportFigure("figure:" + drawing.Id, "Published composition comparison",
+                    File.ReadAllBytes(files.Png), drawing.Inputs.Caption, files.PixelWidth, files.PixelHeight)));
+            }
+            catch (PublicationGeometryException error) { publicationGeometry.AddRange(error.Results); }
+        }
+        if (publicationGeometry.Any(result => !result.IsValid)) throw new PublicationGeometryException(publicationGeometry);
         var figures = ReportFigureRenderer.Render(plan, pngFolder, operation: operation, figureOffset: studies.Figures.Count,
             figureTotal: plan.Charts.Count + studies.Figures.Count).Concat(studies.Figures).Concat(referenceFigures).ToArray();
         var unavailable = plan.Unavailable.Concat(studies.Unavailable).ToArray();
@@ -198,6 +208,7 @@ public static class ReportProjectExporter
             ?? new Dictionary<string, string>(StringComparer.Ordinal);
         return new(layout.Document, exports, figures)
         {
+            PublicationGeometry = publicationGeometry,
             SupplementSheets = ReportTableSupplements.Complete(layout.Document, sheets), Selection = curation.ReportSelection,
             HtmlContext = new()
             {

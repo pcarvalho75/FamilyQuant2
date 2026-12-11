@@ -75,7 +75,10 @@ public sealed class PublicationFigure
         new XAttribute("role", "img"), new XElement(Svg + "title", Title), marks)).ToString();
 }
 
-public sealed record PublicationFigureFiles(string Svg, string Png, string Pdf, int Dpi, int PixelWidth, int PixelHeight);
+public sealed record PublicationFigureFiles(string Svg, string Png, string Pdf, int Dpi, int PixelWidth, int PixelHeight)
+{
+    public PublicationGeometryResult Geometry { get; init; } = new("", 0, Array.Empty<PublicationGeometryIssue>());
+}
 
 public static class PublicationFigureWriter
 {
@@ -84,9 +87,12 @@ public static class PublicationFigureWriter
     {
         if (dpi < 72 || dpi > 1200) throw new ArgumentOutOfRangeException(nameof(dpi), "Use 72 to 1200 DPI.");
         string full = Path.GetFullPath(basename);
-        string[] destinations = { full + ".svg", full + ".png", full + ".pdf" };
+        string[] destinations = { full + ".svg", full + ".png", full + ".pdf", full + ".geometry.txt" };
         if (destinations.Any(File.Exists)) throw new IOException("Choose a new publication figure basename.");
         Directory.CreateDirectory(Path.GetDirectoryName(full)!);
+        var geometry = PublicationFigureGeometry.Check(figure);
+        File.WriteAllLines(destinations[3], geometry.Lines, new UTF8Encoding(false));
+        if (!geometry.IsValid) throw new PublicationGeometryException(geometry);
         string? edge = new[] { Environment.SpecialFolder.ProgramFilesX86, Environment.SpecialFolder.ProgramFiles }
             .Select(f => Path.Combine(Environment.GetFolderPath(f), "Microsoft", "Edge", "Application", "msedge.exe")).FirstOrDefault(File.Exists);
         if (edge == null) throw new FileNotFoundException("Publication PNG and PDF rendering requires Microsoft Edge.");
@@ -128,7 +134,7 @@ public static class PublicationFigureWriter
             SetPngDpi(png, dpi);
             File.WriteAllText(destinations[0], svg, new UTF8Encoding(false));
             File.Copy(png, destinations[1]); File.Copy(pdf, destinations[2]);
-            return new(destinations[0], destinations[1], destinations[2], dpi, width, height);
+            return new(destinations[0], destinations[1], destinations[2], dpi, width, height) { Geometry = geometry };
         }
         finally
         {
