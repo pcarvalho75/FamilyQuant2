@@ -1,10 +1,8 @@
-# 2.1.21 release command and Help audit (RL13b2)
+# 2.1.21 release command and Help audit (NOTES3)
 
-Static documentation audit after release branch `677c89f9`, using the command catalog at analyses `d30399fb` and later merged S6/INT1 code through `72469d85`, including LXA-off. No application, scientific producer, suite or package is run. The early full-suite result at `731569e3` predates these changes and does not validate the later code.
+Static documentation refresh against `05696df7:docs/INDEX.md`, the current respin preparation catalog. All 21 operational command names in RELEASE_NOTES.md are now catalogued; the earlier RL13b2 catalog gaps have been filled. Registrations and the references below retain their checked argument order and copy/read-only limits.
 
-Names and catalogued argument order come from `d30399fb:docs/INDEX.md`, with registrations and technical references checked at the same commit. Catalog gaps are explicit: FIG1 is verified from its registration; POS1 is verified at merged source 2f6b9d47. Test-only commands stay in the test catalog.
-
-The catalog lists 11 of the 21 audited operational names. Its missing entries are --peptide-sharing, --peptide-sharing-figure, --reference-comparison, the four short-window calibration/share commands, --workflow-figure, --fetch-domain-positions and --family-sensitivity. Their exact names are verified against the registered handlers below; no spelling is inferred from a feature name. RL13b2 leaves the catalog itself unchanged.
+ENG-CUR `c90b2c3f` supplies the shared Curate/Results/report label path; POS2 `abf90aa4` and `00b16b7b` separate grouping stamps from stored positions; PF2-FIG4 `9ec88342` joins the other figure polish. RA-DEF `fd932602` changes the default for new computations while retaining stored scope semantics. These are respin inputs, with their changed lines scheduled for REV-B. This documentation audit runs no scientific producer or package and claims no final release-suite result.
 
 | Command | Registration/source under FamilyQuant.Tests | Help/reference checked |
 | --- | --- | --- |
@@ -40,13 +38,13 @@ POS1's checked syntax is:
     [--reuse <earlier.fqproj>]
 ```
 
-It writes positions.fqproj, positions_fetch.csv and summary.json on a copy. Reuse requires the same accession and sequence and keeps the original source record; the remaining proteins are fetched. Domain-derived studies can become stale and need recomputation. Neither input project is rewritten. POS1 is now merged in analyses 9a350425; its command was absent from the older d30399fb snapshot.
+It writes positions.fqproj, positions_fetch.csv and summary.json on a copy. Reuse requires the same accession and sequence and keeps the original source record; the remaining proteins are fetched. POS2 leaves current grouping facts, subclass labels and confirmed tasks current when only positions change; position-derived studies can still need recomputation. Neither input project is rewritten. POS1 is now merged in analyses 9a350425; its command is now in the current catalog.
 
-S6-cmd `5dda7e4e` is now merged in analyses `d25bce24`. Its registration supplies `--family-sensitivity <computed.fqproj> <fresh-outdir> [--compare <computed.fqproj>]`. The command runs the Results screen's native sensitivity workflow off screen, writes a saved copy and native CSV, and keeps both source projects unchanged. The command is absent from the older d30399fb catalog; its spelling and optional argument are verified against the merged handler.
+S6-cmd `5dda7e4e` is now merged in analyses `d25bce24`. Its registration supplies `--family-sensitivity <computed.fqproj> <fresh-outdir> [--compare <computed.fqproj>]`. The command runs the Results screen's native sensitivity workflow off screen, writes a saved copy and native CSV, and keeps both source projects unchanged. The command is now in the current catalog; its spelling and optional argument remain verified against the merged handler.
 
 ## Behavior changes checked
 
-- ENL selects approved other-language display names through the list's existing column; figures do not join an external label table.
+- ENL selects approved other-language display names through the list's existing column. ENG-CUR uses the same SourceLabels resolver in the Curate table and selected-family heading as Results/reports, with Name behaviour, fallback, curation bytes and stored numbers retained.
 - SUPP1 S3 plots retained Rule B calibration, both forms/populations, the recorded point and unavailable accepted denominators.
 - FIGD adds exact drawn-value CSV, native study JSON, caption and full label key. Replay reads the CSV alone and recomputes no scientific quantity.
 - COMP1 reuses native means, SD, CV and identified/de novo parts. Optional PU1/CF1/decoy inputs use native formats and recorded hashes; unavailable cells retain NA and a reason.
@@ -56,12 +54,14 @@ S6-cmd `5dda7e4e` is now merged in analyses `d25bce24`. Its registration supplie
 - INT1 (merged at 14de7d31) aligns source/response retrieval timestamps, restores cached credit routes and repairs the native Excel validation layout. These are integration fixes, not a new scientific analysis.
 - CA1 refuses a sister with a different or mixed UniProt family; shared domains alone do not override that refusal.
 
-## Pending Rule A default and release gates
+## Rule A default and release gates
 
-**Rule A:** IdentifiedOnly by default, pending Paulo's confirmation (D162).
+Rule A: Off by default (D170); IdentifiedOnly and AllRoutes are recorded alternatives
 
-That isolated sentence is repeated verbatim in the release notes and both public drafts so it can be changed independently. Rule B defaults to IdentifiedOnly (D160). The independent compute.json names are SharedDomainAttributionScope and ShortWindowEvidenceScope: Rule A accepts Off, IdentifiedOnly or AllRoutes, while Rule B accepts IdentifiedOnly or AllRoutes. Ladder flags are --shared-domain-attribution-scope and --short-window-evidence-scope. Explicit Off leaves Rule A unconfigured while retaining its selection in settings, provenance and cache identity. AllRoutes remains an explicit alternative. Reopened projects retain recorded scopes; an absent guard stays OFF, and a historical guard without Scope keeps its original AllRoutes meaning. Identified-only includes rescue after withholding.
+This default applies to new computations. Stored projects keep their recorded scopes and saved results; Rule B remains IdentifiedOnly by default.
 
-D155 explicitly skips freshness validation of 1,950 historical ledger receipts whose current execution/source artifacts cannot be established as a complete set. Structural and functional checks still run. This audit claims no new receipt proof count, completed final full suite, package validation or publication. RL13c performs final integration checks; publication still needs Paulo's word.
+FQLoo supplied that isolated sentence verbatim with READY RA-DEF `fd932602` (M46). It is identical in the release notes and both public drafts. Rule B defaults to IdentifiedOnly (D160). The independent compute.json names are SharedDomainAttributionScope and ShortWindowEvidenceScope: Rule A accepts Off, IdentifiedOnly or AllRoutes, while Rule B accepts IdentifiedOnly or AllRoutes. Ladder flags are --shared-domain-attribution-scope and --short-window-evidence-scope. Explicit Off leaves Rule A unconfigured while retaining its selection in settings, provenance and cache identity. AllRoutes remains an explicit alternative. Reopened projects retain recorded scopes; an absent guard stays OFF, and a historical guard without Scope keeps its original AllRoutes meaning. Identified-only includes rescue after withholding.
 
-The current release section and updated drafts contain no em or en dash. Historical release sections are preserved byte for byte. No program file, pinned ledger row or scientific result is changed by RL13b2.
+D155 explicitly skips freshness validation of 1,950 historical ledger receipts whose current execution/source artifacts cannot be established as a complete set. Structural and functional checks still run. This audit claims no new receipt proof count, completed final full suite, package validation or publication. RL13e starts the full suite beside REV-B; RL13f packages only after their gates are met. Publication still needs Paulo's word.
+
+The current release section and updated drafts contain no em or en dash. Historical release sections are preserved byte for byte. No program file, pinned ledger row or scientific result is changed by NOTES3.
