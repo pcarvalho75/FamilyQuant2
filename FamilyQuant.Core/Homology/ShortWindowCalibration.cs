@@ -68,6 +68,7 @@ public sealed class ShortWindowCalibrationPoint
     public double? LeakFraction => Peptides > 0 ? (double)(OtherFamily / Peptides) : null;
     public double? RecoveryFraction => Peptides > 0 ? (double)(SameFamily / Peptides) : null;
     public double? AcceptedWrongFraction => SameFamily + OtherFamily > 0 ? (double)(OtherFamily / (SameFamily + OtherFamily)) : null;
+    public string AcceptedWrongUnavailableReason => SameFamily + OtherFamily > 0 ? "" : "No accepted credits.";
 }
 
 public sealed record ShortWindowCalibrationFold(int RankTaxonId, int SourceTaxonId, int WithheldTargets, int RemainingTargets, int Peptides, int HomologyNeededPeptides = 0);

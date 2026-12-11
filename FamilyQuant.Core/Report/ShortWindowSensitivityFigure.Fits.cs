@@ -40,14 +40,14 @@ public static partial class ShortWindowSensitivityFigure
     }
 
     private static void DrawGuides(PublicationFigure figure, IReadOnlyList<SensitivityGuideSeries> guides, string panel,
-        double left, double top, double width, double height, double xmin, double xmax, double ymin, double ymax, ShortWindowIdentityGrid grid)
+        double left, double top, double width, double height, double xmin, double xmax, double ymin, double ymax, ShortWindowIdentityGrid grid, bool logScale)
     {
         double X(double x) => left + (x - xmin) / (xmax - xmin) * width;
-        double Y(double y) => top + height - (y - ymin) / (ymax - ymin) * height;
+        double Y(double y) => AxisY(y, top, height, ymin, ymax, logScale);
         foreach (var guide in guides.Where(g => g.Fit.Status == "converged"))
         {
             string colour = guide.Metric == "recovery" ? FamilyColours.PublicationInk : FamilyColours.PublicationLeakAccent;
-            double stroke = guide.Group == "all" ? .3 : .45;
+            double stroke = guide.Series == "lowered_gate" ? .3 : .45;
             double start = grid.ThresholdIdentities.Count < 2 ? xmax : grid.ThresholdIdentities[0].Value;
             double end = grid.ThresholdIdentities.Count < 2 ? xmax : grid.ThresholdIdentities[^1].Value;
             for (int i = 1; i < guide.Fit.Samples.Count; i++)

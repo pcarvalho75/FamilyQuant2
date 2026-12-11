@@ -28,7 +28,7 @@ public static partial class ShortWindowSensitivityFigure
     }
 
     private static void DrawIdentityGuides(PublicationFigure figure, ShortWindowIdentityGrid grid, string panel,
-        double left, double top, double width, double height, double xmin, double xmax, double font, bool labels)
+        double left, double top, double width, double height, double xmin, double xmax, double font, bool labels, bool fanLabels = true)
     {
         double X(double x) => left + (x - xmin) / (xmax - xmin) * width;
         string field = panel is "0" or "1" or "A detail" ? "Public" : "Project";
@@ -45,22 +45,23 @@ public static partial class ShortWindowSensitivityFigure
         for (int i = 0; i < fractions.Length; i++)
         {
             var (point, index) = fractions[i];
-            double labelX = left + width - 7 - (fractions.Length - 1 - i) * (font * 3);
+            double labelX = fanLabels ? left + width - 7 - (fractions.Length - 1 - i) * (font * 3) : X(point.Value);
             using var source = figure.Source(new(panel, "near-threshold identities", point.Fraction, point.Value,
                 "identity fraction", "identity_grid", field + ".ThresholdIdentities[" + index + "].Value"));
-            figure.Line(labelX, top - 3, X(point.Value), top, FamilyColours.PublicationGrid, .25);
-            figure.Text(labelX, top - 5, point.Fraction, font, "middle");
+            if (fanLabels) figure.Line(labelX, top - 3, X(point.Value), top, FamilyColours.PublicationGrid, .25);
+            bool atLeft = !fanLabels && point.Value == xmin;
+            figure.Text(labelX + (atLeft ? 2 : 0), top - 5, point.Fraction, font, atLeft ? "start" : "middle");
             figure.TagLastAttribute("data-identity-fraction", point.Fraction);
         }
     }
 
     private static void DrawMeasuredSteps(PublicationFigure figure, IReadOnlyList<Point> points, ShortWindowIdentityGrid grid, string panel,
-        double left, double top, double width, double height, double xmin, double xmax, double ymin, double ymax)
+        double left, double top, double width, double height, double xmin, double xmax, double ymin, double ymax, bool logScale, bool cleanInset)
     {
         if (grid.ThresholdIdentities.Count < 2) return;
         double start = grid.ThresholdIdentities[0].Value, end = grid.ThresholdIdentities[^1].Value;
         double X(double x) => left + (x - xmin) / (xmax - xmin) * width;
-        double Y(double y) => top + height - (y - ymin) / (ymax - ymin) * height;
+        double Y(double y) => AxisY(y, top, height, ymin, ymax, logScale);
         var boundaries = grid.Identities.Select(p => p.Value).Where(x => x >= start && x <= end).ToArray();
         foreach (var group in points.Where(p => p.Value.HasValue).GroupBy(p => (p.Series, p.Group)))
         {
@@ -72,13 +73,13 @@ public static partial class ShortWindowSensitivityFigure
                 var after = measured.FirstOrDefault(p => p.X > boundary && p.X <= next);
                 var at = measured.LastOrDefault(p => p.X <= boundary && p.X >= (i > 0 ? boundaries[i - 1] : boundary));
                 if (after == null) continue; // No interpolation across an unsampled interval.
-                if (at != null && at.Value != after.Value) Draw(boundary, at.Value!.Value, boundary, after.Value!.Value, after);
-                if (i + 1 < boundaries.Length) Draw(boundary, after.Value!.Value, next, after.Value.Value, after);
+                if (at != null && at.Value != after.Value && (!cleanInset || boundary > xmin)) Draw(boundary, at.Value!.Value, boundary, after.Value!.Value, after);
+                if (i + 1 < boundaries.Length) Draw(boundary, after.Value!.Value, next, after.Value.Value, after, logScale && after.Value == 0);
             }
 
-            void Draw(double x1, double y1, double x2, double y2, Point measuredPoint)
+            void Draw(double x1, double y1, double x2, double y2, Point measuredPoint, bool zeroRail = false)
             {
-                if (!Clip(ref x1, ref y1, ref x2, ref y2, Math.Max(xmin, start), Math.Min(xmax, end), ymin, ymax)) return;
+                if (!Clip(ref x1, ref y1, ref x2, ref y2, Math.Max(xmin, start), Math.Min(xmax, end), zeroRail ? 0 : ymin, ymax)) return;
                 using var source = figure.Source(new(panel, group.Key.Series + ":" + group.Key.Group + ":measured step", N(measuredPoint.X), measuredPoint.Value,
                     "%", measuredPoint.Study, measuredPoint.Field, N: measuredPoint.N,
                     Values: new Dictionary<string, double?> { ["step_from"] = x1, ["step_to"] = x2, ["from_percent"] = y1, ["to_percent"] = y2 }));
@@ -88,8 +89,9 @@ public static partial class ShortWindowSensitivityFigure
                 {
                     double from = segment / (double)segments, to = (segment + (group.Key.Series == "lowered_gate" ? .65 : 1)) / segments;
                     double a = x1 + (x2 - x1) * from, b = x1 + (x2 - x1) * to;
-                    figure.Line(X(a), Y(y1 + (y2 - y1) * from), X(b), Y(y1 + (y2 - y1) * to), measuredPoint.Colour, group.Key.Group == "all" ? .45 : .7);
+                    figure.Line(X(a), Y(y1 + (y2 - y1) * from), X(b), Y(y1 + (y2 - y1) * to), measuredPoint.Colour, group.Key.Series == "lowered_gate" ? .4 : .7);
                     CurveTag(figure, "step", a, b);
+                    if (zeroRail) figure.TagLastAttribute("data-zero-rail", "true");
                 }
             }
         }

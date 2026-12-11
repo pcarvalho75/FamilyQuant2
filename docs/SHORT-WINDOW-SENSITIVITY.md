@@ -102,19 +102,33 @@ refuses public, project or family-mean CSVs that disagree with the study JSON an
 retains every measured point with its source/run support. A missing series is
 named even when another series remains. It
 uses the shared publication writer, full source data, label-key sidecars and
-geometry/contrast checks at both print widths. The 85 mm version stacks four
-panels; the 175 mm version uses two columns. A shows public accepted error and
-the 1% line, with a magnified decision detail; B shows public recovery; C shows
-project pooled genus recovery/wrong rates; D shows the largest family mean change.
+geometry/contrast checks at both print widths. The 85 mm version stacks the plots;
+the 175 mm version uses two columns. A shows public accepted error and the 1%
+line, with a magnified decision detail; B shows public recovery. C is split into
+stacked recovery (C1, a range fitted to measured/control values) and wrong-family
+rate (C2, logarithmic decades covering positive measured/control values). True
+zeros occupy a separate rail below C2, without replacement values or pseudocounts.
+D shows the largest family mean change and says "0 at every cut" only when all
+defined cuts and controls establish zero change.
 Filled 0.89 marks the frozen selection, open 0.85 the proposed alternative.
 Solid lines retain the stored gate; dashed lines lower the additional general-gate
 parameter. Recovery is ink, wrong-family error is the shared leak-red token, and
-line weight distinguishes All from the public selection basis. Existing exact-only
+only the homology-needed selection basis is drawn in A/B; All remains in the
+copied source curves and study snapshots. Measured cuts use small dots, while the
+lowered-gate what-if has a thin dashed line without point marks. Dots inseparable
+at print scale combine, prioritizing the selected/question markers; each original
+cut/value remains in source data, including its overlap reason. Existing exact-only
 and OFF conditions appear after an axis break, labelled "exact only" and "off";
 public control marks use the homology-needed population. Undefined accepted error
-stays NA. Numeric identity 1 retains its genuine short-window-only meaning.
+uses an empty A slot and the model's no-accepted-credits reason in the caption.
+Numeric identity 1 retains its genuine short-window-only meaning.
 The caption explains measured below-gate behavior and the pre-outcome selection
 rule. Complete controls and both populations remain in the copied source CSVs.
+The decision inset retains only measured steps/dots and labelled derived
+identities over 0.875 to 0.91; it has no fitted curves/breaks, no clipped left-edge
+jump and no repeated 1% label. The 0.88/0.89 labels use their measured percentages,
+when defined within the displayed rate range. The legend states the stored gate,
+what-if change, filled/open markers and recovery/error colours in plain words.
 
 The synthetic project proves that the 0.89 row equals the stored result, including
 merged panel-family credit. This does not assert that an arbitrary older project

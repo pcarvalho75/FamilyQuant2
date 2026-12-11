@@ -10,10 +10,10 @@ namespace FamilyQuant.Report;
 public static partial class ShortWindowSensitivityFigure
 {
     public const string FigureTitle = "Choosing the minimum identity for short homology matches";
-    private sealed record Control(string Name, double? Value, string Group, string Colour, string Study, string Field, int? N);
+    private sealed record Control(string Name, double? Value, string Group, string Colour, string Study, string Field, int? N, string Reason = "");
     private sealed record Point(double X, double? Value, string Series, string Group, string Colour, string Study, string Field, int? N);
     private static string N(double value) => value.ToString("R", CultureInfo.InvariantCulture);
-    private static string Tick(double value) => value.ToString("0.##", CultureInfo.InvariantCulture);
+    private static string Tick(double value) => value.ToString(value > 0 && value < .001 ? "0.###E+0" : "0.###", CultureInfo.InvariantCulture);
 
     public static PublicationFigure Build(ShortWindowCalibrationResult panel, ShortWindowProjectSensitivityResult project, PublicationSize size, IReadOnlyList<SensitivityGuideSeries>? fittedGuides = null)
     {
@@ -27,8 +27,8 @@ public static partial class ShortWindowSensitivityFigure
         bool narrow = size == PublicationSize.SingleColumn;
         double width = (narrow ? 85 : 175) * 72 / 25.4, font = narrow ? 6 : 7, margin = 8, gap = 24;
         double cell = narrow ? width - 2 * margin : (width - 2 * margin - gap) / 2;
-        double header = narrow ? 32 : 24, baseHeight = narrow ? 120 : 132, firstHeight = baseHeight + 84;
-        double contentBottom = header + firstHeight + (narrow ? 3 : 1) * baseHeight;
+        double header = narrow ? 32 : 24, baseHeight = narrow ? 120 : 132, firstHeight = baseHeight + 98;
+        double contentBottom = header + firstHeight + (narrow ? 4 : 2) * baseHeight;
         var figure = new PublicationFigure(size, (contentBottom + 70) * 25.4 / 72, FigureTitle);
         figure.RegisterStudy("public", panel); figure.RegisterStudy("project", project);
         int publicMinimum = panel.MinimumHomologyLength ?? throw new InvalidDataException("The public study must retain its recorded minimum homology length.");
@@ -48,55 +48,64 @@ public static partial class ShortWindowSensitivityFigure
         var (groups, controls) = CollectData(panel, project);
         fittedGuides ??= FitGroups(groups);
         figure.RegisterStudy("logistic_guides", new { Method = LogisticGuideMethod, Series = fittedGuides });
-        string[] titles = { "Accepted error (%)", "Recovery (%)", "Genus withheld (%)", "Max family change (pp)" };
-        for (int index = 0; index < 4; index++)
+        string[] labels = { "A", "B", "C1", "C2", "D" };
+        string[] titles = { "Accepted error (%)", "Recovery (%)", "Genus recovery (%)", "Wrong-family rate (%)", "Max family change (pp)" };
+        for (int display = 0; display < 5; display++)
         {
-            if (!new[] { "exact only", "off" }.All(name => controls[index].Any(c => c.Name == name)))
+            int index = display < 2 ? display : display < 4 ? 2 : 3;
+            string? metric = display == 2 ? "recovery" : display == 3 ? "wrong" : null;
+            bool logScale = display == 3;
+            string panelId = display < 2 ? N(index) : display < 4 ? labels[display] : "3";
+            var values = groups[index].Where(p => (index >= 2 || p.Group == "homology_needed") && (metric == null || p.Group == metric)).ToList();
+            var shownControls = controls[index].Where(p => metric == null || p.Group == metric).ToArray();
+            var guides = fittedGuides.Where(g => g.Panel == N(index) && (index >= 2 || g.Group == "homology_needed") && (metric == null || g.Group == metric)).ToArray();
+            if (!new[] { "exact only", "off" }.All(name => shownControls.Any(c => c.Name == name)))
                 throw new InvalidDataException("Each panel needs its completed exact-only and OFF conditions.");
-            double left = margin + (narrow ? 0 : index % 2 * (cell + gap));
-            double top = header + (narrow ? index == 0 ? 0 : firstHeight + (index - 1) * baseHeight : index < 2 ? 0 : firstHeight);
+            double left = margin + (narrow || display is 0 or 2 or 3 ? 0 : cell + gap);
+            double top = header + (narrow ? display == 0 ? 0 : firstHeight + (display - 1) * baseHeight : display < 2 ? 0 : firstHeight + (display == 3 ? baseHeight : 0));
             double plotLeft = left + 24, totalWidth = cell - 29, controlWidth = narrow ? 54 : 60, breakWidth = 10;
             double plotWidth = totalWidth - controlWidth - breakWidth, plotHeight = narrow ? 50 : 60;
-            figure.Text(left, top + 10, ((char)('A' + index)).ToString(), 9, bold: true);
-            figure.Text(left + 14, top + 10, titles[index], font, bold: true);
-            figure.Text(left + 14, top + 23, index < 2 ? "Public panel" : "Project study", font);
-            var values = groups[index];
-            double maximum = values.Select(p => p.Value ?? 0).Concat(controls[index].Select(c => c.Value ?? 0)).DefaultIfEmpty().Max();
-            if (index == 0) maximum = Math.Max(maximum, 1);
-            double step = Nice(Math.Max(maximum, 1) / 4), ceiling = Math.Min(100, Math.Ceiling(Math.Max(maximum, 1) / step) * step);
-            DrawPlot(figure, values, index.ToString(CultureInfo.InvariantCulture), plotLeft, top + 35, plotWidth, plotHeight,
-                .5, 1, 0, ceiling, step, font, index == 0, fittedGuides.Where(g => g.Panel == index.ToString(CultureInfo.InvariantCulture)).ToArray(),
-                index < 2 ? publicGrid : projectGrid, index is 0 or 2);
-            DrawControls(figure, controls[index], ((char)('A' + index)).ToString(), plotLeft + plotWidth,
-                top + 35, controlWidth, breakWidth, plotHeight, ceiling, step, font);
+            figure.Text(left, top + 10, labels[display], 9, bold: true);
+            figure.Text(left + (index == 2 ? 22 : 14), top + 10, titles[display], font, bold: true);
+            figure.Text(left + 14, top + 23, index < 2 ? "Public panel" : logScale ? "Project study (log)" : "Project study", font);
+            var axis = SensitivityAxis(values.Select(p => p.Value).Concat(shownControls.Select(c => c.Value)), display == 2, logScale);
+            DrawPlot(figure, values, panelId, plotLeft, top + 35, plotWidth, plotHeight,
+                .5, 1, axis.Min, axis.Max, axis.Step, font, index == 0, guides,
+                index < 2 ? publicGrid : projectGrid, display is 0 or 2 or 3, logScale);
+            DrawControls(figure, shownControls, labels[display], plotLeft + plotWidth,
+                top + 35, controlWidth, breakWidth, plotHeight, axis.Min, axis.Max, axis.Step, font, logScale);
             double bottom = top + 35 + plotHeight;
             figure.Text(plotLeft + plotWidth / 2, bottom + 25, "Rule B identity cut", font, "middle");
             if (index == 0)
             {
                 figure.Text(plotLeft, bottom + 40, "1% decision detail", font);
                 DrawPlot(figure, values.Where(p => p.Group == "homology_needed" && p.Series == "stored_gate").ToList(), "A detail",
-                    plotLeft, bottom + 49, totalWidth, 26, .875, .91, .8, 1.2, .2, font, true,
-                    fittedGuides.Where(g => g.Panel == "0" && g.Series == "stored_gate" && g.Group == "homology_needed").ToArray(), publicGrid, false);
+                    plotLeft, bottom + 60, totalWidth, 26, .875, .91, .8, 1.2, .2, font, true,
+                    Array.Empty<SensitivityGuideSeries>(), publicGrid, true, false, true);
                 string[] note = { "Windows of ≤10 residues take only the marked", "identities; the curve is cut there and the measured", "steps are shown." };
                 for (int line = 0; line < note.Length; line++)
                 {
-                    figure.Text(plotLeft, bottom + 99 + line * (font + 1), note[line], font);
+                    figure.Text(plotLeft, bottom + 114 + line * (font + 1), note[line], font);
                     figure.TagLastAttribute("data-step-note", "true");
                 }
+            }
+            if (index == 3 && values.Count > 0 && values.All(p => p.Value == 0) && shownControls.All(p => p.Value == 0))
+            {
+                using var source = figure.Source(new("3", "all cuts", "zero change", 0, "percentage points", "project", "Points[*].LargestFamilyChangePoints"));
+                figure.Text(plotLeft + plotWidth / 2, top + 35 + plotHeight / 2, "0 at every cut", font, "middle");
             }
         }
         double legend = contentBottom + 8;
         figure.Line(8, legend, 20, legend, FamilyColours.PublicationInk, 1);
-        figure.Text(25, legend + 2, "Stored general gate", font);
-        double other = width / 2 + 5;
-        for (double x = other; x < other + 12; x += 4) figure.Line(x, legend, x + 2, legend, FamilyColours.PublicationInk, 1);
-        figure.Text(other + 17, legend + 2, project.Points.Any(p => p.Cut.Series == "lowered_gate") ? "Lowered general gate" : "Lowered gate (A/B only)", font);
-        figure.Circle(12, legend + 14, 2, FamilyColours.PublicationInk);
-        figure.Text(21, legend + 16, "0.89 selected", font);
-        figure.Circle(other + 4, legend + 14, 2, FamilyColours.PublicationPaper, FamilyColours.PublicationInk, .8);
-        figure.Text(other + 13, legend + 16, "0.85 question", font);
-        figure.Text(8, legend + 31, "A/B: thin = all; thick / controls = homology needed", font);
-        figure.Text(8, legend + 44, "Ink: recovery. Red: wrong. D: family change in ink.", font);
+        string gate = panel.StoredGeneralIdentityGate.ToString("0.00", CultureInfo.InvariantCulture);
+        figure.Text(25, legend + 2, "Solid: the program as used (stored " + gate + " gate).", font);
+        for (double x = 8; x < 20; x += 4) figure.Line(x, legend + 14, x + 2, legend + 14, FamilyColours.PublicationInk, 1);
+        figure.Text(25, legend + 16, "Dashed: what-if, " + gate + " gate lowered with the cut "
+            + (project.Points.Any(p => p.Cut.Series == "lowered_gate") ? "(public/project)." : "(public panel)."), font);
+        figure.Circle(11, legend + 28, 1.8, FamilyColours.PublicationInk);
+        figure.Circle(19, legend + 28, 1.8, FamilyColours.PublicationPaper, FamilyColours.PublicationInk, .8);
+        figure.Text(25, legend + 30, "Filled: 0.89 selected. Open: 0.85.", font);
+        figure.Text(8, legend + 44, "Ink: recovery. Red: wrong-family error.", font);
         figure.Caption = Caption(panel, project, size);
         return figure;
     }
@@ -119,7 +128,7 @@ public static partial class ShortWindowSensitivityFigure
                 && (p.Rule == null || p.Rule.Form == HomologyShortWindowEvidenceForm.Pam30MsPerResidue && p.Rule.Minimum == 100))
             {
                 string name = p.Rule == null ? "off" : "exact only";
-                controls[0].Add(new(name, 100 * p.AcceptedWrongFraction, "homology_needed", FamilyColours.PublicationLeakAccent, "public", field + ".AcceptedWrongFraction", p.Peptides));
+                controls[0].Add(new(name, 100 * p.AcceptedWrongFraction, "homology_needed", FamilyColours.PublicationLeakAccent, "public", field + ".AcceptedWrongFraction", p.Peptides, p.AcceptedWrongUnavailableReason));
                 controls[1].Add(new(name, 100 * p.RecoveryFraction, "homology_needed", FamilyColours.PublicationInk, "public", field + ".RecoveryFraction", p.Peptides));
             }
         }
@@ -147,11 +156,11 @@ public static partial class ShortWindowSensitivityFigure
     }
 
     private static void DrawControls(PublicationFigure figure, IReadOnlyList<Control> controls, string panel, double numericEnd,
-        double top, double width, double gap, double height, double ceiling, double step, double font)
+        double top, double width, double gap, double height, double ymin, double ceiling, double step, double font, bool logScale)
     {
         double left = numericEnd + gap, bottom = top + height;
-        double Y(double value) => bottom - value / ceiling * height;
-        for (double value = 0; value <= ceiling + step * .01; value += step)
+        double Y(double value) => AxisY(value, top, height, ymin, ceiling, logScale);
+        foreach (double value in AxisTicks(ymin, ceiling, step, logScale))
             figure.Line(left, Y(value), left + width, Y(value), FamilyColours.PublicationGrid, .35);
         figure.Text(numericEnd + gap / 2, bottom + 2, "//", font, "middle");
         foreach (string name in new[] { "exact only", "off" })
@@ -165,7 +174,8 @@ public static partial class ShortWindowSensitivityFigure
                 var point = points[0];
                 using var source = figure.Source(new(panel, "control:" + point.Group, name, null,
                     panel == "D" ? "percentage points" : "%", point.Study, point.Field, N: point.N));
-                figure.Text(x, top + height / 2, "NA", font, "middle", FamilyColours.PublicationMuted);
+                figure.Text(x, top + height / 2, panel == "A" ? "" : "NA", font, "middle", FamilyColours.PublicationMuted);
+                figure.TagLastAttribute("data-unavailable-reason", point.Reason);
                 continue;
             }
             for (int i = 0; i < points.Length; i++)
@@ -178,9 +188,16 @@ public static partial class ShortWindowSensitivityFigure
                     double py = Y(value), r = 1.5;
                     figure.Path("M " + N(px - r) + " " + N(py - r) + " h " + N(2 * r) + " v " + N(2 * r) + " h " + N(-2 * r) + " Z", point.Colour);
                     figure.TagLast("sensitivity-control", point.Group, N(value), "control");
+                    if (logScale && value == 0) figure.TagLastAttribute("data-zero-rail", "true");
                 }
                 else figure.Text(px, top + height / 2, "NA", font, "middle", FamilyColours.PublicationMuted);
             }
+        }
+        if (logScale && controls.FirstOrDefault(c => c.Value == 0) is { } zero)
+        {
+            using var source = figure.Source(new(panel, "zero rail", "zero", 0, "%", zero.Study, zero.Field, N: zero.N));
+            figure.Text(left + width * .6, bottom + 5, "0", font, "middle", FamilyColours.PublicationMuted);
+            figure.TagLastAttribute("data-zero-rail", "true");
         }
     }
 
@@ -192,14 +209,16 @@ public static partial class ShortWindowSensitivityFigure
 
     private static void DrawPlot(PublicationFigure figure, IReadOnlyList<Point> points, string panel, double left, double top, double width, double height,
         double xmin, double xmax, double ymin, double ymax, double ystep, double font, bool target, IReadOnlyList<SensitivityGuideSeries> fittedGuides,
-        ShortWindowIdentityGrid identityGrid, bool fractionLabels)
+        ShortWindowIdentityGrid identityGrid, bool fractionLabels, bool logScale = false, bool cleanInset = false)
     {
         double X(double value) => left + (value - xmin) / (xmax - xmin) * width;
-        double Y(double value) => top + height - (value - ymin) / (ymax - ymin) * height;
-        for (double value = ymin; value <= ymax + ystep * .01; value += ystep)
+        double Y(double value) => AxisY(value, top, height, ymin, ymax, logScale);
+        foreach (double value in AxisTicks(ymin, ymax, ystep, logScale))
         {
             figure.Line(left, Y(value), left + width, Y(value), FamilyColours.PublicationGrid, .35);
             figure.Text(left - 4, Y(value) + 2, Tick(value), font, "end", FamilyColours.PublicationMuted);
+            figure.TagLastAttribute("data-y-panel", panel); figure.TagLastAttribute("data-y-value", N(value));
+            figure.TagLastAttribute("data-y-scale", logScale ? "log10" : "linear");
         }
         var ticks = xmin == .5 ? new[] { .5, .6, .7, .8, .9, 1 } : new[] { .88, .89, .90 };
         foreach (double tick in ticks)
@@ -210,30 +229,41 @@ public static partial class ShortWindowSensitivityFigure
         if (target && ymin <= 1 && ymax >= 1)
         {
             for (double x = left; x < left + width; x += 5) figure.Line(x, Y(1), Math.Min(x + 2.5, left + width), Y(1), FamilyColours.PublicationMuted, .5);
-            figure.Text(left + width - 1, Y(1) - 2, "1%", font, "end", FamilyColours.PublicationMuted);
+            if (!cleanInset) figure.Text(left + width - 1, Y(1) - 2, "1%", font, "end", FamilyColours.PublicationMuted);
         }
         foreach (double cut in new[] { .85, .89 }.Where(x => x >= xmin && x <= xmax))
             for (double y = top; y < top + height; y += 5) figure.Line(X(cut), y, X(cut), Math.Min(y + 2, top + height), FamilyColours.PublicationMuted, .35);
         if (panel != "3")
         {
-            DrawIdentityGuides(figure, identityGrid, panel, left, top, width, height, xmin, xmax, font, fractionLabels);
-            DrawGuides(figure, fittedGuides, panel, left, top, width, height, xmin, xmax, ymin, ymax, identityGrid);
-            DrawMeasuredSteps(figure, points, identityGrid, panel, left, top, width, height, xmin, xmax, ymin, ymax);
+            DrawIdentityGuides(figure, identityGrid, panel, left, top, width, height, xmin, xmax, font, fractionLabels, !cleanInset);
+            if (!cleanInset) DrawGuides(figure, fittedGuides, panel, left, top, width, height, xmin, xmax, ymin, ymax, identityGrid, logScale);
+            DrawMeasuredSteps(figure, points, identityGrid, panel, left, top, width, height, xmin, xmax, ymin, ymax, logScale, cleanInset);
         }
+        var displayedDots = new List<(double X, double Y, double Radius)>();
         foreach (var group in points.GroupBy(p => (p.Series, p.Group)).OrderByDescending(g => g.Key.Series, StringComparer.Ordinal))
         {
-            foreach (var point in group.OrderBy(p => p.X))
+            foreach (var point in group.OrderBy(p => p.X == .89 ? 0 : p.X == .85 ? 1 : 2).ThenBy(p => p.X))
             {
-                if (point.Value is not double value) continue;
+                if (point.Value is not double value || point.Series == "lowered_gate") continue;
                 PublicationDatum Datum() => new(panel, point.Series + ":" + point.Group, N(point.X), value,
                     panel.StartsWith("3", StringComparison.Ordinal) ? "percentage points" : "%", point.Study, point.Field, N: point.N,
                     Values: new Dictionary<string, double?> { ["cut"] = point.X });
                 // These marks denote the frozen-policy selection/question, not a separate
                 // selection on every alternative series. Context and wrong-rate curves retain guides.
-                bool special = point.Series == "stored_gate" && point.Group is not ("all" or "wrong") && (point.X == .85 || point.X == .89);
-                if (point.X >= xmin && point.X <= xmax && value >= ymin && value <= ymax)
+                bool special = point.Series == "stored_gate" && (point.X == .85 || point.X == .89);
+                if (point.X >= xmin && point.X <= xmax && (value >= ymin && value <= ymax || logScale && value == 0))
                 {
                     using var source = figure.Source(Datum());
+                    double radius = special ? point.X == .89 ? 1.8 : 2.1 : .65;
+                    double occupied = radius + (special ? .35 : 0) + .5;
+                    // Combine visually inseparable dots at print scale; all cuts/values remain sourced.
+                    if (displayedDots.Any(p => Math.Abs(p.X - X(point.X)) < p.Radius + occupied && Math.Abs(p.Y - Y(value)) < p.Radius + occupied))
+                    {
+                        figure.Text(X(point.X), Y(value), "", font);
+                        figure.TagLastAttribute("data-undrawn-reason", "Overlaps displayed measured marker; original cut/value retained.");
+                        continue;
+                    }
+                    displayedDots.Add((X(point.X), Y(value), occupied));
                     if (special)
                     {
                         figure.Circle(X(point.X), Y(value), point.X == .89 ? 1.8 : 2.1,
@@ -241,18 +271,25 @@ public static partial class ShortWindowSensitivityFigure
                         figure.TagLast("sensitivity", point.Group, N(value), point.X == .89 ? "selected" : "question");
                         figure.TagLastAttribute("data-cut", N(point.X));
                     }
-                    else figure.Line(X(point.X) - .65, Y(value), X(point.X) + .65, Y(value), point.Colour, point.Group == "all" ? .55 : .9);
+                    else figure.Circle(X(point.X), Y(value), .65, point.Colour);
+                    figure.TagLastAttribute("data-point-kind", special ? "selected/question" : "measured");
+                    figure.TagLastAttribute("data-point-series", point.Series); figure.TagLastAttribute("data-point-panel", panel);
+                    figure.TagLastAttribute("data-point-cut", N(point.X)); figure.TagLastAttribute("data-point-value", N(value));
+                    if (logScale && value == 0) figure.TagLastAttribute("data-zero-rail", "true");
+                    if (cleanInset && point.X is .88 or .89)
+                    {
+                        figure.Text(X(point.X) + 3, Y(value) + (point.X == .88 ? -6 : 7), value.ToString("0.00", CultureInfo.InvariantCulture) + "%", font, fill: point.Colour);
+                        figure.TagLastAttribute("data-point-label-cut", N(point.X));
+                    }
                 }
             }
         }
-        if (points.All(p => !p.Value.HasValue)) figure.Text(left + width / 2, top + height / 2, "Unavailable", font, "middle");
-        else
-        {
-            string[] missing = points.GroupBy(p => (p.Series, p.Group)).Where(g => g.All(p => !p.Value.HasValue))
-                .Select(g => g.Key.Series + " " + g.Key.Group + " unavailable").ToArray();
-            for (int i = 0; i < missing.Length; i++)
-                figure.Text(left + width / 2, top + height / 2 + i * (font + 2), missing[i], font, "middle", FamilyColours.PublicationMuted);
-        }
+        bool unavailable = points.All(p => !p.Value.HasValue);
+        string[] missing = points.GroupBy(p => (p.Series, p.Group)).Where(g => g.All(p => !p.Value.HasValue))
+            .Select(g => g.Key.Series + " " + g.Key.Group + " unavailable").ToArray();
+        if (unavailable) figure.Text(left + width / 2, top + height / 2 - font - 3, "Unavailable", font, "middle");
+        for (int i = 0; i < missing.Length; i++)
+            figure.Text(left + width / 2, top + height / 2 + i * (font + 2), missing[i], font, "middle", FamilyColours.PublicationMuted);
     }
 
     public static void ValidateStudyCsv(ShortWindowCalibrationResult panel, ShortWindowProjectSensitivityResult project,
@@ -358,13 +395,15 @@ public static partial class ShortWindowSensitivityFigure
                 : "Fixed-gate outcomes are flat below the gate: sub-gate PAM candidates do not change outcomes. "
             : "Fixed-gate outcomes are not exactly flat below the gate: best-identity and PAM-selected windows differ. ";
         return FigureTitle + " (" + (size == PublicationSize.SingleColumn ? "85" : "175") + " mm). Public: "
-            + panel.DistinctPeptides + " I/L peptides; " + panel.HomologyNeededDistinctPeptides + " need homology. Source-genus means after genus withholding. "
-            + "A: accepted wrong/(same+wrong); B: recovery same/all. Shared/unattributed are not accepted. Solid/dashed: stored/lowered general gate, a second parameter min(gate, cut); saved gates public "
-            + Tick(panel.StoredGeneralIdentityGate) + ", project " + Tick(project.StoredOptions.MinIdentity) + ". " + audit
+            + panel.DistinctPeptides + " I/L peptides; " + panel.HomologyNeededDistinctPeptides + " need homology (shown); all-population is in source. Genus-withheld source-genus means. "
+            + "A: wrong/(same+wrong) accepted error; B: same/all recovery. Shared/unattributed unaccepted. Solid/dashed: stored/lowered general gate, a second parameter min(gate, cut); public "
+            + Tick(panel.StoredGeneralIdentityGate) + "/project " + Tick(project.StoredOptions.MinIdentity) + ". " + audit
             + (project.Points.Any(p => p.Cut.Series == "lowered_gate") ? "" : "The lowered-gate series appears in public panels A and B only. ")
-            + "C: source-UserID same/wrong pooled per run then averaged; each cut's full family-unique base. D: measured family assigned-share mean change from stored (pp), excluding contaminants/conflicts. "
-            + "Project B scope: " + HomologyShortWindowEvidenceScopes.Label(project.AppliedScope) + ". Dashed 4PL fitted guides in A-C are visual only; measured steps replace them in the derived threshold zone. "
-            + "Window identity through ten residues takes discrete k/n values. The measured-point rule, fixed before outcomes: filled 0.89 is the loosest measured cut with accepted error <=1%; open 0.85 is the question. "
-            + "Controls after // stay outside fits; exact only covers active B scope at all lengths, while cut 1 is short-window-only.\n";
+            + "C1/C2: source-UserID genus recovery/wrong signal pooled per run over full family-unique signal then averaged; C2 log, zeros below axis. D: max family assigned-share mean change (pp), excluding contaminants/conflicts. "
+            + "B scope: " + HomologyShortWindowEvidenceScopes.Label(project.AppliedScope) + ". 4PL fitted guides are visual only; measured steps replace them in the discrete k/n zone for windows <=10. "
+            + "Rule fixed before outcomes: filled 0.89 is the loosest measured cut with accepted error <=1%; open 0.85 is the question. "
+            + "A exact only: " + (panel.Curve.FirstOrDefault(p => p.Series == "stored_gate" && p.Population == "homology_needed"
+                && p.Rule?.Form == HomologyShortWindowEvidenceForm.Pam30MsPerResidue && p.Rule.Minimum == 100)?.AcceptedWrongUnavailableReason ?? "")
+            + " Overlapping dots combined. Controls after // outside fits; exact only covers active B scope at all lengths; cut 1 is short-window-only.\n";
     }
 }
