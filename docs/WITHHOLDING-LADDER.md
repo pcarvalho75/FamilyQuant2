@@ -35,6 +35,11 @@ with itself, so ionization cancels. It does not cover the PSM route under a redu
   one remains: it stays on the target-kept route, and that uncontained part is measured per step
   (the caption gives it, or says it is exactly 0 at every step; 0 on the desk benchmark copy).
 - De novo peptides are mapped again with the stored de novo options against the remaining targets.
+- D150 (HR1): a credit by homology needs at least the minimum homology length, the one the project's
+  mapping recorded, else its de novo minimum length (7 on the benchmark copy); a shorter peptide is
+  credited only by exact containment. Every step is also run without that minimum, the rule before
+  D150: `rule_sensitivity.csv`, `rule_full_database.csv`, two workbook sheets and the leak caption's
+  last table give both; the figures show the rule with the minimum.
 - Credit is family-unique, as the family table: one family, shared (two or more), unattributed, or
   contaminants (a family whose targets are all contaminants).
 
