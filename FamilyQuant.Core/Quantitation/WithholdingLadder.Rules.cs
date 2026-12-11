@@ -10,6 +10,10 @@ namespace FamilyQuant;
 
 public sealed record WithholdingDomainCoverage(int Step, SharedDomainRuleAudit Audit);
 
+/// <summary>The named rule sets of the rule sensitivity, built from a project's stored mapping, and the primary one.</summary>
+public sealed record WithholdingRuleGrid(IReadOnlyList<(string Key, HomologyOptions Options)> Rules, string PrimaryKey,
+    int MinimumHomologyLength, string MinimumHomologyLengthSource);
+
 public static partial class WithholdingLadder
 {
     private static WithholdingLadderResult RunRuleSensitivity(IReadOnlyList<QuantRow> rows, QuantManifest manifest,
@@ -17,6 +21,34 @@ public static partial class WithholdingLadder
         IReadOnlyDictionary<int, string>? labels, HomologyShortWindowEvidenceScope? scopeOverride,
         SharedDomainAttributionScope? domainScopeOverride)
     {
+        var grid = RuleGrid(manifest, scopeOverride, domainScopeOverride);
+        string source = grid.MinimumHomologyLengthSource;
+        var results = new List<WithholdingLadderResult>();
+        foreach (var rule in grid.Rules)
+        {
+            log?.Invoke("Rule sensitivity: " + rule.Key);
+            var result = RunWith(rows, curation, plan, rule.Options, operation, log, labels);
+            result.RuleKey = rule.Key; result.AppliedOptions = rule.Options.Clone();
+            result.MinimumHomologyLength = rule.Options.MinimumHomologyLength; result.MinimumHomologyLengthSource = source;
+            result.Method += " Counterfactual rule " + rule.Key + "; stored measurements and curated families unchanged. "
+                + "D150 minimum homology length: " + (result.MinimumHomologyLength?.ToString(CultureInfo.InvariantCulture) ?? "none")
+                + " (" + source + "). " + SharedDomainCaption(result) + " " + ShortEvidenceCaption(result);
+            results.Add(result);
+        }
+        var pfam = FamilyPfam(curation, results);
+        foreach (var result in results) result.FamilyPfam = pfam;
+        var primary = results.Single(r => r.RuleKey == grid.PrimaryKey);
+        primary.RuleRuns = results; primary.WithoutMinimumLength = results[0];
+        return primary;
+    }
+
+    /// <summary>The rule sets every rule study runs, from the stored mapping: old (no minimum length, no Rule A or B), HR1
+    /// (D150 minimum length) and HR1 with Rule A and Rule B in each scope and pair; Rule A Off is the absent rule. The
+    /// primary is the chosen or recorded scope pair. The ladder and the family-world rule study share it.</summary>
+    public static WithholdingRuleGrid RuleGrid(QuantManifest manifest, HomologyShortWindowEvidenceScope? scopeOverride = null,
+        SharedDomainAttributionScope? domainScopeOverride = null)
+    {
+        ArgumentNullException.ThrowIfNull(manifest);
         var stored = HomologyDefaults.ForStoredMapping(manifest.FamilyMapping);
         int? recorded = stored.MinimumHomologyLength, deNovo = HomologyDefaults.StoredDeNovoMinimumLength(manifest);
         int minimum = recorded ?? deNovo ?? new DeNovoFilterCriteria().MinLength;
@@ -36,23 +68,7 @@ public static partial class WithholdingLadder
         string primaryKey = EvidenceRuleKey(SharedDomainAttributionScopes.RuleScope(selectedDomainScope), evidence == null ? null : selectedScope);
         if (selectedDomainScope == SharedDomainAttributionScope.Off)
             SharedDomainAttributionScopes.Apply(rules.Single(r => r.Key == primaryKey).Options, selectedDomainScope);
-        var results = new List<WithholdingLadderResult>();
-        foreach (var rule in rules)
-        {
-            log?.Invoke("Rule sensitivity: " + rule.Key);
-            var result = RunWith(rows, curation, plan, rule.Options, operation, log, labels);
-            result.RuleKey = rule.Key; result.AppliedOptions = rule.Options.Clone();
-            result.MinimumHomologyLength = rule.Options.MinimumHomologyLength; result.MinimumHomologyLengthSource = source;
-            result.Method += " Counterfactual rule " + rule.Key + "; stored measurements and curated families unchanged. "
-                + "D150 minimum homology length: " + (result.MinimumHomologyLength?.ToString(CultureInfo.InvariantCulture) ?? "none")
-                + " (" + source + "). " + SharedDomainCaption(result) + " " + ShortEvidenceCaption(result);
-            results.Add(result);
-        }
-        var pfam = FamilyPfam(curation, results);
-        foreach (var result in results) result.FamilyPfam = pfam;
-        var primary = results.Single(r => r.RuleKey == primaryKey);
-        primary.RuleRuns = results; primary.WithoutMinimumLength = results[0];
-        return primary;
+        return new WithholdingRuleGrid(rules, primaryKey, minimum, source);
     }
 
     public static string EvidenceRuleKey(bool withA, HomologyShortWindowEvidenceScope scope) =>
