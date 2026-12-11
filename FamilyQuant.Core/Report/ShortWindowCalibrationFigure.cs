@@ -263,12 +263,18 @@ public static class ShortWindowCalibrationFigure
     public static string Caption(ShortWindowEvidenceCalibrationRecord source, PublicationSize size)
     {
         Validate(source);
+        static string ScopeWords(HomologyShortWindowEvidenceScope scope) => scope switch
+        {
+            HomologyShortWindowEvidenceScope.AllRoutes => "all routes",
+            HomologyShortWindowEvidenceScope.IdentifiedOnly => "identified peptides only",
+            _ => throw new ArgumentOutOfRangeException(nameof(scope)),
+        };
         return "Rule B known-answer calibration (" + (size == PublicationSize.SingleColumn ? "85" : "175") + " mm). A-D: columns show PAM30MS score per aligned residue and identity fraction; rows show all known answers and homology needed after genus withholding. C/D are the selection basis. "
             + "Recovery is same-family weight / known-answer peptide weight. Accepted error is other-family / (same-family + other-family) weight, excluding shared/unattributed outcomes. "
             + "Error points below " + MinimumDisplayedAcceptedWeight.ToString(CultureInfo.InvariantCulture) + " accepted peptide-weight units are undrawn; undefined rates remain gaps. Wrong axes span 0-10%; top-edge chevrons mark rates above 10%, with connecting lines clipped. Recovery axes share a range. "
             + "The recorded error limit is " + Tick(100 * source.MaximumAcceptedWrongFraction) + "% (horizontal line when in range); black marks/guides show the recorded "
             + (source.Form == HomologyShortWindowEvidenceForm.Pam30MsPerResidue ? "PAM30MS" : "identity") + " minimum " + Tick(source.Minimum)
-            + ". No new minimum is selected. // precedes the PAM100 exact-only feasibility control; OFF is a separate baseline. All counts/rates remain in source_data.csv; source, release, units and selection rule remain in calibration_record.json/provenance.json. Measured scope: "
-            + HomologyShortWindowEvidenceScopes.Label(source.Scope) + ".\n";
+            + ". No new minimum is selected. // precedes the PAM100 exact-only feasibility control; OFF is a separate baseline. All counts/rates remain in source_data.csv; source, release, units and selection rule remain in calibration_record.json/provenance.json. Calibration measured on "
+            + ScopeWords(source.Scope) + "; the frozen rule is applied to " + ScopeWords(HomologyShortWindowEvidenceDefaults.DefaultScope) + ".\n";
     }
 }
