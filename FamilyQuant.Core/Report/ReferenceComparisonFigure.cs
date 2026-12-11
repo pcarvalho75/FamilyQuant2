@@ -327,6 +327,22 @@ public static class ReferenceComparisonFigure
         var repeatedHeaders = headerNames.Skip(1).GroupBy(name => name, StringComparer.Ordinal).Where(group => group.Count() > 1).Select(group => group.Key).ToHashSet(StringComparer.Ordinal);
         for (int column = 1; column < headerNames.Length; column++)
             if (repeatedHeaders.Contains(headerNames[column])) headerNames[column] = keyNames[column].Split(' ', StringSplitOptions.RemoveEmptyEntries).Last();
+        string VariantName(ReferenceVariantPlot plot)
+        {
+            var owner = comparisons.Single(c => c.Reference.Id == plot.Variant.Reference.SourceReferenceId).Reference;
+            return owner.Variants.SingleOrDefault(v => owner.Id + ":" + v.Id == plot.Variant.Reference.Id)?.Name ?? plot.Variant.Reference.Name;
+        }
+        string[] variantNames = variantPlots.Select(VariantName).ToArray();
+        string[] variantLabels = variantPlots.Select((plot, index) => variantNames.Count(name => name == variantNames[index]) > 1
+            ? headerNames[plot.ReplacedProfileIndex] + ": " + variantNames[index] : variantNames[index]).ToArray();
+        string[][] variantLabelLines = variantLabels.Select(label => Wrap(label, narrow ? 10 : 20)).ToArray();
+        if (allVariants)
+        {
+            scene.RegisterStudy("variant_metrics", variants);
+            for (int variant = 0; variant < variantPlots.Count; variant++)
+                for (int profile = 0; profile < profiles.Count; profile++)
+                    scene.RegisterStudy("variant_profile_" + variant + "_" + profile, variantPlots[variant].Profiles[profile]);
+        }
         double headerFont = narrow ? 6 : 7;
         // Share numbers stay on the reviewed anchors; compact metadata headings occupy one line.
         double[] valueColumns = narrow ? new[] { 148d, 206d, width - 3 } : new[] { 361d, 438d, 487d };
@@ -368,8 +384,9 @@ public static class ReferenceComparisonFigure
             {
                 // Exclusion text needs its full typographic line box, not just its
                 // baseline, plus a visible inset from the family-band boundary.
-                double extent = variantMaps[v].ContainsKey(key) ? 3.15 : narrow ? 11 : 8;
-                variantOffsets[v] = bottom + 1.05 + extent;
+                double labelExtent = variantLabelLines[v].Length * (narrow ? 7 : 8) / 2d + 1.5;
+                double extent = Math.Max(labelExtent, variantMaps[v].ContainsKey(key) ? 4 : narrow ? 11 : 8);
+                variantOffsets[v] = bottom + 2 + extent;
                 bottom = variantOffsets[v] + extent;
             }
             // Normal spacing is half the previous 44 pt. Only actual glyph bounds can
@@ -395,31 +412,36 @@ public static class ReferenceComparisonFigure
         scene.TagLastAttribute("data-panel-a-bottom", N(panelABottom));
         // The key sits directly above the rows. It describes geometry only; values are in the cells.
         double nextNarrowKeyY = plotTop - 54;
+        bool inlineVariantLegend = allVariants && variantPlots.Count > 0;
+        const string variantLegendText = "Pale markers: mapping variants (shape as above)";
+        double inlineX = narrow ? 3 : 18;
+        string[] inlineNames = (narrow ? headerNames : keyNames).ToArray();
+        double inlineFont = narrow ? 6 : 7, inlineTextOffset = narrow ? 5.5 : 7, inlineGap = narrow ? 7 : 12;
+        double LegendWidth(string name) => PublicationFigure.TextWidth(name, inlineFont) + (narrow ? 2 : 0);
+        if (inlineVariantLegend && narrow && inlineX + inlineNames.Sum(name => LegendWidth(name) + inlineTextOffset + inlineGap)
+            + PublicationFigure.TextWidth(variantLegendText, inlineFont) > width - 2) inlineNames[0] = "FQ";
         for (int p = 0; p < profiles.Count; p++)
         {
-            double x = narrow ? 18 : keyOrigin + 17 + p * 105;
-            double y = narrow ? nextNarrowKeyY : plotTop - 30;
+            double x = inlineVariantLegend ? inlineX : narrow ? 18 : keyOrigin + 17 + p * 105;
+            double y = inlineVariantLegend ? plotTop - 30 : narrow ? nextNarrowKeyY : plotTop - 30;
             if (p == 0) scene.Circle(x, y, 2.5, Ink);
             else if (p == 1) scene.Path("M " + N(x) + " " + N(y - 3.3) + " L " + N(x + 3.3) + " " + N(y)
                 + " L " + N(x) + " " + N(y + 3.3) + " L " + N(x - 3.3) + " " + N(y) + " Z", Paper, Ink, .8);
             else scene.Path("M " + N(x - 2.7) + " " + N(y - 2.7) + " h 5.4 v 5.4 h -5.4 Z", Paper, Ink, .8);
             scene.TagLastAttribute("data-legend-profile", p.ToString(CultureInfo.InvariantCulture));
-            string[] keyLines = Wrap(keyNames[p], narrow ? 42 : 19);
+            string[] keyLines = inlineVariantLegend ? new[] { inlineNames[p] } : Wrap(keyNames[p], narrow ? 42 : 19);
             for (int line = 0; line < keyLines.Length; line++)
             {
-                scene.Text(x + 7, y + 2.5 + line * 9, keyLines[line], narrow ? 6 : 7, fill: Ink);
+                scene.Text(x + (inlineVariantLegend ? inlineTextOffset : 7), y + 2.5 + line * 9, keyLines[line], narrow ? 6 : 7, fill: Ink);
                 scene.TagLastAttribute("data-key-name", keyNames[p]);
             }
             if (narrow) nextNarrowKeyY += Math.Max(12, keyLines.Length * 9 + 3);
+            if (inlineVariantLegend) inlineX += inlineTextOffset + LegendWidth(inlineNames[p]) + inlineGap;
         }
         if (allVariants && variantPlots.Count > 0)
         {
-            double x = narrow ? 18 : 40;
-            double y = narrow ? nextNarrowKeyY : plotTop - 16;
-            scene.Path("M " + N(x) + " " + N(y - 2.4) + " L " + N(x + 2.4) + " " + N(y)
-                + " L " + N(x) + " " + N(y + 2.4) + " L " + N(x - 2.4) + " " + N(y) + " Z", Paper, Lighter(FamilyColours.Palette[0]), .9);
+            scene.Text(inlineX, plotTop - 27.5, variantLegendText, inlineFont, fill: Ink);
             scene.TagLastAttribute("data-legend-variant", "1");
-            scene.Text(x + 7, y + 2.5, "Mapping variant", narrow ? 6 : 7, fill: Ink);
         }
         for (int tick = 0; tick <= (int)(axisMax / 10); tick++)
         {
@@ -512,6 +534,24 @@ public static class ReferenceComparisonFigure
             {
                 var variant = variantPlots[variantIndex];
                 double py = layout.VariantYs[variantIndex];
+                string[] labelLines = variantLabelLines[variantIndex];
+                for (int line = 0; line < labelLines.Length; line++)
+                {
+                    scene.Text(x0 - 8, py + 2.5 + (line - (labelLines.Length - 1) / 2d) * (narrow ? 7 : 8), labelLines[line], narrow ? 6 : 7, "end", Muted);
+                    scene.TagLastAttribute("data-variant-label", variant.Variant.Reference.Id);
+                    scene.TagLastAttribute("data-band-family", key);
+                }
+                for (int profile = 0; profile < profiles.Count; profile++)
+                {
+                    var cell = variant.Profiles[profile].Values.SingleOrDefault(value => value.Key == key);
+                    scene.Text(valueColumns[profile], py + 2.5, cell == null ? "excluded" : OneDecimal(cell.Percent), narrow ? 6 : 7, "end", Muted);
+                    scene.TagLastAttribute("data-variant-value", variant.Variant.Reference.Id);
+                    scene.TagLastAttribute("data-profile", profile.ToString(CultureInfo.InvariantCulture));
+                    scene.TagLastAttribute("data-family-key", key);
+                    scene.TagLastAttribute("data-band-family", key);
+                    if (cell != null) scene.SourceLast(new("B", variant.Variant.Reference.Name + ": " + variant.Profiles[profile].Name,
+                        key, cell.Percent, "%", "variant_profile_" + variantIndex + "_" + profile, "Values[Key=" + key + "].Percent"));
+                }
                 if (!variantMaps[variantIndex].TryGetValue(key, out var variantValue))
                 {
                     string[] lines = narrow ? new[] { "excluded in", "variant" } : new[] { "excluded in variant" };
@@ -601,6 +641,17 @@ public static class ReferenceComparisonFigure
                 captionVariants.Add(new { FamilyKey = key, Reference = plot.Variant.Reference.Name, Percent = value?.Percent });
             }
         scene.RegisterStudy("caption_variants", captionVariants);
+        if (allVariants)
+            for (int index = 0; index < variants.Count; index++)
+            {
+                var variant = variants[index];
+                var plot = variantPlots.Single(candidate => candidate.Variant.Reference.Id == variant.Reference.Id);
+                int plotIndex = variantPlots.ToList().IndexOf(plot);
+                legend += " " + variantLabels[plotIndex] + ": overlap "
+                    + (variant.Overlap.HasValue ? OneDecimal(variant.Overlap.Value) + "%" : "not computed")
+                    + ", rho " + (variant.Rho.HasValue ? variant.Rho.Value.ToString("F2", CultureInfo.InvariantCulture) : variant.RhoStatus)
+                    + ", n = " + variant.N.ToString(CultureInfo.InvariantCulture) + ".";
+            }
         var methodLines = new List<string>
         {
             Sentence("Each Default row uses the positive intersection of all displayed default profiles; each variant row uses a new intersection with that variant substituted. Exact and printed values are both retained"),
