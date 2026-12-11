@@ -65,13 +65,22 @@ internal sealed class SharedDomainAttributionContext
         var missing = new Dictionary<int, int>();
         int homology = 0, absent = 0;
         var homologyTargets = new List<string>();
+        // Rule A is for credits resting on homology alone. A retained exact relative
+        // protects the query even when another retained relative is a non-exact hit.
+        if (actual.Any(p => offsets.TryGetValue(p.SequenceIdentifier, out int offset)
+            && offset >= 0 && offset <= p.Sequence.Length - sequence.Length
+            && HomologyShortWindowEvidenceOptions.ExactWindow(sequence, p.Sequence.Substring(offset, sequence.Length))))
+        {
+            var exact = new SharedDomainQueryAudit(side, sequence, 0, 0, false, false,
+                Array.Empty<string>(), missing, homologyTargets);
+            audit.ReplaceQuery(exact);
+            return (families.ToArray(), exact);
+        }
         foreach (var protein in actual)
         {
             string letters = protein.Sequence ?? "";
             bool window = sequence.Length > 0 && offsets.TryGetValue(protein.SequenceIdentifier, out int offset)
                 && offset >= 0 && offset <= letters.Length - sequence.Length;
-            if (window && string.Equals(letters.Substring(offsets[protein.SequenceIdentifier], sequence.Length).ToUpperInvariant().Replace('I', 'L'), sequence, StringComparison.Ordinal))
-                continue; // Exact containment bypasses both the domain and missing-position rules.
             homology++;
             homologyTargets.Add(protein.SequenceIdentifier);
             var positions = protein.Evidence?.Positions;

@@ -16,6 +16,9 @@ public sealed record HomologyRuleStudyShare(string Rule, int FamilyUserId, strin
 public sealed record HomologyRuleStudyRun(string Rule, HomologyOptions Options, FamilyMappingProvenance? Mapping,
     int RepresentativesChanged, int MovedToSharedRepresentatives, double MovedToSharedSignal, int BecameUnattributedRepresentatives,
     double BecameUnattributedSignal, double MeasuredSignal);
+public sealed record HomologyRuleStudyTransition(string BeforeRule, string AfterRule, int RepresentativesChanged,
+    int MovedToSharedRepresentatives, double MovedToSharedSignal, int BecameUnattributedRepresentatives,
+    double BecameUnattributedSignal);
 public sealed class HomologyRuleStudyResult
 {
     public string Method { get; init; } = "Stored measured representatives and current curation; no extraction or external inputs. "
@@ -24,6 +27,7 @@ public sealed class HomologyRuleStudyResult
         + "No-position counts refer to retained homology query/target opportunities; distinct proteins are also reported. Exact containment bypasses the rules.";
     public IReadOnlyList<HomologyRuleStudyRun> Runs { get; init; } = Array.Empty<HomologyRuleStudyRun>();
     public IReadOnlyList<HomologyRuleStudyShare> Shares { get; init; } = Array.Empty<HomologyRuleStudyShare>();
+    public IReadOnlyList<HomologyRuleStudyTransition> Transitions { get; init; } = Array.Empty<HomologyRuleStudyTransition>();
     public double? LargestAbsoluteChangePoints => Shares.Select(s => s.ChangePoints is double p ? (double?)Math.Abs(p) : null).Max();
 }
 
@@ -82,7 +86,16 @@ public static class HomologyRuleStudy
                         run.MeasuredSignal > 0 ? signalB / run.MeasuredSignal : null));
                 }
         }
-        return new() { Runs = reads, Shares = shares };
+        var transitions = mapped.Zip(mapped.Skip(1), (a, b) =>
+        {
+            var pairs = a.Peptides.Peptides.Zip(b.Peptides.Peptides).ToArray();
+            var moved = pairs.Where(p => p.First.FamilyUserIds.Count == 1 && p.Second.FamilyUserIds.Count > 1).ToArray();
+            var lost = pairs.Where(p => p.First.FamilyUserIds.Count > 0 && p.Second.FamilyUserIds.Count == 0).ToArray();
+            return new HomologyRuleStudyTransition(a.Name, b.Name,
+                pairs.Count(p => !p.First.FamilyUserIds.SequenceEqual(p.Second.FamilyUserIds)),
+                moved.Length, moved.Sum(p => p.First.Peptide.EnvelopeSum), lost.Length, lost.Sum(p => p.First.Peptide.EnvelopeSum));
+        }).ToArray();
+        return new() { Runs = reads, Shares = shares, Transitions = transitions };
     }
 
     public static IReadOnlyList<WithholdingLadder.ExportTable> Tables(HomologyRuleStudyResult result)
@@ -106,6 +119,10 @@ public static class HomologyRuleStudy
                     r.Mapping?.SharedDomainCoverage is { } d ? N(d.DistinctTargetsWithoutPositions) : "" }).ToArray()),
         };
         var coverage = result.Runs.Where(r => r.Mapping?.SharedDomainCoverage != null).Select(r => (r.Rule, Audit: r.Mapping!.SharedDomainCoverage!)).ToArray();
+        tables.Add(new("homology_rule_step_changes.csv", "Incremental rule credit changes", new[] { "before_rule", "after_rule", "representatives_changed",
+            "moved_to_shared_representatives", "moved_to_shared_signal", "became_unattributed_representatives", "became_unattributed_signal" },
+            result.Transitions.Select(t => (IReadOnlyList<string>)new[] { t.BeforeRule, t.AfterRule, N(t.RepresentativesChanged), N(t.MovedToSharedRepresentatives),
+                R(t.MovedToSharedSignal), N(t.BecameUnattributedRepresentatives), R(t.BecameUnattributedSignal) }).ToArray()));
         tables.Add(new("homology_rule_position_sources.csv", "Position sources", new[] { "rule", "protein", "family_user_id", "status", "provider",
             "release", "retrieved_utc", "endpoints", "response_sha256", "position_sequence_sha256", "protein_sequence_sha256" },
             coverage.SelectMany(c => c.Audit.PositionSources.Select(s => (IReadOnlyList<string>)new[] { c.Rule, s.Protein, N(s.FamilyUserId), s.Status,

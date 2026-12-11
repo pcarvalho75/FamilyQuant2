@@ -72,6 +72,10 @@ internal static partial class Program
         var exact = Map(LxDomainFixture(exact: true));
         Check("LX1 A exact containment is untouched", exact.IdentifiedBySequence[LxQuery].SequenceEqual(new[] { 1 })
             && exact.DeNovoBySequence[LxQuery].SequenceEqual(new[] { 1 }));
+        var mixedExact = LxDomainFixture();
+        mixedExact.MyExtendedFastaItems.Add(new() { SequenceIdentifier = "sp|P00103|EXACT", Sequence = "TTT" + LxQuery + "TTT", UserID = 1 });
+        Check("LX1 A a retained exact relative protects its family's credit when another retained relative is homology-only",
+            Map(mixedExact).DeNovoBySequence[LxQuery].SequenceEqual(new[] { 1 }));
         var legacy = Map(file, new HomologyOptions { MinimumHomologyLength = 7 });
         Check("LX1 A absent legacy option retains the old family reading", legacy.SharedDomainAudit == null
             && legacy.IdentifiedBySequence[LxQuery].SequenceEqual(new[] { 1 }));
@@ -151,6 +155,14 @@ internal static partial class Program
         Check("LX1 imported leak detail names every compared rule without relabeling A as HR1", new[] { "HR1", "HR1+A", "old" }
             .All(rule => WithholdingLadder.Tables(ladder).Single(t => t.FileName == "leak_detail.csv").Rows.Any(r => r[3] == rule)));
         var configuredB = new HomologyShortWindowEvidenceOptions { Form = HomologyShortWindowEvidenceForm.ShortWindowIdentity, Minimum = .95 };
+        var transitionStudy = HomologyRuleStudy.Run(file, rows,
+            new QuantManifest { FamilyMapping = FamilyEnvelopeQuant.ProvenanceForScience(file, .8, null, 7, configuredB) },
+            Path.Combine(workDir, "transitions-" + Guid.NewGuid().ToString("N")));
+        Check("LX1 native rule counts separate A's shared moves from B's subsequent loss of those credits",
+            transitionStudy.Transitions is [
+                { BeforeRule: "HR1", AfterRule: "HR1+A", MovedToSharedRepresentatives: 2, MovedToSharedSignal: 150, BecameUnattributedRepresentatives: 0 },
+                { BeforeRule: "HR1+A", AfterRule: "HR1+A+B", RepresentativesChanged: 2, MovedToSharedRepresentatives: 0, BecameUnattributedRepresentatives: 2, BecameUnattributedSignal: 150 }]
+            && HomologyRuleStudy.Tables(transitionStudy).Any(t => t.FileName == "homology_rule_step_changes.csv"));
         var combinedManifest = new QuantManifest { FamilyMapping = FamilyEnvelopeQuant.ProvenanceForScience(withheld, .8, null, 7, configuredB) };
         var combinedLadder = WithholdingLadder.Run(rows.Take(1).ToArray(), combinedManifest, withheld, plan);
         Check("LX1 combined study runs old, HR1, A control and A+B with an explicit evidence rule", new[] { "old", "HR1", "HR1+A", "HR1+A+B" }

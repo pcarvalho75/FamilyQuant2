@@ -168,14 +168,15 @@ internal static partial class Program
         // de novo options. L10 comes back through P2 (9 of 10) under both rules; L6 (5 of 6) only without the minimum.
         WithholdingLadderPlan plan = WithholdingLadder.Plan(curation, 1001, null, "offline");
         WithholdingLadderResult ladder = WithholdingLadder.Run(rows, new QuantManifest(), curation, plan);
+        WithholdingLadderResult hr1Control = WithholdingLadder.RuleResults(ladder).Single(r => r.RuleKey == "HR1");
         WithholdingLeakCell? Cell(WithholdingLadderResult r, string to, int run) =>
             r.Leak.SingleOrDefault(c => c.Step == 1 && c.FromFamily == 1 && c.To == to && c.Run == r.Runs[run]);
         WithholdingLadderResult? old = ladder.WithoutMinimumLength;
         Check("HR1 ladder: at the species step the withheld six-residue peptide is unattributed with the minimum and rescued without it",
-            ladder.MinimumHomologyLength == 7 && old != null
-            && Cell(ladder, WithholdingDestination.Family(1), 0)?.IdentifiedHomology == 70 && Cell(ladder, WithholdingDestination.Unattributed, 0)?.Signal == 30
+            hr1Control.MinimumHomologyLength == 7 && old != null
+            && Cell(hr1Control, WithholdingDestination.Family(1), 0)?.IdentifiedHomology == 70 && Cell(hr1Control, WithholdingDestination.Unattributed, 0)?.Signal == 30
             && Cell(old, WithholdingDestination.Family(1), 0)?.IdentifiedHomology == 100 && Cell(old, WithholdingDestination.Unattributed, 0) == null,
-            "with: " + Cell(ladder, WithholdingDestination.Family(1), 0)?.IdentifiedHomology + "/" + Cell(ladder, WithholdingDestination.Unattributed, 0)?.Signal
+            "with: " + Cell(hr1Control, WithholdingDestination.Family(1), 0)?.IdentifiedHomology + "/" + Cell(hr1Control, WithholdingDestination.Unattributed, 0)?.Signal
             + "; without: " + Cell(old!, WithholdingDestination.Family(1), 0)?.IdentifiedHomology);
         Check("HR1 ladder: the program default stands in when the project recorded no de novo minimum length, and says so",
             ladder.MinimumHomologyLengthSource.Contains("default", StringComparison.Ordinal) && ladder.Method.Contains("D150", StringComparison.Ordinal));
