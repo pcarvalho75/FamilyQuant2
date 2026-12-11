@@ -67,7 +67,8 @@ public static class ReferenceComparisonFigure
         double rowHeight = 22;
         double plotTop = narrow ? 640 : 320;
         double plotBottom = plotTop + Math.Max(1, count) * rowHeight;
-        var scene = new PublicationFigure(size, (plotBottom + 53) * 25.4 / 72, "Published composition comparison");
+        var scene = new PublicationFigure(size, (plotBottom + 53) * 25.4 / 72,
+            "Published composition comparison: " + string.Join(" / ", comparisons.Select(comparison => comparison.Reference.Name)));
         double panelABottom = 0;
         string id = Prefix + string.Join("+", comparisons.Select(r => r.Reference.Id));
         string N(double value) => PublicationFigure.N(value);
@@ -271,7 +272,7 @@ public static class ReferenceComparisonFigure
 
         plotTop = panelABottom + (narrow ? 70 : 44);
         double x0 = narrow ? 55 : 95, x1 = narrow ? 108 : 302;
-        double[] valueColumns = narrow ? new[] { 148d, 206d, 239d } : new[] { 361d, 438d, 487d };
+        double[] valueColumns = narrow ? new[] { 148d, 206d, width - 3 } : new[] { 361d, 438d, 487d };
         double max = profiles.SelectMany(p => p.Values).Concat(variantPlots.SelectMany(plot => plot.Profiles[plot.ReplacedProfileIndex].Values))
             .Select(v => v.Percent).DefaultIfEmpty(0).Max();
         foreach (var value in profiles[0].Values)
@@ -299,6 +300,7 @@ public static class ReferenceComparisonFigure
                 first = last;
             }
             double top = present.Select(p => offsets[p] - Extent(p)).DefaultIfEmpty(-4).Min();
+            top = Math.Min(top, narrow ? -3.25 : -5);
             double bottom = present.Select(p => offsets[p] + Extent(p)).DefaultIfEmpty(4).Max();
             var variantOffsets = new double[variantPlots.Count];
             for (int v = 0; v < variantOffsets.Length; v++)
@@ -396,6 +398,7 @@ public static class ReferenceComparisonFigure
                 ? key[6..] : label[..(limit - 1)] + "…";
             scene.Text(x0 - 3, y + 2.5, label + (marked.Contains(key) ? "†" : ""), narrow ? 6 : 8, "end", Ink);
             scene.TagLast(family.Key, family.Label, N(family.Percent), labelProfile.ToString(CultureInfo.InvariantCulture));
+            scene.TagLastAttribute("data-band-family", key);
             var defaults = defaultMaps.Select(map => map.GetValueOrDefault(key)).ToArray();
             int[] present = Enumerable.Range(0, profiles.Count).Where(p => defaults[p] != null).ToArray();
             double[] ys = layout.Ys;
@@ -466,6 +469,7 @@ public static class ReferenceComparisonFigure
                 scene.Text(valueColumns[p], y + 2.5, printed, narrow ? 6 : 7, "end", Muted);
                 if (defaults[p] is { } presentValue) Tag(presentValue, p, "value-column");
                 else scene.TagLastAttribute("data-three-profile-status", "outside default common set");
+                scene.TagLastAttribute("data-band-family", key);
             }
         }
         scene.Text((x0 + x1) / 2, plotBottom + 34, "Share of common-family signal (%)", narrow ? 6 : 8, "middle", Ink);

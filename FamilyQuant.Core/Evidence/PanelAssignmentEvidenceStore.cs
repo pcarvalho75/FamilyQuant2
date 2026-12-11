@@ -110,7 +110,8 @@ public static class PanelAssignmentEvidenceStore
                 recipe.FamilyPanel), recipe.ManualChoices ?? new(), file);
         }
         catch (Exception error) when (error is InvalidOperationException or ArgumentException) { return -1; }
-        var moved = rows.Where(row => (row.EvidenceKind & (PanelAssignmentEvidenceKind.MovedByYou | PanelAssignmentEvidenceKind.RegroupedByWords)) != 0)
+        var moved = rows.Where(row => (row.EvidenceKind & (PanelAssignmentEvidenceKind.MovedByYou | PanelAssignmentEvidenceKind.RegroupedByWords
+                | PanelAssignmentEvidenceKind.ResolvedByEvidence)) != 0)
             .Select(row => row.ProteinIndex).ToHashSet();
         var proposed = proposal.Proteins.ToDictionary(row => row.ProteinIndex);
         var applied = recipe.Assignments.Concat(recipe.RetainedPanelAssignments ?? Enumerable.Empty<EvidenceAssignment>())

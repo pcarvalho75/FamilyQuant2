@@ -590,16 +590,20 @@ internal static partial class Program
         string unitLeakCaption = WithholdingLadder.LeakCaption(result, threeUnits, step => FamilyQuant.Report.WithholdingLadderFigures.LeakColumns(result, threeUnits, step), f => "F" + f);
         Check("KO1 captions state the rounding, that printed values may not add up to 100, and the target-kept route with its uncontained part; no 0.5% column rule",
             unitRecoveryCaption.Contains("halves rounded away from zero", StringComparison.Ordinal) && unitRecoveryCaption.Contains("may not add up to 100", StringComparison.Ordinal)
-            && unitRecoveryCaption.Contains("\r\nidentified, target kept ", StringComparison.Ordinal) && unitRecoveryCaption.Contains("\r\n  of which not contained ", StringComparison.Ordinal)
+            && unitRecoveryCaption.Contains("\r\nidentified, target kept ", StringComparison.Ordinal) && unitRecoveryCaption.Contains("\r\nidentified, target kept, not contained by a remaining protein ", StringComparison.Ordinal)
             && !unitRecoveryCaption.Contains("exact containment", StringComparison.Ordinal)
             && unitLeakCaption.Contains("may not add up to 100", StringComparison.Ordinal) && !unitLeakCaption.Contains("below 0.5% in every cell", StringComparison.Ordinal),
             unitRecoveryCaption + "\n" + unitLeakCaption);
-        // Without the uncontained variant that part is exactly 0 at every step: the caption says so and drops its rows.
+        // KO1-fig6 (desk M11): without the uncontained variant that part is exactly 0 at every step; the row stays, with its
+        // measured 0.0 at each step, and the caption says it is exactly 0.
         string containedCaption = WithholdingLadder.RecoveryCaption(WithholdingLadder.Run(rows.Where(r => r.Sequence != KoP12Variant).ToList(),
             manifest, curation, plan), twoUnits);
-        Check("KO1 when no kept identified signal is uncontained at any step, the caption says it is exactly 0 and gives no rows for it",
-            containedCaption.Contains("is exactly 0 at every step here", StringComparison.Ordinal)
-            && !containedCaption.Contains("of which not contained", StringComparison.Ordinal) && containedCaption.Contains("\r\nidentified, target kept ", StringComparison.Ordinal),
+        string[]? zeroRow = containedCaption.Split("\r\n").Where(l => l.StartsWith("identified, target kept, not contained by a remaining protein ", StringComparison.Ordinal))
+            .Select(l => l.Substring("identified, target kept, not contained by a remaining protein".Length).Split(' ', StringSplitOptions.RemoveEmptyEntries)).SingleOrDefault();
+        Check("KO1 the not-contained row is printed with its value at every step even when the slice is 0, and the caption says it is exactly 0",
+            zeroRow != null && zeroRow.Length == plan.Steps.Count && zeroRow.All(v => v == "0.0")
+            && containedCaption.Contains("and is exactly 0 at every step here", StringComparison.Ordinal)
+            && containedCaption.Contains("\r\nidentified, target kept ", StringComparison.Ordinal),
             containedCaption);
         Check("KO1 heat map rows add up to one with other families pooled",
             WithholdingLadder.LeakHeatMap(result, 2).Rows.All(r => KoNear(r.Means.Sum(m => m ?? 0), 1)));
