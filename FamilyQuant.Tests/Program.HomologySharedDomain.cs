@@ -234,7 +234,7 @@ internal static partial class Program
             var fullLeak = text.Single(e => (string?)e.Attribute("data-profile") == "HR1" && (string?)e.Attribute("data-value") == "1");
             var zeroCell = text.First(e => (string?)e.Attribute("data-profile") == "HR1" && (string?)e.Attribute("data-value") == "0");
             Check("LX1 before-after fill scales encode zero as paper and full leak as warm colour " + size,
-                (string?)fullLeak.ElementsBeforeSelf().Last(e => e.Name.LocalName == "path").Attribute("fill") == FamilyColours.Palette[1]
+                (string?)fullLeak.ElementsBeforeSelf().Last(e => e.Name.LocalName == "path").Attribute("fill") == FamilyColours.PublicationLeakAccent
                 && (string?)zeroCell.ElementsBeforeSelf().Last(e => e.Name.LocalName == "path").Attribute("fill") == FamilyColours.PublicationPaper);
             if (size == Report.PublicationSize.DoubleColumn)
                 Report.PublicationFigureWriter.Write(figure, Path.Combine(workDir, "rule-before-after-175-" + Guid.NewGuid().ToString("N")));
@@ -260,7 +260,7 @@ internal static partial class Program
             var cell = map.Descendants().Where(e => e.Name.LocalName == "text" && (string?)e.Attribute("data-profile") == "after").ElementAt(1);
             string fill = (string)cell.ElementsBeforeSelf().Last(e => e.Name.LocalName == "path").Attribute("fill")!;
             Check("LX1 before-after leak cells use panel B's warm scale (full at 25%) and numbers: " + expected,
-                cell.Value == expected && (leak < .25 || fill == FamilyColours.Palette[1]) && (leak >= .25 || fill != FamilyColours.Palette[1]),
+                cell.Value == expected && (leak < .25 || fill == FamilyColours.PublicationLeakAccent) && (leak >= .25 || fill != FamilyColours.PublicationLeakAccent),
                 cell.Value + " " + fill);
         }
         var brightUnits = units with { Units = new[] { units.Units[0] with { Colour = FamilyColours.Palette[3] } } };

@@ -209,9 +209,15 @@ public static class PublicationFigureSourceData
         if (elements.Select(element => element.Attribute("data-source-id")!.Value).Distinct().Count() != elements.Length)
             throw new InvalidDataException("Figure source repeats a drawn element.");
         string[] allowed = { "text", "path", "line", "circle", "rect", "ellipse", "polygon", "polyline", "image" };
+        static bool InertChild(XElement parent, XElement child)
+        {
+            if (child.Name.NamespaceName != "http://www.w3.org/2000/svg" || child.HasElements) return false;
+            if (parent.Name.LocalName == "image" && child.Name.LocalName == "desc") return !child.HasAttributes;
+            return parent.Name.LocalName == "text" && child.Name.LocalName == "tspan"
+                && child.Attributes().All(a => a.Name == "font-style" && a.Value is "normal" or "italic");
+        }
         if (elements.Any(element => element.Name.NamespaceName != "http://www.w3.org/2000/svg" || !allowed.Contains(element.Name.LocalName)
-            || element.Elements().Any(child => element.Name.LocalName != "image" || child.Name.LocalName != "desc"
-                || child.Name.NamespaceName != "http://www.w3.org/2000/svg" || child.HasElements || child.HasAttributes)
+            || element.Elements().Any(child => !InertChild(element, child))
             || element.Attributes().Any(attribute => attribute.Name.LocalName.StartsWith("on", StringComparison.OrdinalIgnoreCase)
                 || attribute.Name.LocalName == "style" || attribute.Name.LocalName == "href" && !attribute.Value.StartsWith("data:image/png;base64,", StringComparison.Ordinal)
                 || attribute.Name.LocalName is "fill" or "stroke" && attribute.Value.Contains("url(", StringComparison.OrdinalIgnoreCase))))

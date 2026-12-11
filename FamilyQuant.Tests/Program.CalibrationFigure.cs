@@ -50,6 +50,7 @@ internal static partial class Program
             record.InputSha256, record.Form, record.Minimum, MeasuredScope = record.Scope,
             ProductionDefaultScope = HomologyShortWindowEvidenceDefaults.DefaultScope, Rows = record.Curve.Count,
             MinimumDisplayedAcceptedWeight = ShortWindowCalibrationFigure.MinimumDisplayedAcceptedWeight, ErrorAxesShared = true,
+            MaximumDisplayedWrongPercent = ShortWindowCalibrationFigure.MaximumDisplayedWrongPercent,
             Figures = files.Select(f => new { f.Svg, f.Png, f.Pdf, f.Caption, f.SourceStudy }).ToArray(),
         }, new JsonSerializerOptions { WriteIndented = true }), new UTF8Encoding(false));
         Console.WriteLine("Calibration figure: " + output);
@@ -88,6 +89,25 @@ internal static partial class Program
             var errorAxes = xml.Descendants().Where(e => (string?)e.Attribute("data-rate-kind") == "accepted wrong").ToArray();
             Check("PF2-S3 all four error plots state the same y range " + size, errorAxes.Length == 4
                 && errorAxes.Select(e => (string?)e.Attribute("data-y-ceiling")).Distinct().Count() == 1);
+            Check("PF3-S3 wrong axes focus on0to10 and accepted display weight is20 " + size, errorAxes.Length == 4
+                && errorAxes.All(e => (string?)e.Attribute("data-y-ceiling") == "10") && ShortWindowCalibrationFigure.MinimumDisplayedAcceptedWeight == 20);
+            Check("PF3-S3 curves use ink and the dedicated leak token " + size,
+                xml.Descendants().Any(e => (string?)e.Attribute("data-label") == "recovery" && (string?)e.Attribute("stroke") == FamilyColours.PublicationInk)
+                && xml.Descendants().Any(e => (string?)e.Attribute("data-label") == "accepted wrong" && (string?)e.Attribute("stroke") == FamilyColours.PublicationLeakAccent));
+            Check("PF3-S3 C and D identify the selection basis " + size,
+                xml.Descendants().Count(e => e.Name.LocalName == "text" && e.Value == "Homology needed: selection basis") == 2);
+            Check("PF3-S3 PAM100 is labelled as exact-only rather than Off " + size, xml.Descendants().Any(e => e.Name.LocalName == "text"
+                && e.Value == "exact-only" && (string?)e.Attribute("data-value") == "100"));
+            var wrongMarks = xml.Descendants().Where(e => (string?)e.Attribute("data-label") == "accepted wrong").ToArray();
+            Check("PF3-S3 above-range rates retain true values and all wrong segments stay inside their axes " + size,
+                wrongMarks.Any(e => (string?)e.Attribute("data-profile") == "above-range"
+                    && double.Parse((string)e.Attribute("data-value")!, CultureInfo.InvariantCulture) > 10)
+                && wrongMarks.Where(e => e.Name.LocalName == "line").All(e =>
+                {
+                    double plotTop = (string?)e.Attribute("data-family") == "calibration:all" ? 110 : size == PublicationSize.SingleColumn ? 306 : 300;
+                    return new[] { "y1", "y2" }.All(attribute => double.Parse((string)e.Attribute(attribute)!, CultureInfo.InvariantCulture) >= plotTop - 1e-9
+                        && double.Parse((string)e.Attribute(attribute)!, CultureInfo.InvariantCulture) <= plotTop + 44 + 1e-9);
+                }));
             Check("PF2-S3 x axes name both quantities " + size, xml.Descendants().Any(e => e.Value == "Identity fraction")
                 && xml.Descendants().Any(e => e.Value.Contains("PAM30MS score per", StringComparison.Ordinal)));
             Check("PF2-S3 x ticks use explicit round numeric values " + size,
@@ -121,6 +141,7 @@ internal static partial class Program
         Check("S3 building and exporting the curve does not alter its frozen evidence", before == JsonSerializer.Serialize(source));
         var sparse = CalibrationFigureFixture();
         sparse.Curve.Add(new(HomologyShortWindowEvidenceForm.Pam30MsPerResidue, 2.5, 80, .1m, .9m, 0, 79, "homology_needed", 80));
+        sparse.Curve.Add(new(HomologyShortWindowEvidenceForm.Pam30MsPerResidue, 2.75, 80, 20, 0, 0, 60, "homology_needed", 80));
         string sparseBefore = JsonSerializer.Serialize(sparse);
         var sparseSvg = XDocument.Parse(ShortWindowCalibrationFigure.Build(sparse, PublicationSize.SingleColumn).BuildSvg());
         Check("PF2-S3 low accepted weight hides only the error point and retains recovery/source counts",
@@ -131,7 +152,7 @@ internal static partial class Program
             && ShortWindowCalibrationFigure.SourceDataCsv(sparse).Split('\n').Single(line => line.StartsWith("homology_needed,Pam30MsPerResidue,2.5,", StringComparison.Ordinal)).Split(',')[10] == "90"
             && sparseBefore == JsonSerializer.Serialize(sparse));
         Check("PF2-S3 the accepted-weight display floor is inclusive", sparseSvg.Descendants().Any(e => (string?)e.Attribute("data-label") == "accepted wrong"
-            && (string?)e.Attribute("data-minimum") == "3" && (string?)e.Attribute("data-accepted-weight") == "10"));
+            && (string?)e.Attribute("data-minimum") == "2.75" && (string?)e.Attribute("data-accepted-weight") == "20"));
         string input = Path.Combine(folder, "fixture-" + Guid.NewGuid().ToString("N") + ".json");
         File.WriteAllText(input, before); string hash = FileFingerprint.Sha256(input);
         string output = Path.Combine(folder, "native-" + Guid.NewGuid().ToString("N"));

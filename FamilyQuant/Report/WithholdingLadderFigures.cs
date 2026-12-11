@@ -8,9 +8,8 @@ namespace FamilyQuant.Report;
 /// <summary>
 /// The withholding ladder's publication figures, graphics and a compact key only: titles and definitions go to the
 /// captions; detailed values remain in the CSVs and workbook (<see cref="WithholdingLadder.RecoveryCaption"/>, <see cref="WithholdingLadder.LeakCaption"/>).
-/// Family, neutral and leak colours come from <see cref="FamilyColours"/>: the families' stored colours, its neutral greys
-/// for the other families, secondary text, rules and the neutral scale, and one warm palette accent for signal that moved
-/// to another family. Panel C's route colours are figure route colours, not family colours (<see cref="LadderRouteColours"/>),
+/// Family colours and neutral greys come from <see cref="FamilyColours"/>. Leakage uses a dedicated red accent for signal
+/// that moved to another family. Panel C's route colours are figure route colours, not family colours (<see cref="LadderRouteColours"/>),
 /// with a hatch on the homology route.
 /// Text is the writer's default ink, regular weight except the panel letters, never below 7 pt.
 /// </summary>
@@ -21,9 +20,9 @@ public static partial class WithholdingLadderFigures
     private static readonly string Other = FamilyColours.Neutral("others");
     private static readonly string Paper = Rgb(255, 255, 255);
     private static readonly string RuleColour = Mix(FamilyColours.Neutral("unattributed"), .5);
-    // The neutral sequential scale runs from the paper to the darkest neutral; leakage uses the palette's warm accent.
+    // D153: leakage has a dedicated non-family colour; family colours retain only their family meaning.
     private static readonly string NeutralEnd = FamilyColours.Neutral("contaminants");
-    private static readonly string WarmAccent = FamilyColours.Palette[1];
+    private static readonly string WarmAccent = FamilyColours.PublicationLeakAccent;
     private const string Minus = "−", Arrow = "→";
 
     // KO1's one colour seam for panel C: figure route colours, not family colours (see LadderRouteColours).
@@ -118,6 +117,14 @@ public static partial class WithholdingLadderFigures
         if (Width(name) <= room) return name;
         string[] words = name.Split(' ', StringSplitOptions.RemoveEmptyEntries);
         return words.Length >= 2 ? words[0][0] + ". " + string.Join(" ", words.Skip(1)) : name;
+    }
+
+    private static void TaxonLabel(PublicationFigure figure, double x, double y, WithholdingStep step, double room)
+    {
+        bool italic = string.Equals(step.Rank, "species", StringComparison.OrdinalIgnoreCase)
+            || string.Equals(step.Rank, "genus", StringComparison.OrdinalIgnoreCase);
+        figure.TextRuns(x, y, new[] { new PublicationTextRun(Taxon(step.TaxonName, room), italic) }, Points, "middle", Secondary);
+        figure.TagLastAttribute("data-taxonomic-rank", step.Rank.ToLowerInvariant());
     }
 
     private static double WidthPoints(PublicationSize size) => (size == PublicationSize.SingleColumn ? 85 : 175) * 72 / 25.4;
@@ -268,7 +275,7 @@ public static partial class WithholdingLadderFigures
             bool split = Width(steps[i].Label) > spacing - 8 && words.Length == 2 && steps[i].TaxonName.Length == 0;
             figure.Text(X(i), bottom + 11, split ? words[0] : steps[i].Label, Points, "middle");
             if (split) figure.Text(X(i), bottom + 20, words[1], Points, "middle");
-            if (steps[i].TaxonName.Length > 0) figure.Text(X(i), bottom + 20, Taxon(steps[i].TaxonName, spacing - 4), Points, "middle", Secondary);
+            if (steps[i].TaxonName.Length > 0) TaxonLabel(figure, X(i), bottom + 20, steps[i], spacing - 4);
             // Entries withheld; "-29,875 of 31,777" goes on two lines when it is wider than its step.
             string withheld = Withheld(result, i);
             int of = withheld.IndexOf(" of ", StringComparison.Ordinal);
@@ -393,7 +400,8 @@ public static partial class WithholdingLadderFigures
         double cell = mapWidth / widest;
         bool shortNames = columns.Any(c => names[c].Split(' ').Max(word => Width(word)) > cell - 2);
         if (shortNames) names = new[] { "Same", "Other", "Shared", "Unattr.", "Contam." };
-        bool twoLineHeaders = columns.Any(c => Width(names[c]) > cell - 3);
+        bool staggerHeaders = shortNames;
+        bool twoLineHeaders = staggerHeaders || columns.Any(c => Width(names[c]) > cell - 3);
         double headerHeight = 2 * (Points + 2) + 4, columnHeight = (twoLineHeaders ? 2 : 1) * (Points + 2) + 2;
         double blockHeight = headerHeight + columnHeight + rows.Count * rowHeight + 8;
 
@@ -442,13 +450,13 @@ public static partial class WithholdingLadderFigures
             // "Genus withheld" when it fits the map, else the step alone (the caption says each map is a step withheld).
             string heading = Width(steps[k].Label + " withheld") <= mapWidth ? steps[k].Label + " withheld" : Fit(steps[k].Label, mapWidth);
             figure.Text(centre, blockTop + 8, heading, Points, "middle");
-            if (steps[k].TaxonName.Length > 0) figure.Text(centre, blockTop + 8 + Points + 2, Taxon(steps[k].TaxonName, mapWidth), Points, "middle", Secondary);
+            if (steps[k].TaxonName.Length > 0) TaxonLabel(figure, centre, blockTop + 8 + Points + 2, steps[k], mapWidth);
             double columnTop = blockTop + headerHeight + 6, top = blockTop + headerHeight + columnHeight + 4;
             for (int c = 0; c < mapColumns.Count; c++)
             {
                 string[] header = twoLineHeaders && names[mapColumns[c]].Contains(' ') ? names[mapColumns[c]].Split(' ', 2) : new[] { names[mapColumns[c]] };
                 for (int l = 0; l < header.Length; l++)
-                    figure.Text(mapLeft + cell * (c + .5), columnTop + (l + (twoLineHeaders && header.Length == 1 ? 1 : 0)) * (Points + 2),
+                    figure.Text(mapLeft + cell * (c + .5), columnTop + (staggerHeaders ? c % 2 : l + (twoLineHeaders && header.Length == 1 ? 1 : 0)) * (Points + 2),
                         header[l], Points, "middle", Secondary);
             }
             for (int r = 0; r < rows.Count; r++)

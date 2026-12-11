@@ -83,6 +83,11 @@ internal static partial class Program
         Check("COMP1 optional C keeps the explicit pooled50/30/20partition", data.Subclasses?.Parts.Select(part => part.Fraction).SequenceEqual(new[] { .5, .3, .2 }) == true);
         var wide = CompositionPublication.Build(data, PublicationSize.DoubleColumn);
         var narrow = CompositionPublication.Build(data, PublicationSize.SingleColumn);
+        var orange = data.Rows.First(row => row.Kind == "Family" && row.Colour == FamilyColours.Palette[1]);
+        var orangeGeometry = PublicationFigureGeometry.Check(wide);
+        string orangeLabel = PublicationFigure.AbbreviationOf(orange.Label);
+        Check("PF3-FIG3 a fitting orange family label stays inside its strip with readable ink", orangeGeometry.TextContrasts.Any(text =>
+            text.Text.Contains(orangeLabel, StringComparison.Ordinal) && text.Background == orange.Colour && text.Ratio >= 4.5));
         Check("COMP1 both publication widths preserve the required de novo definition", wide.WidthMm == 175 && narrow.WidthMm == 85
             && wide.Caption.Contains(PeptideSharingStudy.DeNovoDefinition, StringComparison.Ordinal));
         Check("COMP1 shared85mm label rule gives abbreviation and full key", narrow.BuildSvg().Contains(">ALP</text>", StringComparison.Ordinal)
@@ -92,6 +97,10 @@ internal static partial class Program
         {
             string csv = figure.SourceDataCsv("synthetic.source_study.json");
             var drawn = PublicationFigureSourceData.Read(csv);
+            Check("PF3-FIG3 shared measured-base segment uses the common neutral slate width" + figure.WidthMm,
+                FamilyColours.PublicationSharedResidual == "#6B7A8F"
+                && drawn.Any(row => row["panel"] == "B" && row["series_or_family"] == "Shared between families"
+                    && row["element_types"] == "path" && row["drawing_svg"].Contains("fill=\"" + FamilyColours.PublicationSharedResidual + "\"", StringComparison.Ordinal)));
             Check("COMP1 source CSV exactly redraws width" + figure.WidthMm, PublicationFigureSourceData.ReplotSvg(csv) == figure.BuildSvg());
             Check("COMP1 every per-run dot is semantically sourced width" + figure.WidthMm,
                 drawn.Where(row => row["element_types"] == "circle").All(row => row["source_study"] == "composition" && row["source_field"].Contains(".Runs[", StringComparison.Ordinal))

@@ -114,6 +114,8 @@ internal static partial class ScreenHarness
         double measuredEnvelope = 0;
         bool chartPercent = false;
         var settings = new List<(string Name, string Value)>();
+        var unusedSettings = new List<(string Name, string Value)>();
+        int shownCutoffs = 0;
         var shownBars = new List<FamilyContributionBar>();
         var chartCut = new List<string>();
         var main = new MainWindow();
@@ -203,9 +205,10 @@ internal static partial class ScreenHarness
                 .First(t => t.Text == "Length and local confidence");
             // The card's settings from the de novo source to PatternLab wins; the input paths above them are left out (a user's
             // path does not belong in a published figure) and the caption names the input files. The card keeps a minimum width,
-            // so its settings are four crops stacked in reading order, as its wrap panels would place them in a narrower card:
-            // the source and cutoffs, the filters' header with its first two filters, the last filter, and the isotope row with
-            // PatternLab wins. Every setting the card shows stays in the figure.
+            // so its settings are crops stacked in reading order, as its wrap panels would place them in a narrower card: the
+            // source and the cutoffs it uses, the filters' header with its first two filters, the last filter, and the isotope
+            // row with PatternLab wins. A confidence cutoff the recorded source does not use is disabled on the card and is left
+            // out with its label (PF3), so an unused setting cannot read as applied; every setting that applies stays.
             var filterControl = (FrameworkElement)quantify.FindName("FilterControl");
             Expander filterExpander = Walk(quantify).OfType<Expander>().First(e => e.IsExpanded && e.Header as string == "Length and local confidence");
             Rect[] SettingsCrops(Visual content)
@@ -218,23 +221,49 @@ internal static partial class ScreenHarness
                 Label isotopesLabel = Walk(quantify).OfType<Label>().First(l => l.Content as string == "Isotope ceiling");
                 double left = B(Walk(filterControl).OfType<Label>().OrderBy(l => B(l).Left).First()).Left - 6;
                 double sourceText = ContentBounds(content, Walk(source).OfType<TextBlock>().First(t => Readable(t.Text))).Right;
-                Rect settings = new(new Point(left, B(source).Top - 8), new Point(Math.Max(sourceText, B(cutoffs[^1]).Right) + 10, B(cutoffs[^1]).Bottom + 6));
+                double right = Math.Max(sourceText, cutoffs.Where(b => b.IsEnabled).Select(b => B(b).Right).DefaultIfEmpty(0).Max()) + 10;
+                // The source row and the cutoff rows in order; each run of shown rows is one crop, kept inside its grid rows so
+                // no part of a left-out row's label reaches it.
+                Rect Band(FrameworkElement e)
+                {
+                    var grid = (Grid)VisualTreeHelper.GetParent(e);
+                    RowDefinition row = grid.RowDefinitions[Grid.GetRow(e)];
+                    return grid.TransformToAncestor(content).TransformBounds(new Rect(0, row.Offset, grid.ActualWidth, row.ActualHeight));
+                }
+                (FrameworkElement Element, bool Shown)[] rows = new[] { ((FrameworkElement)source, true) }
+                    .Concat(cutoffs.Select(b => ((FrameworkElement)b, b.IsEnabled))).ToArray();
+                var settings = new List<Rect>();
+                for (int i = 0; i < rows.Length; i++)
+                {
+                    if (!rows[i].Shown) continue;
+                    int end = i;
+                    while (end + 1 < rows.Length && rows[end + 1].Shown) end++;
+                    double top = B(rows[i].Element).Top - 8, bottom = B(rows[end].Element).Bottom + 6;
+                    if (i > 0) top = Math.Max(top, Band(rows[i - 1].Element).Bottom);
+                    if (end + 1 < rows.Length) bottom = Math.Min(bottom, Band(rows[end + 1].Element).Top);
+                    settings.Add(new Rect(new Point(left, top), new Point(right, bottom)));
+                    i = end;
+                }
                 Rect header = new(new Point(B(filterExpander).Left - 2, B(filterExpander).Top - 4), new Point(B(filterBoxes[^2]).Right + 10, B(filterExpander).Bottom + 4));
                 Rect last = new(new Point(B(lastFilter).Left - 6, Math.Min(B(lastFilter).Top, B(filterBoxes[^1]).Top) - 6),
                     new Point(B(filterBoxes[^1]).Right + 10, B(filterBoxes[^1]).Bottom + 8));
                 Rect isotope = new(new Point(left, Math.Min(B(isotopesLabel).Top, B(isotopes).Top) - 6), new Point(B(points).Right + 10, B(patternLab).Bottom + 8));
-                return new[] { settings, header, last, isotope };
+                return settings.Append(header).Append(last).Append(isotope).ToArray();
             }
             int quantifyWidth = SmallestShowingWidth(main, content => SettingsCrops(content).Max(r => r.Right));
             Capture("quantify", main, quantifyWidth, SettingsCrops,
                 content => new[] { Beside(content, source, -1), AfterText(content, filters),
                     Beside(content, Walk(quantify).OfType<Label>().First(l => l.Content as string == "Minimum points per peak"), -1) }, stacked: true);
-            // The caption states the settings the screen shows, read from the same view model.
+            // The source data states the settings the screen shows, read from the same view model; a cutoff the recorded source
+            // does not use is kept apart, as recorded but not applied.
             var model = (ComputeXicViewModel)quantify.DataContext;
+            (model.Filters.UsesPeaks ? settings : unusedSettings).Add(("PEAKS minimum ALC (%)", model.Filters.PeaksMinimumAlc));
+            (model.Filters.UsesDeepNovo ? settings : unusedSettings).Add(("DeepNovo minimum SCORE (%)", model.Filters.DeepNovoMinimumScore));
+            shownCutoffs = (model.Filters.UsesPeaks ? 1 : 0) + (model.Filters.UsesDeepNovo ? 1 : 0);
+            settings.InsertRange(0, new[] { ("De novo source", source is ComboBox { Text.Length: > 0 } box ? box.Text : model.Filters.ModeTag) });
             settings.AddRange(new[]
             {
-                ("De novo source", source is ComboBox { Text.Length: > 0 } box ? box.Text : model.Filters.ModeTag), ("PEAKS minimum ALC (%)", model.Filters.PeaksMinimumAlc),
-                ("DeepNovo minimum SCORE (%)", model.Filters.DeepNovoMinimumScore), ("Minimum length", model.Filters.MinimumLength),
+                ("Minimum length", model.Filters.MinimumLength),
                 ("Consecutive residues", model.Filters.StretchLength), ("At least (%)", model.Filters.StretchFloor),
                 ("Isotope ceiling", model.IsotopeCount.ToString(CultureInfo.InvariantCulture)),
                 ("Minimum points per peak", model.MinPointsForQuant.ToString(CultureInfo.InvariantCulture)),
@@ -250,7 +279,28 @@ internal static partial class ScreenHarness
             topN.SelectedItem = topN.Items.OfType<ComboBoxItem>().First(item => item.Tag as string == "10");
             Pump();
             FamilyContributionChart Chart() => Walk((Visual)results.FindName("PanelFamilyChart")).OfType<FamilyContributionChart>().First();
-            int resultsWidth = SmallestShowingWidth(main, content => ChartCrop(content, Chart()).Right);
+            // No name in D may be cut (PF3), and a reader sees no internal family ID (PF3b). The chart's rows carry each
+            // family's full label beside the one the screen shortens at 34 characters; D shows its display name, that label
+            // without the "F<id> · " the screen prefixes, and a name two shown families share keeps its ID so the rows stay
+            // distinct. The closing rows' one-line descriptions, which the name gutter cuts, are left out (the caption names
+            // those rows). Only the drawn rows' text changes, never a value or the order, and the window is widened, as the
+            // chart's name gutter grows with it, until no name is cut.
+            static string DisplayName(FamilyContributionBar bar)
+            {
+                string prefix = bar.FamilyUserId is int id ? "F" + id.ToString(CultureInfo.CurrentCulture) + " · " : string.Empty;
+                return prefix.Length > 0 && bar.FullLabel.StartsWith(prefix, StringComparison.Ordinal) ? bar.FullLabel[prefix.Length..] : bar.FullLabel;
+            }
+            var sharedNames = Chart().Bars.Where(bar => bar.Kind == FamilyContributionBarKind.Family && bar.FullLabel.Length > 0)
+                .GroupBy(DisplayName).Where(names => names.Count() > 1).Select(names => names.Key).ToHashSet(StringComparer.Ordinal);
+            foreach (FamilyContributionBar bar in Chart().Bars)
+            {
+                if (bar.Kind == FamilyContributionBarKind.Family && bar.FullLabel.Length > 0)
+                    bar.Label = sharedNames.Contains(DisplayName(bar)) ? bar.FullLabel : DisplayName(bar);
+                else if (bar.Kind != FamilyContributionBarKind.Family) bar.Description = string.Empty;
+            }
+            Chart().InvalidateVisual();
+            Pump();
+            int resultsWidth = SmallestShowingWidth(main, content => ChartCrop(content, Chart()).Right, () => ChartCuts(Chart()).Length == 0);
             Capture("results", main, resultsWidth,
                 content => new[] { ChartCrop(content, Chart()) },
                 content => ChartAnchors(content, Chart()), ChartTextUnits);
@@ -260,10 +310,9 @@ internal static partial class ScreenHarness
             chartHeading = chart.Heading;
             measuredEnvelope = chart.MeasuredEnvelope;
             chartPercent = chart.PercentApplies;
-            // The chart draws its own names, shortened to 34 characters and cut at a name gutter of fixed width; the harness
-            // cannot change the app's chart, so the names and descriptions D shows cut are recorded rather than hidden.
+            // Measured as the chart draws them at the captured width: a name still cut refuses the figure.
             chartCut.AddRange(ChartCuts(chart));
-            foreach (string text in chartCut) Console.WriteLine("    D cut by the chart: " + text);
+            if (chartCut.Count > 0) throw new InvalidOperationException("Panel D shows text cut by the chart: \"" + chartCut[0] + "\".");
         }
         finally { main.Close(); }
         if (FileHash(projectPath) != before) throw new InvalidOperationException("The project changed during the workflow figure.");
@@ -280,19 +329,28 @@ internal static partial class ScreenHarness
         // files and D's readings are registered as source data, and the screen sizes and printed text sizes go to the JSON.
         var panels = new[]
         {
-            new WorkflowPanel("A", "families", "Families from sequence clustering",
-                "the family table: clustered families grouped with the user's family list", new[] { "family name", "member proteins" }),
+            new WorkflowPanel("A", "families", "Families from sequence clustering", "the family table", new[] { "family name", "member proteins" }),
             new WorkflowPanel("B", "family-evidence", "Domain evidence places proteins in list families",
-                "the selected family's proteins with their Pfam domains, beside the evidence steps",
-                new[] { "Pfam domains", "fetch evidence", "group by evidence" }),
-            new WorkflowPanel("C", "quantify", "Quantify with the recorded settings",
-                "the Quantify settings recorded in the project, its settings card in four crops",
-                new[] { "de novo source and confidence cutoffs", "length and local-confidence filters", "isotope ceiling and minimum points per peak" }),
+                "a family's proteins and Pfam domains beside the evidence steps", new[] { "domains", "fetch evidence", "group by evidence" }),
+            new WorkflowPanel("C", "quantify", "Quantify with the recorded settings", "the recorded Quantify settings",
+                new[] { "de novo source and its " + (shownCutoffs == 1 ? "cutoff" : "cutoffs"), "length and local-confidence filters",
+                    "isotope ceiling and minimum points per peak" }),
             // D's order is the chart's: largest total (identified + de novo) first, while the number inside a bar is the
             // segment's own share. The title states the order and callout 1 the number, as the app's chart cannot be changed.
             new WorkflowPanel("D", "results", "Family shares of the measured signal, largest total first",
-                "the Results family chart: the ten largest families, then the rows that close the measured signal",
-                new[] { "identified signal in blue, de novo in green; each segment number is its own share", "the rows that close the measured signal" }),
+                "the Results chart: the ten largest families, then the rows that close the measured signal",
+                new[] { "identified in blue, de novo in green, each segment number its own share", "closing rows" }),
+        };
+        // The caption is a legend under about 1,200 characters with its label key (PF3b); what it leaves out is kept here
+        // for the Methods and written to workflow-figure.json.
+        string[] methodsNotes =
+        {
+            "Project: " + Path.GetFileName(projectPath) + ", " + proteins.ToString("N0", CultureInfo.InvariantCulture) + " target proteins, "
+                + families.ToString("N0", CultureInfo.InvariantCulture) + " families, " + runs.ToString(CultureInfo.InvariantCulture) + " runs; the screens are rendered off screen in the light theme and cropped, nothing is drawn by hand.",
+            "A: the family table, clustered families grouped with the user's family list, nine rows around the family with the largest stored family-unique share.",
+            "B: that family's proteins with accession and Pfam domain columns side by side, beside the Group by evidence steps.",
+            "C: the Quantify settings card in " + CountWord(rendered["quantify"].Crops.Length) + " crops stacked in reading order; input paths and any confidence cutoff the recorded de novo source does not use are left out.",
+            "D: the Results family chart at ten families with display names (no internal family IDs) and the closing rows (other families, contaminants, shared between families, unattributed) without their one-line descriptions; heading and legend left out.",
         };
 
         // 2 x 2 at 175 mm. Each panel has its own scale (points per screen unit): a row's two crops fill the width at equal
@@ -326,17 +384,17 @@ internal static partial class ScreenHarness
         double? Share(double value) => chartPercent ? value / measuredEnvelope : null;
 
         var caption = new StringBuilder();
-        caption.Append("Figure 1. The FamilyQuant workflow in the program's own screens, rendered from one saved project (")
-            .Append(proteins.ToString("N0", CultureInfo.InvariantCulture)).Append(" target proteins, ").Append(families.ToString("N0", CultureInfo.InvariantCulture))
-            .Append(" families, ").Append(runs.ToString(CultureInfo.InvariantCulture)).Append(" runs); nothing is drawn by hand. ");
+        // D's own base comes in the first clause (PF3): its percents are of the whole measured signal, not of the signal
+        // credited to families, and pooled and mean-of-run aggregations need not order a family's values the same way.
+        caption.Append("Figure 1. The FamilyQuant workflow in the program's own screens, with D's ")
+            .Append(chartPercent ? "percentages of the whole measured signal" : "values as raw measured signal").Append(" (PSM and de novo), from one saved project (")
+            .Append(runs.ToString(CultureInfo.InvariantCulture)).Append(" runs); nothing is drawn by hand. ");
         foreach (WorkflowPanel panel in panels)
             caption.Append(panel.Letter).Append(", ").Append(panel.Caption).Append(" (")
                 .Append(string.Join("; ", panel.Callouts.Select((text, c) => (c + 1).ToString(CultureInfo.InvariantCulture) + ", " + text))).Append("). ");
-        // State D's own base. Pooled and mean-of-run aggregations need not order a family's values the same way.
-        caption.Append("D's base is the whole measured signal (PSM and de novo). ");
         if (fcf.ReportFamilyNames == ReportFamilyNameChoice.OtherLanguageName)
-            caption.Append("A and D use the display names chosen for reports. ");
-        caption.Append("Settings, input files and D's readings are in the source data.");
+            caption.Append("A and D show the report display names. ");
+        caption.Append("Settings and readings are in the source data.");
         figure.Caption = caption.ToString();
         Console.WriteLine("  caption " + figure.Caption.Length.ToString(CultureInfo.InvariantCulture) + " characters");
 
@@ -345,6 +403,8 @@ internal static partial class ScreenHarness
         // display labels, as the other figures print them in tight space.
         figure.RegisterStudy("project", new { File = Path.GetFileName(projectPath), Sha256 = before, TargetProteins = proteins, Families = families, Runs = runs, InputFiles = inputFiles });
         figure.RegisterStudy("recorded_settings", settings.ToDictionary(s => s.Name, s => s.Value));
+        if (unusedSettings.Count > 0)
+            figure.RegisterStudy("recorded_settings_not_used_by_the_de_novo_source", unusedSettings.ToDictionary(s => s.Name, s => s.Value));
         if (manifest.FamilyMapping is { } mapping)
             figure.RegisterStudy("family_mapping", new { IdentityPercent = 100 * mapping.MinIdentity, mapping.MinimumHomologyLength,
                 SharedDomainAttribution = mapping.SharedDomainAttribution != null, ShortWindowEvidence = mapping.ShortWindowEvidence?.Method });
@@ -404,7 +464,10 @@ internal static partial class ScreenHarness
         {
             Project = projectPath, ProjectSha256 = before, ProjectUnchanged = true, SelectedFamilyUserId = selectedFamily,
             ScreenTextScalePointsPerUnit = scale, ClientHeight = FigureClientHeight, PixelScale = FigureScale, Theme = "light",
-            WindowsOnDesktop = 0, RecordedSettings = settings.ToDictionary(s => s.Name, s => s.Value), ChartTextCut = chartCut,
+            WindowsOnDesktop = 0, RecordedSettings = settings.ToDictionary(s => s.Name, s => s.Value),
+            RecordedSettingsNotUsed = unusedSettings.ToDictionary(s => s.Name, s => s.Value), ChartTextCut = chartCut,
+            ChartRows = "display names: the chart row's full label without its internal family ID, kept only for a name two shown families share; closing rows without their descriptions",
+            MethodsNotes = methodsNotes,
             ChartHeading = chartHeading, CaptionCharacters = figure.Caption.Length,
             Panels = panels.Select((p, i) => new { p.Letter, p.Title, p.Callouts, Png = "panels/" + p.File + ".png", Window = "panels/" + p.File + "-window.png",
                 rendered[p.File].ClientWidth, rendered[p.File].PixelWidth, rendered[p.File].PixelHeight,
@@ -415,6 +478,9 @@ internal static partial class ScreenHarness
         Console.WriteLine("Workflow figure: " + files.Png);
         return 0;
     }
+
+    private static string CountWord(int count) => count is >= 1 and <= 6
+        ? new[] { "one", "two", "three", "four", "five", "six" }[count - 1] : count.ToString(CultureInfo.InvariantCulture);
 
     private static Rect BoundsIn(Visual content, FrameworkElement element) =>
         element.TransformToAncestor(content).TransformBounds(new Rect(0, 0, element.ActualWidth, element.ActualHeight));
@@ -532,9 +598,9 @@ internal static partial class ScreenHarness
         return null;
     }
 
-    /// <summary>The names and row descriptions the chart cuts with an ellipsis at its height, measured as it draws them: the
-    /// fold shortens a family name to 34 characters, and the name gutter is 300 units wide (42% of a narrower chart), so a
-    /// longer name or description is cut whatever the window's width.</summary>
+    /// <summary>The names and row descriptions the chart cuts with an ellipsis at its size, measured as it draws them: the
+    /// fold shortens a family name to 34 characters (its full name stays in FullLabel), and the name gutter is 42% of the
+    /// chart's width, at most 300 units.</summary>
     private static string[] ChartCuts(FamilyContributionChart chart)
     {
         double barLeft = Math.Min(300, chart.ActualWidth * 0.42), gutter = Math.Max(20, barLeft - 10);
@@ -549,7 +615,7 @@ internal static partial class ScreenHarness
         foreach (FamilyContributionBar bar in drawn)
         {
             // The fold itself shortens a family name to 34 characters; its full name stays in FullLabel.
-            if (bar.FullLabel.Length > 0 && bar.FullLabel != bar.Label) cut.Add(bar.FullLabel + " (shown as \"" + bar.Label + "\")");
+            if (bar.FullLabel.Length > 0 && !bar.FullLabel.EndsWith(bar.Label, StringComparison.Ordinal)) cut.Add(bar.FullLabel + " (shown as \"" + bar.Label + "\")");
             double name = Width(bar.Label, 11, bar.Kind != FamilyContributionBarKind.Family);
             if (name > gutter - 6) { cut.Add(bar.Label); name = gutter - 6; }
             double room = barLeft - 10 - (4 + name + 8);
@@ -571,18 +637,20 @@ internal static partial class ScreenHarness
                 bar.Kind == FamilyContributionBarKind.Family ? FontWeights.Normal : FontWeights.Bold, FontStretches.Normal), 10, Brushes.Black, 96).Width)
             .DefaultIfEmpty(0).Max();
         double right = Math.Min(chart.ActualWidth, trackRight + 8 + values + 6);
+        // The last row ends at the legend band, so 4 units below it keep its outline whole (PF3b); the legend starts 6 below.
         return new Rect(bounds.Left - 6, bounds.Top + FamilyContributionPlot.TopBand - 8, right + 6,
-            chart.ActualHeight - FamilyContributionPlot.TopBand - FamilyContributionPlot.LegendBand + 8);
+            chart.ActualHeight - FamilyContributionPlot.TopBand - FamilyContributionPlot.LegendBand + 8 + 4);
     }
 
     /// <summary>The smallest client width, from <see cref="NarrowestClientWidth"/> in steps of 20, at which the panel's right
-    /// edge is inside the window: the screens keep a minimum content width and clip, rather than reflow, a narrower window.</summary>
-    private static int SmallestShowingWidth(Window window, Func<Visual, double> right)
+    /// edge is inside the window (and <paramref name="whole"/>, when given, holds): the screens keep a minimum content width
+    /// and clip, rather than reflow, a narrower window.</summary>
+    private static int SmallestShowingWidth(Window window, Func<Visual, double> right, Func<bool>? whole = null)
     {
         for (int width = NarrowestClientWidth; width < WidestClientWidth; width += 20)
         {
             LayoutClient(window, width, FigureClientHeight);
-            if (right((Visual)window.Content) <= width - 2) return width;
+            if (right((Visual)window.Content) <= width - 2 && (whole?.Invoke() ?? true)) return width;
         }
         return WidestClientWidth;
     }

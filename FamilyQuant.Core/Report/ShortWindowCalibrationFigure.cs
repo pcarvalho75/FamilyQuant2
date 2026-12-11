@@ -11,7 +11,8 @@ namespace FamilyQuant.Report;
 public static class ShortWindowCalibrationFigure
 {
     /// <summary>Display floor only, in the calibration's accepted peptide-weight units; source counts and selection stay intact.</summary>
-    public const decimal MinimumDisplayedAcceptedWeight = 10;
+    public const decimal MinimumDisplayedAcceptedWeight = 20;
+    public const double MaximumDisplayedWrongPercent = 10;
     private static readonly string[] Populations = { "all", "homology_needed" };
     private static readonly HomologyShortWindowEvidenceForm[] Forms =
         { HomologyShortWindowEvidenceForm.Pam30MsPerResidue, HomologyShortWindowEvidenceForm.ShortWindowIdentity };
@@ -27,8 +28,9 @@ public static class ShortWindowCalibrationFigure
 
     private static (double Step, double Ceiling) Scale(ShortWindowEvidenceCalibrationRecord source, bool error)
     {
+        if (error) return (2, MaximumDisplayedWrongPercent);
         double maximum = source.Curve.Where(p => p.Form.HasValue).Select(p => DisplayRate(p, error) ?? 0).DefaultIfEmpty().Max();
-        maximum = Math.Max(maximum, error ? 100 * source.MaximumAcceptedWrongFraction : 1);
+        maximum = Math.Max(maximum, 1);
         double step = NiceStep(maximum / 4);
         return (step, Math.Ceiling(maximum / step) * step);
     }
@@ -134,14 +136,14 @@ public static class ShortWindowCalibrationFigure
             var axis = MinimumAxis.For(source.Curve.Where(p => p.Form == form).Select(p => p.Minimum!.Value));
             figure.Text(left, top + 10, ((char)('A' + panel)).ToString(), 9, bold: true);
             figure.Text(left + 15, top + 10, form == Forms[0] ? "PAM30MS" : "Identity", font);
-            figure.Text(left + 15, top + 23, population == "all" ? "All known answers" : "Homology needed", font);
+            figure.Text(left + 15, top + 23, population == "all" ? "All known answers" : "Homology needed: selection basis", font);
             foreach (bool error in new[] { false, true })
             {
                 double plotTop = top + (error ? 110 : 41), bottom = plotTop + plotHeight;
                 var (step, ceiling) = Scale(source, error);
                 double X(double value) => plotLeft + axis.Position(value, plotWidth);
                 double Y(double value) => bottom - value / ceiling * plotHeight;
-                string colour = error ? FamilyColours.Palette[1] : FamilyColours.Palette[0];
+                string colour = error ? FamilyColours.PublicationLeakAccent : FamilyColours.PublicationInk;
                 figure.Text(plotLeft, plotTop - 6, error ? "Wrong among accepted (%)" : "Same-family recovery (%)", font);
                 figure.TagLastAttribute("data-rate-kind", error ? "accepted wrong" : "recovery");
                 figure.TagLastAttribute("data-y-ceiling", N(ceiling));
@@ -150,7 +152,7 @@ public static class ShortWindowCalibrationFigure
                     double y = Y(value); figure.Line(plotLeft, y, plotLeft + plotWidth, y, PublicationPalette.Grid, .35);
                     figure.Text(plotLeft - 5, y + 2, Tick(value), font, "end", FamilyColours.PublicationMuted);
                 }
-                if (error)
+                if (error && 100 * source.MaximumAcceptedWrongFraction <= ceiling)
                 {
                     double limit = 100 * source.MaximumAcceptedWrongFraction, y = Y(limit);
                     for (double x = plotLeft; x < plotLeft + plotWidth; x += 5)
@@ -171,19 +173,39 @@ public static class ShortWindowCalibrationFigure
                     bool connectedAfter = i + 1 < points.Length && coordinates[i + 1].Value.HasValue && axis.Connect(minimum, points[i + 1].Minimum!.Value);
                     if (connectedBefore)
                     {
-                        figure.Line(X(points[i - 1].Minimum!.Value), Y(coordinates[i - 1].Value!.Value), X(minimum), Y(value), colour, 1.1);
-                        TagPoint(point.Point, value, "curve");
+                        double previous = coordinates[i - 1].Value!.Value;
+                        // Clip segments at the display ceiling, without changing either recorded rate.
+                        if (previous <= ceiling || value <= ceiling)
+                        {
+                            double x1 = X(points[i - 1].Minimum!.Value), x2 = X(minimum);
+                            double y1 = Y(previous), y2 = Y(value);
+                            if (previous > ceiling) { x1 += (x2 - x1) * (previous - ceiling) / (previous - value); y1 = plotTop; }
+                            else if (value > ceiling) { x2 = x1 + (x2 - x1) * (ceiling - previous) / (value - previous); y2 = plotTop; }
+                            figure.Line(x1, y1, x2, y2, colour, 1.1);
+                            TagPoint(point.Point, value, "curve");
+                        }
                     }
                     if (Selected(source, point.Point))
                     {
                         for (double y = plotTop; y < bottom; y += 5) figure.Line(X(minimum), y, X(minimum), Math.Min(y + 2.5, bottom), PublicationPalette.Ink, .45);
-                        figure.Circle(X(minimum), Y(value), 2, PublicationPalette.Ink, PublicationPalette.Paper, .4);
-                        TagPoint(point.Point, value, "selected");
+                        if (value <= ceiling)
+                        {
+                            figure.Circle(X(minimum), Y(value), 2, PublicationPalette.Ink, PublicationPalette.Paper, .4);
+                            TagPoint(point.Point, value, "selected");
+                        }
                     }
-                    else if (!connectedBefore && !connectedAfter)
+                    else if (value <= ceiling && !connectedBefore && !connectedAfter)
                     {
                         figure.Circle(X(minimum), Y(value), 1.5, colour);
                         TagPoint(point.Point, value, "curve");
+                    }
+                    if (value > ceiling)
+                    {
+                        string markerColour = Selected(source, point.Point) ? PublicationPalette.Ink : colour;
+                        figure.Line(X(minimum) - 2, plotTop + 3, X(minimum), plotTop, markerColour, 1.1);
+                        TagPoint(point.Point, value, "above-range");
+                        figure.Line(X(minimum), plotTop, X(minimum) + 2, plotTop + 3, markerColour, 1.1);
+                        TagPoint(point.Point, value, "above-range");
                     }
                 }
                 foreach (double tick in axis.Ticks())
@@ -191,7 +213,7 @@ public static class ShortWindowCalibrationFigure
                     double x = X(tick); figure.Line(x, bottom, x, bottom + 2, PublicationPalette.Ink, .4);
                     if (error)
                     {
-                        figure.Text(x, bottom + 12, Tick(tick), font, "middle");
+                        figure.Text(x, bottom + 12, form == Forms[0] && tick == 100 ? "exact-only" : Tick(tick), font, "middle");
                         figure.TagLastAttribute("data-axis", "x"); figure.TagLastAttribute("data-value", N(tick));
                         figure.TagLastAttribute("data-axis-form", form.ToString());
                     }
@@ -241,12 +263,12 @@ public static class ShortWindowCalibrationFigure
     public static string Caption(ShortWindowEvidenceCalibrationRecord source, PublicationSize size)
     {
         Validate(source);
-        return "Rule B known-answer calibration (" + (size == PublicationSize.SingleColumn ? "85" : "175") + " mm). A-D form a 2x2 grid: columns show PAM30MS score per aligned residue and identity fraction; rows show all known answers and those needing homology after genus withholding. "
+        return "Rule B known-answer calibration (" + (size == PublicationSize.SingleColumn ? "85" : "175") + " mm). A-D: columns show PAM30MS score per aligned residue and identity fraction; rows show all known answers and homology needed after genus withholding. C/D are the selection basis. "
             + "Recovery is same-family weight / known-answer peptide weight. Accepted error is other-family / (same-family + other-family) weight, excluding shared/unattributed outcomes. "
-            + "Error points with accepted weight below " + MinimumDisplayedAcceptedWeight.ToString(CultureInfo.InvariantCulture) + " are omitted from display only; undefined rates remain gaps. All error axes span 0-" + Tick(Scale(source, true).Ceiling) + "%; recovery axes also share one range. "
-            + "The horizontal line marks the recorded " + Tick(100 * source.MaximumAcceptedWrongFraction) + "% error limit; black marks/guides show the recorded "
+            + "Error points below " + MinimumDisplayedAcceptedWeight.ToString(CultureInfo.InvariantCulture) + " accepted peptide-weight units are undrawn; undefined rates remain gaps. Wrong axes span 0-10%; top-edge chevrons mark rates above 10%, with connecting lines clipped. Recovery axes share a range. "
+            + "The recorded error limit is " + Tick(100 * source.MaximumAcceptedWrongFraction) + "% (horizontal line when in range); black marks/guides show the recorded "
             + (source.Form == HomologyShortWindowEvidenceForm.Pam30MsPerResidue ? "PAM30MS" : "identity") + " minimum " + Tick(source.Minimum)
-            + ". No new minimum is selected. // marks the sentinel axis break. Full counts, OFF baselines and omitted points remain in source_data.csv; source, release, units and the selection rule remain in calibration_record.json/provenance.json. Measured scope: "
-            + HomologyShortWindowEvidenceScopes.Label(source.Scope) + ". Applied scope does not relabel that measurement.\n";
+            + ". No new minimum is selected. // precedes the PAM100 exact-only feasibility control; OFF is a separate baseline. All counts/rates remain in source_data.csv; source, release, units and selection rule remain in calibration_record.json/provenance.json. Measured scope: "
+            + HomologyShortWindowEvidenceScopes.Label(source.Scope) + ".\n";
     }
 }

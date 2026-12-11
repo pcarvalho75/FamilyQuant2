@@ -96,6 +96,14 @@ internal static partial class Program
             string.Join("; ", textVariants.Select(pair => pair.Source + " -> " + pair.Text)));
         Check("publication muted grey reaches 4.5:1 on paper", FamilyColours.ContrastRatio(FamilyColours.PublicationMuted, FamilyColours.PublicationPaper) >= 4.5,
             FamilyColours.ContrastRatio(FamilyColours.PublicationMuted, FamilyColours.PublicationPaper).ToString("F2", CultureInfo.InvariantCulture) + ":1");
+        Check("PF3 FIG2 shared is neutral slate, distinct from CTL orange and the residual greys",
+            FamilyColours.PublicationSharedResidual == "#6B7A8F"
+            && FamilyColours.Cie76(FamilyColours.PublicationSharedResidual, FamilyColours.Palette[1]) >= 30
+            && FamilyColours.ContrastRatio(FamilyColours.PublicationSharedResidual, FamilyColours.PublicationUnattributedResidual) >= 1.5
+            && FamilyColours.ContrastRatio(FamilyColours.PublicationSharedResidual, FamilyColours.PublicationContaminantResidual) >= 1.5,
+            "CTL CIE76 " + FamilyColours.Cie76(FamilyColours.PublicationSharedResidual, FamilyColours.Palette[1]).ToString("F2", CultureInfo.InvariantCulture)
+            + "; unattributed " + FamilyColours.ContrastRatio(FamilyColours.PublicationSharedResidual, FamilyColours.PublicationUnattributedResidual).ToString("F2", CultureInfo.InvariantCulture)
+            + ":1; contaminants " + FamilyColours.ContrastRatio(FamilyColours.PublicationSharedResidual, FamilyColours.PublicationContaminantResidual).ToString("F2", CultureInfo.InvariantCulture) + ":1");
         var colours = new FamilyColours();
         var ranking = new[] { new FamilyColourRank("panel:a", .2), new FamilyColourRank("panel:b", .5), new FamilyColourRank("user:3", .1) };
         Check("colours assigned by full headline ranking", colours.Ensure(ranking)
@@ -125,7 +133,7 @@ internal static partial class Program
             scene.Text(x, 66, FamilyColours.Palette[i], 7, "middle");
         }
         scene.Text(18, 95, "85 / 175 mm presets; Arial text; minimum 7 pt; PNG 300 DPI", 8);
-        scene.Text(18, 116, "Others / shared / unattributed / contaminants use neutral greys", 8);
+        scene.Text(18, 116, "Shared uses slate; Others / unattributed / contaminants use neutral greys", 8);
         scene.Text(18, 135, "Genus species", 8, italic: true);
         string svg = scene.BuildSvg();
         var xml = XDocument.Parse(svg); XNamespace ns = "http://www.w3.org/2000/svg";

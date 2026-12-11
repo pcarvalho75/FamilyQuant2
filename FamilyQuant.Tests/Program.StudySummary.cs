@@ -232,5 +232,6 @@ internal static partial class Program
             .Any(r => r.Statistic == "families_reached_total" && r.Basis.StartsWith("Effective panel", StringComparison.Ordinal) && r.Value == "2")
             && StudySummary.Build(effective.File, effective.Rows, effective.Manifest, 2).Any(r => r.Statistic == "top_n_share_sum"
                 && r.Basis.StartsWith("Effective panel", StringComparison.Ordinal) && r.Value == "NA"));
+        StudySummaryStat2Tests();
     }
 }

@@ -17,9 +17,10 @@ internal static partial class Program
     private static IEnumerable<TestCommand> ReferenceComparisonCommandTable() =>
     [
         new("--test-reference-comparison", 10, TestCommandPhase.Raw,
-            args => args.Length > 0 && args[0] == "--test-reference-comparison", (_, _) =>
+            args => args.Length > 0 && args[0] == "--test-reference-comparison", (args, _) =>
             {
-                ReferenceComparisonTests();
+                if (args.Contains("--pf3-only", StringComparer.Ordinal)) ReferenceComparisonPf3Tests();
+                else ReferenceComparisonTests();
                 Console.WriteLine($"===== {passed} passed, {failed} failed, {skipped} skipped =====");
                 return failed == 0 ? 0 : 1;
             }),
@@ -45,6 +46,7 @@ internal static partial class Program
     private static void ReferenceComparisonTests()
     {
         ReferenceComparisonCaptionSemanticsTests();
+        ReferenceComparisonPf3Tests();
         Section("RC1 published composition - hand checked seven-family profiles");
         var fixture = ReferenceFixture();
         var result = ReferenceComparisonStudy.Compare(fixture.Reference, fixture.Headline);
@@ -150,7 +152,7 @@ internal static partial class Program
             FigureSubtitle = "Unique-peptide spectral counts", Citation = "Synthetic Author et al. 2017", BasisNote = "Synthetic count basis", NormalizeTo = fixture.Reference.NormalizeTo,
             Rows = fixture.Headline.Take(7).Select(f => new ReferenceCompositionRow { Label = f.Label, Percent = f.HeadlinePercent, FamilyKey = f.Key }).ToList() };
         var secondResult = ReferenceComparisonStudy.Compare(second, fixture.Headline);
-        var drawing = ReferenceComparisonFigure.Build(new[] { result, secondResult }, colourMap, variants: new[] { variantResult });
+        var drawing = ReferenceComparisonFigure.Build(new[] { result, secondResult }, colourMap, variants: new[] { variantResult }, allVariants: true);
         Check("three-profile figure independently closes every common profile to 100", drawing.Profiles.Count == 3
             && drawing.Profiles.All(p => Math.Abs(p.Values.Sum(v => v.Percent) - 100) < 1e-12));
         var firstSvg = System.Xml.Linq.XElement.Parse(drawing.Scene.BuildSvg());
@@ -189,9 +191,9 @@ internal static partial class Program
                 double.Parse(e.Attribute("data-callout-top")!.Value, CultureInfo.InvariantCulture)).Skip(1))
             .All(pair => double.Parse(pair.First.Attribute("data-callout-bottom")!.Value, CultureInfo.InvariantCulture)
                 <= double.Parse(pair.Second.Attribute("data-callout-top")!.Value, CultureInfo.InvariantCulture))));
-        Check("key and value headers retain every complete donut title", new[] { "FamilyQuant", fixture.Reference.FigureTitle, second.FigureTitle }.All(name =>
-            firstSvg.Elements().Any(e => e.Attribute("data-key-name")?.Value == name)
-            && firstSvg.Elements().Any(e => e.Attribute("data-value-header")?.Value == name))
+        Check("legend retains complete titles and value columns use compact metadata headings", new[] { "FamilyQuant", fixture.Reference.FigureTitle, second.FigureTitle }.All(name =>
+            firstSvg.Elements().Any(e => e.Attribute("data-key-name")?.Value == name))
+            && firstSvg.Elements().Count(e => e.Attribute("data-value-header") != null) == 3
             && !firstSvg.Elements().Where(e => e.Attribute("data-key-name") != null).Any(e => e.Value.Contains('…')));
         Check("changed mapping is daggered and surviving variant values use smaller pale symbols",
             firstSvg.Elements().Any(e => e.Name.LocalName == "text" && e.Value == "Family 1†")
@@ -232,10 +234,10 @@ internal static partial class Program
             firstSvg.Elements().Any(e => e.Attribute("data-overlap-definition")?.Value == "sum of pairwise minima" && e.Value == "overlap")
             && firstSvg.Elements().Any(e => e.Value == "sum of minima")
             && firstSvg.Elements().Any(e => e.Attribute("data-legend-variant")?.Value == "1")
-            && firstSvg.Elements().Any(e => e.Value == "Mapping variant"));
+            && firstSvg.Elements().Any(e => e.Value == "Pale markers: mapping variants (shape as above)"));
         Check("figure legend stays short and the methods table keeps the headline base",
             drawing.Caption.Length <= 1200 && drawing.Scene.Caption == drawing.Caption && drawing.Inputs.Caption == drawing.Caption
-            && !drawing.Caption.Contains("..", StringComparison.Ordinal) && !drawing.Caption.Contains("Family 1", StringComparison.Ordinal)
+            && !drawing.Caption.Contains("..", StringComparison.Ordinal) && drawing.Caption.Contains("Family 1†", StringComparison.Ordinal)
             && drawing.Caption.Contains("Overlap sums the smaller family percentages", StringComparison.Ordinal)
             && drawing.ThreeProfileTable.Caption.Contains("on the selected " + drawing.Comparisons[0].BaseName + " base", StringComparison.Ordinal)
             && !drawing.ThreeProfileTable.Caption.Contains("..", StringComparison.Ordinal));
@@ -420,11 +422,11 @@ internal static partial class Program
                     new() { Run = "visual_run2", ShareOfAssignedSignal = (f.HeadlinePercent - shifts[i]) / 100 } } }).ToList() };
         var visualManifest = new QuantManifest { FamilyRunShares = visualStudy };
         var finalWide = ReferenceComparisonFigure.Build(new[] { result, secondResult }, colourMap,
-            project: file, manifest: visualManifest, variants: new[] { variantResult });
+            project: file, manifest: visualManifest, variants: new[] { variantResult }, allVariants: true);
         var wideFolder = Path.Combine(folder, "final-175"); Directory.CreateDirectory(wideFolder);
         var finalWideFiles = ReferenceComparisonFigure.Write(finalWide, Path.Combine(wideFolder, "figure"));
         var finalNarrow = ReferenceComparisonFigure.Build(new[] { result, secondResult }, colourMap, PublicationSize.SingleColumn,
-            project: file, manifest: visualManifest, variants: new[] { variantResult });
+            project: file, manifest: visualManifest, variants: new[] { variantResult }, allVariants: true);
         var narrowFolder = Path.Combine(folder, "final-85"); Directory.CreateDirectory(narrowFolder);
         var finalNarrowFiles = ReferenceComparisonFigure.Write(finalNarrow, Path.Combine(narrowFolder, "figure"));
         Check("final three-profile figure writes whiskers and caption at both widths",
@@ -478,6 +480,7 @@ internal static partial class Program
             && ProjectStore.ReadFqproj(Path.Combine(cliOutput, "reference_copy.fqproj")).fcf.ReferenceCompositions![0].Variants.Count == 1);
         Check("all HTML reference numbers independently trace to saved Word and workbook", ReportNumberTrace.RunHtml(Path.Combine(cliOutput, "comparison.html"), cliOutput,
             Path.Combine(folder, "reference-html-trace.csv"), Path.Combine(cliOutput, "reference_copy.fqproj")) == 0);
+        ReferenceComparisonPf3CommandTests(Path.Combine(cliOutput, "reference_copy.fqproj"), folder);
         var (panelFile, _, panelHits, panelAssigned, panelManifest) = EffectivePanelFixture();
         EffectivePanelFamilyStudy.Store(panelManifest, panelAssigned, panelHits, panelFile);
         string storedBefore = JsonSerializer.Serialize(panelManifest);
@@ -540,7 +543,7 @@ internal static partial class Program
         var expanded = ReferenceComparisonStudy.Expand(baseReference);
         var defaultResult = ReferenceComparisonStudy.Compare(expanded[0], headline);
         var variantResult = ReferenceComparisonStudy.Compare(expanded[1], headline);
-        var withVariant = ReferenceComparisonFigure.Build(new[] { defaultResult }, colours, variants: new[] { variantResult });
+        var withVariant = ReferenceComparisonFigure.Build(new[] { defaultResult }, colours, variants: new[] { variantResult }, allVariants: true);
         Check("A/B to A/C variant recomputes its own set and draws newly admitted C",
             withVariant.ThreeProfileTable.Rows.Any(row => row[0] == variantResult.Reference.Name && row[2] == "user:3" && row[5] == "50.0")
             && withVariant.ThreeProfileTable.Rows.Any(row => row[0] == "Default" && row[2] == "user:3" && row[6] == "Outside default three-profile common set")
@@ -598,9 +601,9 @@ internal static partial class Program
         Check("native highlighted centre and tooltip share the named F1 cell", namedDisplay == "1.2"
             && precisionView.HighlightedShareText(0) == namedDisplay && precisionView.HighlightedShareText(1) == namedDisplay
             && precisionView.ToolTip.ToString()!.Contains(namedDisplay + "%", StringComparison.Ordinal));
-        var excludedWideFigure = ReferenceComparisonFigure.Build(new[] { defaultResult }, colours, variants: new[] { variantResult });
+        var excludedWideFigure = ReferenceComparisonFigure.Build(new[] { defaultResult }, colours, variants: new[] { variantResult }, allVariants: true);
         var excludedNarrowFigure = ReferenceComparisonFigure.Build(new[] { defaultResult }, colours,
-            PublicationSize.SingleColumn, variants: new[] { variantResult });
+            PublicationSize.SingleColumn, variants: new[] { variantResult }, allVariants: true);
         var excludedWide = System.Xml.Linq.XElement.Parse(excludedWideFigure.Scene.BuildSvg());
         var excludedNarrow = System.Xml.Linq.XElement.Parse(excludedNarrowFigure.Scene.BuildSvg());
         bool FullExclusion(System.Xml.Linq.XElement svg) => string.Join(" ", svg.Elements()
@@ -623,7 +626,7 @@ internal static partial class Program
         var dropped = ReferenceComparisonStudy.Expand(withoutB);
         var axisHeadline = new[] { new ReferenceFamilyValue("user:1", "A", 50), new("user:2", "B", 50), new("user:3", "C", 0) };
         var axisFigure = ReferenceComparisonFigure.Build(new[] { ReferenceComparisonStudy.Compare(dropped[0], axisHeadline) }, colours,
-            variants: new[] { ReferenceComparisonStudy.Compare(dropped[1], axisHeadline) });
+            variants: new[] { ReferenceComparisonStudy.Compare(dropped[1], axisHeadline) }, allVariants: true);
         var axisXml = System.Xml.Linq.XElement.Parse(axisFigure.Scene.BuildSvg());
         Check("axis reaches a variant that becomes 100 percent and keeps every marker within the plot",
             axisXml.Elements().Any(e => e.Attribute("data-axis-value")?.Value == "100")
@@ -631,7 +634,7 @@ internal static partial class Program
                 double.Parse(e.Attribute("data-marker-x")!.Value, CultureInfo.InvariantCulture) is >= 95 and <= 349));
         var axisNarrow = System.Xml.Linq.XElement.Parse(ReferenceComparisonFigure.Build(
             new[] { ReferenceComparisonStudy.Compare(dropped[0], axisHeadline) }, colours, PublicationSize.SingleColumn,
-            variants: new[] { ReferenceComparisonStudy.Compare(dropped[1], axisHeadline) }).Scene.BuildSvg());
+            variants: new[] { ReferenceComparisonStudy.Compare(dropped[1], axisHeadline) }, allVariants: true).Scene.BuildSvg());
         Check("85 mm axis covers the variant and keeps every marker inside its plot", axisNarrow.Elements()
             .Any(e => e.Attribute("data-axis-value")?.Value == "100")
             && axisNarrow.Elements().Where(e => e.Attribute("data-marker-x") != null).All(e =>
@@ -702,7 +705,7 @@ internal static partial class Program
                     { Label = row.Label, FamilyKey = row.FamilyKey, Percent = row.Percent }).ToList() };
             var variant = ReferenceComparisonStudy.Compare(coincident, tiedHeadline);
             var tiedFigure = ReferenceComparisonFigure.Build(new[] { same, second }, colours,
-                width == 0 ? PublicationSize.DoubleColumn : PublicationSize.SingleColumn, variants: new[] { variant });
+                width == 0 ? PublicationSize.DoubleColumn : PublicationSize.SingleColumn, variants: new[] { variant }, allVariants: true);
             var tieGeometry = PublicationFigureGeometry.Check(tiedFigure.Scene);
             Check((width == 0 ? "175" : "85") + " mm three-way tie plus coincident variant passes the export geometry gate",
                 tieGeometry.IsValid, string.Join("\n", tieGeometry.Lines));

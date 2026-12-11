@@ -8,8 +8,11 @@ internal static class SuiteCommandInventory
 {
     internal static IReadOnlyList<SuiteCommandRule> Entries { get; } =
     [
+        SuiteCommandRule.Covered("--test-ladder-summary", "FamilyQuant.Tests.Program.LadderSummaryTests()"),
+        SuiteCommandRule.Excluded("--ladder-summary", "Read-only arithmetic over selected stored ladder outputs; LadderSummaryTests exercises the native folder/project route with synthetic data in DefaultSuite."),
         SuiteCommandRule.Covered("--test-study-summary", "FamilyQuant.Tests.Program.StudySummaryTests()"),
         SuiteCommandRule.Excluded("--study-summary", "Stored-project arithmetic export; StudySummaryTests exercises its native path with synthetic completed studies in DefaultSuite."),
+        SuiteCommandRule.Excluded("--sister-moves-summary", "Read-only selected native moved-family CSV summary; CurationSisterAuditTests exercises the exact command with known answers and unchanged input hashes in DefaultSuite."),
         SuiteCommandRule.Covered("--test-peptide-sharing", "FamilyQuant.Tests.Program.PeptideSharingTests()"),
         SuiteCommandRule.Excluded("--peptide-sharing", "Writes a study on a supplied computed project copy; synthetic coverage is --test-peptide-sharing."),
         SuiteCommandRule.Excluded("--peptide-sharing-figure", "Read-only figure export requires a supplied stored study; the export helper is exercised by PeptideSharingPublicationTests in --test-peptide-sharing."),
@@ -587,7 +590,7 @@ internal static class SuiteCommandInventory
         SuiteCommandRule.Covered("--test-publication-geometry", "FamilyQuant.Tests.Program.PublicationGeometryTests(System.String)"),
         SuiteCommandRule.Covered("--test-publication-source-data", "FamilyQuant.Tests.Program.PublicationSourceDataTests()"),
         SuiteCommandRule.Excluded("--replot-publication-figure", "Selected-file producer is exercised by PublicationSourceDataTests in DefaultSuite: CSV-only replay writes all publication sidecars with identical SVG and unchanged input bytes."),
-        SuiteCommandRule.Covered("--test-reference-comparison", "FamilyQuant.Tests.Program.ReferenceComparisonTests()"),
+        SuiteCommandRule.Covered("--test-reference-comparison", "FamilyQuant.Tests.Program.ReferenceComparisonTests()", "FamilyQuant.Tests.Program.ReferenceComparisonPf3Tests()"),
         SuiteCommandRule.Covered("--test-quantify-settings", "FamilyQuant.Tests.Program.QuantifyViewModelTests(System.String)"),
         SuiteCommandRule.Excluded("--reference-comparison", "Selected-input reproducibility producer writes a copied project and reports to a fresh directory; ReferenceComparisonTests runs this exact native route with synthetic inputs and verifies its source hash and outputs in DefaultSuite."),
         SuiteCommandRule.Covered("--test-report-stored", "FamilyQuant.Tests.Program.ReportStoredChecks()"),

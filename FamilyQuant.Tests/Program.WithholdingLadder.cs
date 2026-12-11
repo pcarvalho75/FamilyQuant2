@@ -125,11 +125,15 @@ internal static partial class Program
             ? StoredRunSharesAgreement(before, manifest, curation) : storedShares;
         WithholdingLadder.WithholdingRuleShare? largestRuleChange = WithholdingLadder.RuleFullDatabase(result).FirstOrDefault();
         var files = new List<string>();
-        foreach (WithholdingLadder.ExportTable table in WithholdingLadder.Tables(result))
+        var exportTables = WithholdingLadder.Tables(result);
+        foreach (WithholdingLadder.ExportTable table in exportTables)
         {
             File.WriteAllText(Path.Combine(output, table.FileName), table.Csv(), new UTF8Encoding(false));
             files.Add(table.FileName);
         }
+        File.WriteAllText(Path.Combine(output, "ladder_summary.csv"), FamilyQuant.Report.LadderSummary.Csv(
+            FamilyQuant.Report.LadderSummary.FromTables(exportTables, result.RuleKey)), new UTF8Encoding(false));
+        files.Add("ladder_summary.csv");
         File.WriteAllBytes(Path.Combine(output, "withholding_ladder.xlsx"), WithholdingLadder.Workbook(result));
         files.Add("withholding_ladder.xlsx");
         // Figures at 175 and 85 mm, each with its caption beside it; graphics and a compact key only.
@@ -666,6 +670,15 @@ internal static partial class Program
         Check("KO1 panel B keeps a shared or contaminants column with any cell above 0, even below 0.5%, and leaves it out only at exactly 0",
             Columns(1, 0) == "0,1,2,3" && Columns(0, 1) == "0,1,3,4" && Columns(1e-9, 1e-9) == "0,1,2,3,4" && Columns(0, 0) == "0,1,3",
             Columns(1, 0) + " | " + Columns(0, 1) + " | " + Columns(1e-9, 1e-9) + " | " + Columns(0, 0));
+        var pf3Crowded = Tiny(1, 1); pf3Crowded.Plan = plan;
+        var pf3CrowdedUnits = oneUnit with { Others = Enumerable.Range(2, 100).ToHashSet() };
+        var crowdedFigure = FamilyQuant.Report.WithholdingLadderFigures.LeakSteps(pf3Crowded, pf3CrowdedUnits, FamilyQuant.Report.PublicationSize.DoubleColumn, id => "F" + id);
+        var crowdedXml = System.Xml.Linq.XDocument.Parse(crowdedFigure.BuildSvg());
+        double HeaderY(string text) => double.Parse(crowdedXml.Descendants().First(e => e.Name.LocalName == "text" && e.Value == text).Attribute("y")!.Value, CultureInfo.InvariantCulture);
+        Check("PF3-FIG4 abbreviated Unattr and Contam headers have separate vertical space", Math.Abs(HeaderY("Unattr.") - HeaderY("Contam.")) >= 7);
+        var crowdedGeometry = FamilyQuant.Report.PublicationFigureGeometry.Check(crowdedFigure);
+        Check("PF3-FIG4 a five-column crowded map passes measured geometry", crowdedGeometry.IsValid, string.Join("; ", crowdedGeometry.Lines));
+        if (crowdedGeometry.IsValid) FamilyQuant.Report.PublicationFigureWriter.Write(crowdedFigure, Path.Combine(folder, "pf3-crowded-map_175mm"));
         string unitRecoveryCaption = WithholdingLadder.RecoveryCaption(result, twoUnits);
         string unitLeakCaption = WithholdingLadder.LeakCaption(result, threeUnits, step => FamilyQuant.Report.WithholdingLadderFigures.LeakColumns(result, threeUnits, step), f => "F" + f);
         Check("KO1 captions state the rounding, that printed values may not add up to 100, and the target-kept route with its uncontained part; no 0.5% column rule",
@@ -740,6 +753,18 @@ internal static partial class Program
         string recoveryNarrow = File.ReadAllText(Path.Combine(output, "recovery_by_step_85mm.svg"));
         string leakSvg = File.ReadAllText(Path.Combine(output, "leak_by_step_175mm.svg"));
         string recoveryCaption = File.ReadAllText(Path.Combine(output, "recovery_by_step.caption.txt"));
+        Check("PF3-FIG4 leak accent is free red with graphic contrast", leakSvg.Contains(FamilyColours.PublicationLeakAccent, StringComparison.Ordinal)
+            && !FamilyColours.Palette.Contains(FamilyColours.PublicationLeakAccent, StringComparer.OrdinalIgnoreCase)
+            && FamilyColours.ContrastRatio(FamilyColours.PublicationLeakAccent, FamilyColours.PublicationPaper) >= 3);
+        bool ItalicTaxa(string svg)
+        {
+            var xml = System.Xml.Linq.XDocument.Parse(svg);
+            return new[] { "species", "genus" }.All(rank => xml.Descendants().Any(e => e.Name.LocalName == "text"
+                && (string?)e.Attribute("data-taxonomic-rank") == rank
+                && ((string?)e.Attribute("font-style") == "italic"
+                    || e.Descendants().Any(run => run.Name.LocalName == "tspan" && (string?)run.Attribute("font-style") == "italic"))));
+        }
+        Check("PF3-FIG4 both recovery and leak taxon labels use rank-driven italic runs", ItalicTaxa(recoverySvg) && ItalicTaxa(leakSvg));
         Check("KO1 figures use the family colours stored in the copy: the largest family takes the first colour, labelled at the line end",
             copied.FamilyColours?.Get(FamilyColours.UserKey(1)) == FamilyColours.Palette[0]
             && recoverySvg.Contains("stroke=\"" + FamilyColours.Palette[0] + "\"", StringComparison.Ordinal)
@@ -764,7 +789,7 @@ internal static partial class Program
             recoveryCaption.Length + " / " + File.ReadAllText(Path.Combine(output, "recovery_by_step_175mm.caption.txt")).Length
                 + " / " + File.ReadAllText(Path.Combine(output, "leak_by_step_175mm.caption.txt")).Length);
         Check("KO1 command writes the CSVs, the workbook, the recovery figure and the genus heat map",
-            new[] { "ladder_steps.csv", "leak_matrix.csv", "recovery.csv", "composition.csv", "coherence.csv", "withholding_ladder.xlsx",
+            new[] { "ladder_steps.csv", "ladder_summary.csv", "leak_matrix.csv", "recovery.csv", "composition.csv", "coherence.csv", "withholding_ladder.xlsx",
                 "recovery_by_step_175mm.svg", "recovery_by_step_175mm.png", "recovery_by_step_175mm.pdf", "recovery_by_step_85mm.svg",
                 "recovery_by_step_85mm.png", "recovery_by_step_85mm.pdf", "recovery_by_step.caption.txt", "leak_by_step_175mm.svg",
                 "leak_by_step_175mm.png", "leak_by_step_175mm.pdf", "leak_by_step_85mm.svg", "leak_by_step_85mm.png",
@@ -783,6 +808,10 @@ internal static partial class Program
             string.Join(" | ", comparedUnits) + " expected " + string.Join(" | ", featuredUnits));
         Check("PF2 summary retains every not-ranked conflict for the short caption",
             JsonDocument.Parse(File.ReadAllText(Path.Combine(output, "summary.json"))).RootElement.GetProperty("NotRanked").ValueKind == JsonValueKind.Array);
+        string summaryOnly = Path.Combine(folder, "ladder-summary-only");
+        LadderSummaryCommand(new[] { "--ladder-summary", output, summaryOnly });
+        Check("LADDER-SUM an existing native ladder packet is summarized without rerunning and with identical CSV", File.ReadAllText(Path.Combine(output, "ladder_summary.csv"))
+            == File.ReadAllText(Path.Combine(summaryOnly, "ladder_summary.csv")) && TestFileHash.Upper(project) == before);
         string again = Path.Combine(folder, "ladder-again");
         RunWithholdingLadder(new[] { "--withholding-ladder", copy, "1001", again, "--no-fetch" });
         Check("KO1 a second run reads the stored lineages without fetching and repeats every CSV byte for byte",
