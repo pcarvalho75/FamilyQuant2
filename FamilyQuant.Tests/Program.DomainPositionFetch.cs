@@ -33,24 +33,32 @@ internal static partial class Program
     /// the targets the production search reaches at the full database under the stored mapping; neighbourhood, every target
     /// any stored peptide reaches past the identity gate (a large superset); all, every target; list, the protein identifiers
     /// in FILE (one per line, or a CSV with a "protein" column, such as a ladder's rule_position_sources.csv, so every
-    /// withholding step's homology targets are covered). Writes positions.fqproj, positions_fetch.csv and summary.json.</summary>
+    /// withholding step's homology targets are covered). hit-targets and neighbourhood read the stored quantitation, so a
+    /// project not yet quantified has an empty scope there; an empty scope is refused, never written as a fetch.
+    /// --reuse EARLIER.fqproj copies the positions an earlier fetch stored for the same accession and sequence, with their
+    /// original source record, and fetches only the rest. Writes positions.fqproj, positions_fetch.csv and summary.json.</summary>
     private static int FetchDomainPositionsCommand(string[] args)
     {
-        const string usage = "Use --fetch-domain-positions <project.fqproj> <fresh-outdir> [--scope hit-targets|neighbourhood|all|list <file>].";
+        const string usage = "Use --fetch-domain-positions <project.fqproj> <fresh-outdir> [--scope hit-targets|neighbourhood|all|list <file>] [--reuse <earlier.fqproj>].";
         if (args.Length < 3) throw new ArgumentException(usage);
-        string scope = "hit-targets", listPath = string.Empty;
-        if (args.Length > 3)
+        string scope = "hit-targets", listPath = string.Empty, reusePath = string.Empty;
+        bool scoped = false;
+        for (int i = 3; i < args.Length; i++)
         {
-            if (args[3] != "--scope" || args.Length < 5) throw new ArgumentException(usage);
-            scope = args[4];
-            if (scope == "list") { if (args.Length != 6) throw new ArgumentException(usage); listPath = Path.GetFullPath(args[5]); }
-            else if (args.Length != 5 || scope is not ("hit-targets" or "neighbourhood" or "all")) throw new ArgumentException(usage);
+            if (args[i] == "--scope" && i + 1 < args.Length && !scoped)
+            {
+                scoped = true;
+                scope = args[++i];
+                if (scope == "list") { if (++i >= args.Length) throw new ArgumentException(usage); listPath = Path.GetFullPath(args[i]); }
+                else if (scope is not ("hit-targets" or "neighbourhood" or "all")) throw new ArgumentException(usage);
+            }
+            else if (args[i] == "--reuse" && i + 1 < args.Length && reusePath.Length == 0) reusePath = Path.GetFullPath(args[++i]);
+            else throw new ArgumentException(usage);
         }
         string input = Path.GetFullPath(args[1]), output = Path.GetFullPath(args[2]);
         if (Directory.Exists(output) && Directory.EnumerateFileSystemEntries(output).Any()) throw new IOException("Use a fresh, empty output directory.");
         string before = TestFileHash.Upper(input);
         var (file, rows, manifest) = ProjectStore.ReadFqproj(input);
-        Directory.CreateDirectory(output);
         var watch = System.Diagnostics.Stopwatch.StartNew();
         double identity = manifest.FamilyMapping?.MinIdentity ?? Homology.HomologyOptions.DefaultMinIdentity;
         IReadOnlyList<string> targets = file.MyExtendedFastaItems.Where(p => p != null && !SequenceLabels.IsDecoy(p.SequenceIdentifier ?? string.Empty))
@@ -63,10 +71,21 @@ internal static partial class Program
             _ => PositionFetchScope.ReachedTargets(FamilyEnvelopeQuant.SearchCuration(rows, file, Homology.HomologyDefaults.ForStoredMapping(manifest.FamilyMapping)), file),
         };
         double scopeSeconds = watch.Elapsed.TotalSeconds;
-        Console.WriteLine("Scope " + scope + ": " + proteins.Count.ToString(CultureInfo.InvariantCulture) + " target proteins ("
+        var present = targets.ToHashSet(StringComparer.Ordinal);
+        int notInProject = proteins.Count(p => !present.Contains(p));
+        Console.WriteLine("Scope " + scope + ": " + proteins.Count.ToString(CultureInfo.InvariantCulture) + " target proteins, "
+            + notInProject.ToString(CultureInfo.InvariantCulture) + " of them not in this project ("
             + scopeSeconds.ToString("0", CultureInfo.InvariantCulture) + " s)");
+        if (proteins.Count == notInProject)
+            throw new InvalidOperationException("The " + scope + " scope holds no protein of this project"
+                + (rows.Count == 0 && scope is "hit-targets" or "neighbourhood"
+                    ? ": the project has no stored quantitation yet, and this scope reads its peptides. Use --scope list <file> or all." : ".")
+                + " Nothing was written.");
+        Directory.CreateDirectory(output);
+        string reuseHash = reusePath.Length == 0 ? string.Empty : TestFileHash.Upper(reusePath);
+        FamilyClusterFile? earlier = reusePath.Length == 0 ? null : ProjectStore.ReadFqproj(reusePath).fcf;
         var progress = new Progress<string>(Console.WriteLine);
-        DomainPositionFetchResult result = DomainPositionFetch.FetchAsync(file, proteins, progress: progress).GetAwaiter().GetResult();
+        DomainPositionFetchResult result = DomainPositionFetch.FetchAsync(file, proteins, progress: progress, reuse: earlier).GetAwaiter().GetResult();
         double fetchSeconds = watch.Elapsed.TotalSeconds - scopeSeconds;
         string copy = Path.Combine(output, "positions.fqproj");
         ProjectStore.WriteFqproj(copy, file, rows, manifest);
@@ -80,6 +99,7 @@ internal static partial class Program
         File.WriteAllText(Path.Combine(output, "summary.json"), JsonSerializer.Serialize(new
         {
             Input = input, InputSha256 = before, Copy = copy, Scope = scope, ScopeList = listPath, ScopeIdentity = identity, ScopeProteins = proteins.Count,
+            ScopeNotInProject = notInProject, Reuse = reusePath, ReuseSha256 = reuseHash,
             result.Provider, result.Release, StartedUtc = result.StartedUtc.ToString("O", CultureInfo.InvariantCulture),
             FinishedUtc = result.FinishedUtc.ToString("O", CultureInfo.InvariantCulture), ScopeSeconds = scopeSeconds, FetchSeconds = fetchSeconds,
             Endpoints = new[] { "https://www.ebi.ac.uk/interpro/api/protein/uniprot/{accession}/", "https://www.ebi.ac.uk/interpro/api/entry/pfam/protein/uniprot/{accession}/" },
@@ -122,6 +142,16 @@ internal static partial class Program
             request.RequestUri!.AbsolutePath.Equals("/interpro/api/protein/uniprot/P00009/", StringComparison.OrdinalIgnoreCase)
                 ? System.Threading.Tasks.Task.FromResult(new HttpResponseMessage(HttpStatusCode.NoContent))
                 : base.SendAsync(request, token);
+    }
+
+    /// <summary>Records every requested path, then answers through the inner handler.</summary>
+    private sealed class RecordingHandler(HttpMessageHandler inner, List<string> paths) : DelegatingHandler(inner)
+    {
+        protected override System.Threading.Tasks.Task<HttpResponseMessage> SendAsync(HttpRequestMessage request, System.Threading.CancellationToken token)
+        {
+            lock (paths) paths.Add(request.RequestUri!.AbsolutePath);
+            return base.SendAsync(request, token);
+        }
     }
 
     /// <summary>InterPro answering each accession about itself (sequence ACDEFGHIKL, one Pfam instance), from release
@@ -207,6 +237,47 @@ internal static partial class Program
             && unheldResult.Outcomes.Single(o => o.Protein == "sp|P00001|MATCH").Status == DomainPositionFetch.Fetched
             && unheld.MyExtendedFastaItems[0].Evidence!.Positions?.Pfam.Count == 2,
             string.Join("; ", unheldResult.Outcomes.Select(o => o.Protein + " " + o.Status)));
+        // Reuse: the first fetch above is the earlier project. A matching accession and sequence is copied with its
+        // source record and never requested; a changed sequence is fetched again.
+        var reused = File();
+        reused.MyExtendedFastaItems[1].Sequence = "ACDEFGHIKM";
+        var asked = new List<string>();
+        using var recording = new RecordingHandler(new PositionHandler(), asked);
+        DomainPositionFetchResult reuseResult = DomainPositionFetch.FetchAsync(reused, new[] { "sp|P00001|MATCH", "sp|P00001|COPY" }, recording, reuse: file)
+            .GetAwaiter().GetResult();
+        var copied = reused.MyExtendedFastaItems[0].Evidence!.Positions;
+        Check("POS1 earlier positions for the same accession and sequence are reused with their original source, without a request",
+            reuseResult.Outcomes.Single(o => o.Protein == "sp|P00001|MATCH").Status == DomainPositionFetch.Reused
+            && copied != null && JsonSerializer.Serialize(copied.Pfam) == JsonSerializer.Serialize(matched!.Pfam)
+            && JsonSerializer.Serialize(copied.DomainSource) == JsonSerializer.Serialize(matched.DomainSource)
+            && reuseResult.Outcomes.Single(o => o.Protein == "sp|P00001|MATCH").RetrievedUtc == matched.DomainSource!.RetrievedAtUtc,
+            reuseResult.Outcomes.Select(o => o.Protein + " " + o.Status).Aggregate("", (a, b) => a + b + "; ") + string.Join(" ", asked));
+        Check("POS1 a protein whose sequence differs from the earlier one is fetched again, not reused",
+            reuseResult.Outcomes.Single(o => o.Protein == "sp|P00001|COPY").Status == DomainPositionFetch.SequenceDiffers
+            && reused.MyExtendedFastaItems[1].Evidence!.Positions == null && asked.Count == 1 && asked[0] == "/interpro/api/protein/uniprot/P00001/",
+            string.Join(" ", asked));
+        var mixed = new FamilyClusterFile
+        {
+            MyExtendedFastaItems = new()
+            {
+                new() { SequenceIdentifier = "sp|P00001|MATCH", Sequence = "ACDEFGHIKL", UserID = 1, Evidence = new ProteinEvidence { Accession = "P00001" } },
+                new() { SequenceIdentifier = "sp|P00004|TWO", Sequence = "ACDEFGHIKL", UserID = 2, Evidence = new ProteinEvidence { Accession = "P00004" } },
+            },
+        };
+        using var newer = new PerAccessionPositionHandler();
+        bool refusedMixed = Throws<InvalidDataException>(() =>
+            DomainPositionFetch.FetchAsync(mixed, new[] { "sp|P00001|MATCH", "sp|P00004|TWO" }, newer, reuse: file).GetAwaiter().GetResult());
+        Check("POS1 reused positions from one release and fetched positions from another apply nothing",
+            refusedMixed && mixed.MyExtendedFastaItems.All(i => i.Evidence?.Positions == null));
+        // The command refuses an empty scope: a project without stored quantitation reaches no hit target.
+        string folder = Path.Combine(Path.GetTempPath(), "pos1-empty-" + Guid.NewGuid().ToString("N"));
+        Directory.CreateDirectory(folder);
+        string unquantified = Path.Combine(folder, "unquantified.fqproj"), refusedOut = Path.Combine(folder, "out");
+        ProjectStore.WriteFqproj(unquantified, File(), new List<QuantRow>(), new QuantManifest());
+        bool emptyRefused = Throws<InvalidOperationException>(() => FetchDomainPositionsCommand(new[] { "--fetch-domain-positions", unquantified, refusedOut }));
+        Check("POS1 the command refuses an empty scope (a project not yet quantified has no hit targets) and writes nothing",
+            emptyRefused && !Directory.Exists(refusedOut));
+        Directory.Delete(folder, true);
         // Two proteins answered from two InterPro releases: nothing is applied.
         var twoReleases = new FamilyClusterFile
         {

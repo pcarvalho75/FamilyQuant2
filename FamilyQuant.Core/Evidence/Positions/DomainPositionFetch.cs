@@ -35,11 +35,16 @@ public sealed class DomainPositionFetchResult
 /// Proteins without a UniProt evidence record are reported and skipped, so no evidence record is invented.
 /// A bulk scope runs thousands of proteins, so it sends two requests at a time and lets each request use every wait of
 /// the shared retry schedule (InterPro's Retry-After when longer) before the whole fetch is refused.
+/// Positions an earlier fetch stored for the same accession and sequence (SHA-256 and length) can be reused: they are
+/// copied with their original source record (release, retrieval time, endpoints and reply hashes), and only the other
+/// proteins reach InterPro. Reused and fetched positions must come from one release.
 /// </summary>
 public static class DomainPositionFetch
 {
     public const string Fetched = "fetched";
     public const string FetchedNoPfam = "fetched, no Pfam instance";
+    public const string Reused = "reused from an earlier fetch";
+    public const string ReusedNoPfam = "reused from an earlier fetch, no Pfam instance";
     public const string SequenceDiffers = "InterPro holds another sequence for this accession";
     public const string NotInInterPro = "not in InterPro";
     public const string NoEvidence = "no UniProt evidence record";
@@ -49,7 +54,7 @@ public static class DomainPositionFetch
 
     public static async Task<DomainPositionFetchResult> FetchAsync(FamilyClusterFile file, IReadOnlyCollection<string> proteins,
         HttpMessageHandler? handler = null, IProgress<string>? progress = null, CancellationToken cancellationToken = default,
-        UniProtFetchOptions? options = null)
+        UniProtFetchOptions? options = null, FamilyClusterFile? reuse = null)
     {
         ArgumentNullException.ThrowIfNull(file);
         ArgumentNullException.ThrowIfNull(proteins);
@@ -77,12 +82,33 @@ public static class DomainPositionFetch
             }
         }
 
+        // Earlier positions count only when they still describe the sequence they were stored with.
+        var earlier = new Dictionary<(string, string, int), ProteinPositionEvidence>();
+        foreach (var item in reuse?.MyExtendedFastaItems ?? new())
+            if (item?.Evidence?.Positions is { DomainSource: not null } stored && ProteinPositionFetcher.MatchesSequence(stored, item.Sequence ?? string.Empty))
+                earlier.TryAdd((stored.Accession.ToUpperInvariant(), stored.SequenceSha256.ToUpperInvariant(), stored.SequenceLength), stored);
         var fetched = new (ProteinPositionEvidence? Positions, string Status)[groups.Count];
+        var remaining = new List<int>();
+        for (int i = 0; i < groups.Count; i++)
+        {
+            string hash = ProteinPositionFetcher.SequenceHash(groups[i].Sequence);
+            if (earlier.TryGetValue((groups[i].Accession.ToUpperInvariant(), hash, groups[i].Sequence.Length), out var stored))
+                fetched[i] = (new ProteinPositionEvidence
+                {
+                    Accession = groups[i].Accession, SequenceLength = groups[i].Sequence.Length, SequenceSha256 = hash,
+                    Pfam = EvidenceApply.Clone(stored.Pfam)!, DomainSource = EvidenceApply.Clone(stored.DomainSource),
+                }, stored.Pfam.Count > 0 ? Reused : ReusedNoPfam);
+            else remaining.Add(i);
+        }
+        if (reuse != null)
+            progress?.Report("Reused earlier positions for " + (groups.Count - remaining.Count).ToString(CultureInfo.InvariantCulture) + " of "
+                + groups.Count.ToString(CultureInfo.InvariantCulture) + " accession and sequence pairs");
+
         int done = 0, retries = 0;
         using HttpClient client = handler == null ? new HttpClient() : new HttpClient(handler, disposeHandler: false);
         client.Timeout = TimeSpan.FromSeconds(100);
         client.DefaultRequestHeaders.UserAgent.ParseAdd("FamilyQuant");
-        await Parallel.ForEachAsync(Enumerable.Range(0, groups.Count), new ParallelOptions
+        await Parallel.ForEachAsync(remaining, new ParallelOptions
         {
             MaxDegreeOfParallelism = ParallelRequests, CancellationToken = cancellationToken,
         }, async (i, token) =>
@@ -102,15 +128,16 @@ public static class DomainPositionFetch
             catch (InvalidDataException error) when (error.Data.Contains(ProteinPositionFetcher.SequenceMismatchKey)) { fetched[i] = (null, SequenceDiffers); }
             catch (HttpRequestException error) when (error.StatusCode is HttpStatusCode.NotFound or HttpStatusCode.NoContent) { fetched[i] = (null, NotInInterPro); }
             int count = Interlocked.Increment(ref done);
-            if (count % 100 == 0 || count == groups.Count)
-                progress?.Report("Domain positions " + count.ToString(CultureInfo.InvariantCulture) + " of " + groups.Count.ToString(CultureInfo.InvariantCulture)
+            if (count % 100 == 0 || count == remaining.Count)
+                progress?.Report("Domain positions " + count.ToString(CultureInfo.InvariantCulture) + " of " + remaining.Count.ToString(CultureInfo.InvariantCulture)
                     + " (InterPro retries " + Volatile.Read(ref retries).ToString(CultureInfo.InvariantCulture) + ")");
         }).ConfigureAwait(false);
 
         var releases = fetched.Where(f => f.Positions?.DomainSource != null).Select(f => f.Positions!.DomainSource!.Release)
             .Distinct(StringComparer.Ordinal).ToList();
         if (releases.Count > 1)
-            throw new InvalidDataException("The InterPro release changed between proteins (" + string.Join(", ", releases) + "). No positions were applied.");
+            throw new InvalidDataException("The InterPro release changed between proteins (" + string.Join(", ", releases) + ")."
+                + (reuse != null ? " Reused positions may come from an older release; fetch without reuse." : string.Empty) + " No positions were applied.");
 
         for (int i = 0; i < groups.Count; i++)
         {
