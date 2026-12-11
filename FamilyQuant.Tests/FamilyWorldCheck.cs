@@ -608,7 +608,7 @@ namespace FamilyQuant.Tests
             var (_, _, reopened) = ProjectStore.ReadFqproj(stored);
             check("family world (B6): the table is stored in the project and reads back identical",
                 reopened.FamilyWorldResult != null && System.Text.Json.JsonSerializer.Serialize(reopened.FamilyWorldResult)
-                    == System.Text.Json.JsonSerializer.Serialize(errors) && reopened.FamilyWorldResult.BuildCsv() == errors.BuildCsv(), stored);
+                    == System.Text.Json.JsonSerializer.Serialize(errors) && reopened.FamilyWorldResult.BuildCsv().Equals(errors.BuildCsv()), stored);
             File.Delete(stored);
             Line("b6_known_pairs", N0(errors.KnownPairs));
             Line("b6_known_landed", N0(errors.KnownLanded));

@@ -153,7 +153,7 @@ internal static partial class Program
             var portuguese = ReportFindings.Build(FindingsFixture());
             Thread.CurrentThread.CurrentCulture = CultureInfo.GetCultureInfo("en-US");
             var english = ReportFindings.Build(FindingsFixture());
-            Check("J44 text and CSV are identical under pt-BR and en-US", portuguese.Csv == english.Csv
+            Check("J44 text and CSV are identical under pt-BR and en-US", portuguese.Csv.Equals(english.Csv)
                 && portuguese.Section.Blocks.OfType<ReportParagraph>().Select(p => p.Text).SequenceEqual(english.Section.Blocks.OfType<ReportParagraph>().Select(p => p.Text)));
         }
         finally { Thread.CurrentThread.CurrentCulture = previous; }

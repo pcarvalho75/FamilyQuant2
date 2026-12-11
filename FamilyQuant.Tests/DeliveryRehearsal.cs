@@ -70,7 +70,9 @@ internal static class DeliveryRehearsal
         var allFiles = Directory.EnumerateFiles(stage.Root, "*", SearchOption.AllDirectories)
             .Where(path => !Path.GetRelativePath(stage.Root, path).Equals("delivery-checks.json", StringComparison.OrdinalIgnoreCase))
             .OrderBy(path => path, StringComparer.Ordinal).Select(path => new DeliveryFileCheck(Path.GetRelativePath(stage.Root, path),
-                new FileInfo(path).Length, DeliveryWorkspace.Sha256(path), 0)).ToArray();
+                // The owned scratch tree can contain completed, delete-on-close streaming spools.
+                // Source and delivered-artifact hashes above keep their strict default sharing.
+                new FileInfo(path).Length, DeliveryWorkspace.Sha256(path, FileShare.ReadWrite | FileShare.Delete), 0)).ToArray();
         lines.Add("All files checked, including command scratch: " + allFiles.Length.ToString(CultureInfo.InvariantCulture));
         string summary = string.Join(Environment.NewLine, lines);
         stage.WriteText("delivery-checks.json", JsonSerializer.Serialize(new { Version = version, Date = date, NotFound = notFound, Ambiguous = ambiguous,

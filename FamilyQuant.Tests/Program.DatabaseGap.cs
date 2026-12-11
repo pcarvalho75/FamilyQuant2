@@ -151,7 +151,7 @@ internal static partial class Program
         Check("known-answer rate keeps its supplied counts and hides rates below the stored evidence floor",
             model.Rows[0].RightRate.Contains("11/12", StringComparison.Ordinal) && model.Rows[1].RightRate.Contains("8/9", StringComparison.Ordinal)
             && model.Rows[1].RightRate.Contains("too little evidence", StringComparison.Ordinal) && !model.Rows[1].RightRate.Contains("99", StringComparison.Ordinal));
-        Check("CSV is exactly the Core composition writer including all global rows and rules", model.BuildCsv() == summary.BuildCompositionCsv()
+        Check("CSV is exactly the Core composition writer including all global rows and rules", model.BuildCsv().Equals(summary.BuildCompositionCsv())
             && model.BuildCsv().Contains("tags of at least " + FamilyWorldOptions.DefaultMinimumTagLength, StringComparison.Ordinal) && model.BuildCsv().Contains("only families", StringComparison.Ordinal));
         Check("matching verified stored world enables suggested additions", model.CanExportFasta && model.FastaProblem.Length == 0);
         string fasta = model.BuildSuggestedFasta();
@@ -164,7 +164,7 @@ internal static partial class Program
         ProjectStore.WriteFqproj(project, file, Array.Empty<QuantRow>(), new QuantManifest { FamilyWorldResult = summary });
         var reopened = ProjectStore.ReadFqproj(project);
         var offline = new DatabaseGapViewModel(reopened.manifest.FamilyWorldResult, reopened.fcf);
-        Check("offline reopen regenerates identical Core CSV and suggested FASTA", offline.BuildCsv() == model.BuildCsv()
+        Check("offline reopen regenerates identical Core CSV and suggested FASTA", offline.BuildCsv().Equals(model.BuildCsv())
             && offline.BuildSuggestedFasta() == fasta);
         var changed = JsonSerializer.Deserialize<FamilyWorldSummary>(table)!; changed.WorldFingerprint = "mismatch";
         Check("mismatched world cannot substitute a sequence or export a partial FASTA", !new DatabaseGapViewModel(changed, file).CanExportFasta);
@@ -177,7 +177,7 @@ internal static partial class Program
         {
             CultureInfo.CurrentCulture = CultureInfo.GetCultureInfo("fr-FR");
             var otherCulture = new DatabaseGapViewModel(summary, file);
-            Check("CSV and FASTA bytes do not change with display culture", otherCulture.BuildCsv() == model.BuildCsv()
+            Check("CSV and FASTA bytes do not change with display culture", otherCulture.BuildCsv().Equals(model.BuildCsv())
                 && otherCulture.BuildSuggestedFasta() == fasta);
         }
         finally { CultureInfo.CurrentCulture = priorCulture; }
