@@ -107,12 +107,13 @@ internal static partial class Program
             result.Provider, result.Release, StartedUtc = result.StartedUtc.ToString("O", CultureInfo.InvariantCulture),
             FinishedUtc = result.FinishedUtc.ToString("O", CultureInfo.InvariantCulture), ScopeSeconds = scopeSeconds, FetchSeconds = fetchSeconds,
             Endpoints = new[] { "https://www.ebi.ac.uk/interpro/api/protein/uniprot/{accession}/", "https://www.ebi.ac.uk/interpro/api/entry/pfam/protein/uniprot/{accession}/" },
-            ParallelRequests = DomainPositionFetch.ParallelRequests, AttemptsPerRequest = DomainPositionFetch.Attempts, result.Retries,
+            ParallelRequests = DomainPositionFetch.ParallelRequests, AttemptsPerRequest = DomainPositionFetch.Attempts, result.Retries, result.GroupingStamps,
             Outcomes = counts, PfamInstances = result.Outcomes.Sum(o => o.PfamInstances),
         }, new JsonSerializerOptions { WriteIndented = true }), new UTF8Encoding(false));
         if (TestFileHash.Upper(input) != before) throw new InvalidOperationException("The input project changed during the position fetch.");
         Console.WriteLine("InterPro release " + result.Release + "; " + string.Join("; ", counts.Select(c => c.Key + " " + c.Value.ToString(CultureInfo.InvariantCulture)))
-            + "; fetch " + fetchSeconds.ToString("0", CultureInfo.InvariantCulture) + " s; InterPro retries " + result.Retries.ToString(CultureInfo.InvariantCulture));
+            + "; fetch " + fetchSeconds.ToString("0", CultureInfo.InvariantCulture) + " s; InterPro retries " + result.Retries.ToString(CultureInfo.InvariantCulture)
+            + "; grouping stamps: " + result.GroupingStamps);
         Console.WriteLine("Output: " + output);
         return 0;
     }
