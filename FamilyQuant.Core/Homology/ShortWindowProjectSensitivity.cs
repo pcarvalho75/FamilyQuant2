@@ -1,3 +1,4 @@
+using FamilyQuant.DeNovo;
 using FamilyQuant.Report;
 using System;
 using System.Collections.Generic;
@@ -96,6 +97,8 @@ public static class ShortWindowProjectSensitivity
             throw new InvalidDataException("The stored composition must use family-unique credit.");
         var stored = HomologyDefaults.ForStoredMapping(manifest.FamilyMapping);
         stored.Validate();
+        int minimumHomologyLength = stored.MinimumHomologyLength ?? HomologyDefaults.StoredDeNovoMinimumLength(manifest)
+            ?? new DeNovoFilterCriteria().MinLength;
         var scope = stored.ShortWindowEvidence?.Scope ?? HomologyShortWindowEvidenceDefaults.DefaultScope;
         var prepared = FamilyEnvelopeQuant.PreparePeptides(rows);
         var result = new ShortWindowProjectSensitivityResult
@@ -108,6 +111,7 @@ public static class ShortWindowProjectSensitivity
         foreach (var cut in Cuts(panel, stored.MinIdentity))
         {
             var options = stored.Clone(); options.MinIdentity = cut.GeneralIdentityGate;
+            options.MinimumHomologyLength ??= minimumHomologyLength;
             options.ShortWindowEvidence = cut.Control switch
             {
                 "off" => null,
@@ -165,8 +169,19 @@ public static class ShortWindowProjectSensitivity
             && recorded.Minimum == HomologyShortWindowEvidenceDefaults.Minimum)
         {
             var frozen = result.Points.Single(p => p.Cut.Series == "stored_gate" && p.Cut.Control == "identity" && p.Cut.Minimum == recorded.Minimum);
-            result.FrozenRowReproducesStored = frozen.Families.All(f => Same(f.Mean, f.StoredMean) && Same(f.MeasuredMean, f.StoredMeasuredMean));
-            if (result.FrozenRowReproducesStored == false) result.Notices.Add("At the recorded frozen cut, reattribution does not reproduce every stored family mean; inspect the baseline differences before interpretation.");
+            result.FrozenRowReproducesStored = frozen.Families.All(f =>
+            {
+                var baseline = basis.Studies.FamilyRunShares.Families.SingleOrDefault(s => s.FamilyUserId == f.FamilyId)
+                    ?? FamilyUnobservedStudies.ZeroShare(f.FamilyId, basis.Studies.FamilyRunShares.Runs);
+                return Same(f.Mean, f.StoredMean) && Same(f.MeasuredMean, f.StoredMeasuredMean) && Same(f.SampleSd, baseline.StandardDeviation)
+                    && f.Runs.All(r =>
+                    {
+                        var old = baseline.Runs.Single(s => string.Equals(s.Run, r.Run, StringComparison.OrdinalIgnoreCase));
+                        return r.Signal == old.Signal && Same(r.AssignedFraction, old.ShareOfAssignedSignal) && Same(r.MeasuredFraction, old.ShareOfMeasuredSignal)
+                            && Same(r.StoredAssignedFraction, old.ShareOfAssignedSignal) && Same(r.StoredMeasuredFraction, old.ShareOfMeasuredSignal);
+                    });
+            });
+            if (result.FrozenRowReproducesStored == false) result.Notices.Add("At the recorded frozen cut, reattribution does not reproduce every stored family mean, per-run value or sample SD; inspect the baseline differences before interpretation.");
         }
         return result;
     }

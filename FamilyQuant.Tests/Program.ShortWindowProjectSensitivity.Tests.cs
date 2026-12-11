@@ -50,6 +50,25 @@ internal static partial class Program
         var selected = result.Points.FirstOrDefault(p => p.Cut is { Series: "stored_gate", Control: "identity", Minimum: .89 });
         Check("SB2 the frozen0.89 row reproduces every stored family mean", result.FrozenRowReproducesStored == true && selected?.LargestFamilyChangePoints == 0
             && selected.Families.All(f => f.Mean == f.StoredMean && f.MeasuredMean == f.StoredMeasuredMean));
+        Check("SB2 the frozen0.89 row reproduces per-run signals, shares and sample SD", selected!.Families.All(f =>
+        {
+            var stored = fixture.Manifest.FamilyRunShares!.Families.Single(s => s.FamilyUserId == f.FamilyId);
+            return f.SampleSd == stored.StandardDeviation && f.Runs.All(r =>
+            {
+                var old = stored.Runs.Single(s => s.Run == r.Run);
+                return r.Signal == old.Signal && r.AssignedFraction == old.ShareOfAssignedSignal && r.MeasuredFraction == old.ShareOfMeasuredSignal
+                    && r.StoredAssignedFraction == old.ShareOfAssignedSignal && r.StoredMeasuredFraction == old.ShareOfMeasuredSignal;
+            });
+        }));
+        var legacy = SensitivityProjectFixture();
+        legacy.Manifest.FamilyMapping = FamilyEnvelopeQuant.ProvenanceForScience(legacy.Project, .8, null, null,
+            SwRule(HomologyShortWindowEvidenceForm.ShortWindowIdentity, .89).WithScope(HomologyShortWindowEvidenceScope.IdentifiedOnly));
+        var legacyResult = ShortWindowProjectSensitivity.Run(legacy.Project, legacy.Rows, legacy.Manifest, plan, panel);
+        Check("SB2 a legacy mapping keeps the native minimum-length fallback and frozen genus result",
+            legacyResult.Points.Single(p => p.Cut is { Series: "stored_gate", Control: "identity", Minimum: .89 }).Options.MinimumHomologyLength
+                == new DeNovoFilterCriteria().MinLength
+            && legacyResult.Points.Single(p => p.Cut is { Series: "stored_gate", Control: "identity", Minimum: .89 }).GenusRecoveryPercent == selected.GenusRecoveryPercent
+            && legacyResult.Points.Single(p => p.Cut is { Series: "stored_gate", Control: "identity", Minimum: .89 }).GenusWrongPercent == selected.GenusWrongPercent);
         var keys = CompositionFigureData.Build(fixture.Project, fixture.Manifest).AllFamilies.Select(f => f.Key).Order().ToArray();
         Check("SB2 all cuts retain the native composition family keys and run means", result.Points.Count == ShortWindowProjectSensitivity.Cuts(panel, .8).Count
             && result.Points.All(p => p.Families.Select(f => f.Key).Order().SequenceEqual(keys) && p.Families.All(f => f.Runs.Count == 2)));

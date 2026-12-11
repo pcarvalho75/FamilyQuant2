@@ -40,6 +40,7 @@ internal static partial class Program
         var panel = ReadSensitivityPanel(panelFolder);
         var project = JsonSerializer.Deserialize<ShortWindowProjectSensitivityResult>(File.ReadAllText(inputs["project_sensitivity.json"]), ShortWindowCalibration.JsonOptions)
             ?? throw new InvalidDataException("The project sensitivity study is empty.");
+        ShortWindowSensitivityFigure.ValidateStudyCsv(panel, project, inputs["public_curve.csv"], inputs["project_curve.csv"], inputs["family_mean_sensitivity.csv"]);
         Directory.CreateDirectory(output);
         var files = new List<PublicationFigureFiles>();
         foreach (var (size, label) in new[] { (PublicationSize.SingleColumn, "85mm"), (PublicationSize.DoubleColumn, "175mm") })
@@ -86,6 +87,10 @@ internal static partial class Program
             Check("SB3 source data redraws every plotted value exactly " + size, PublicationFigureSourceData.ReplotSvg(source) == svg
                 && PublicationFigureSourceData.Read(source).Any(r => r["source_study"] == "public")
                 && PublicationFigureSourceData.Read(source).Any(r => r["source_study"] == "project"));
+            var sourceRows = PublicationFigureSourceData.Read(source);
+            Check("SB3 every series has a sourced first point " + size, sourceRows.Any(r => r["x_or_category"] == "0.5"));
+            Check("SB3 panel D retains the winning family's available run count " + size,
+                sourceRows.Any(r => r["panel"] == "3" && r["source_study"] == "project" && r["n"].Length > 0));
             Check("SB3 caption names the fixed criterion, peptide base and second parameter " + size, figure.Caption.Length <= 1200
                 && new[] { "before outcomes", "<=1%", "I/L peptides", "second parameter", "0.85", "0.89" }.All(s => figure.Caption.Contains(s, StringComparison.Ordinal)));
         }
@@ -103,9 +108,25 @@ internal static partial class Program
             && projectBefore == FileFingerprint.Sha256(Path.Combine(projectFolder, "project_sensitivity.json")));
         Check("SB3 native producer refuses completed output", Throws<IOException>(() => ShortWindowSensitivityFigureCommand(new[]
             { "--short-window-sensitivity-figure", publicFolder, projectFolder, output })));
+        void ChangeFirst(string path, string before, string after)
+        {
+            string text = File.ReadAllText(path); int at = text.IndexOf(before, StringComparison.Ordinal);
+            if (at < 0) throw new InvalidDataException("Expected CSV cell not found: " + before);
+            File.WriteAllText(path, text.Remove(at, before.Length).Insert(at, after));
+        }
+        ChangeFirst(Path.Combine(publicFolder, "curve.csv"), ",0.89,", ",0.8901,");
+        Check("SB3 refuses a public CSV that disagrees with its study JSON", Throws<InvalidDataException>(() => ShortWindowSensitivityFigureCommand(new[]
+            { "--short-window-sensitivity-figure", publicFolder, projectFolder, Path.Combine(folder, "public-csv-mismatch-" + Guid.NewGuid().ToString("N")) })));
+        ChangeFirst(Path.Combine(projectFolder, "project_curve.csv"), ",0.89,", ",0.8901,");
+        Check("SB3 refuses a project CSV that disagrees with its study JSON", Throws<InvalidDataException>(() => ShortWindowSensitivityFigureCommand(new[]
+            { "--short-window-sensitivity-figure", publicFolder, projectFolder, Path.Combine(folder, "project-csv-mismatch-" + Guid.NewGuid().ToString("N")) })));
         var mismatch = JsonSerializer.Deserialize<ShortWindowProjectSensitivityResult>(JsonSerializer.Serialize(project), ShortWindowCalibration.JsonOptions)!;
         mismatch.PublicStudyInputSha256 = "different";
         Check("SB3 refuses studies using different public inputs", Throws<InvalidDataException>(() => ShortWindowSensitivityFigure.Build(panel, mismatch, PublicationSize.DoubleColumn)));
+        var partial = JsonSerializer.Deserialize<ShortWindowProjectSensitivityResult>(JsonSerializer.Serialize(project), ShortWindowCalibration.JsonOptions)!;
+        foreach (var point in partial.Points) point.GenusRecoveryPercent = null;
+        Check("SB3 a missing recovery series is named beside retained wrong-family values",
+            ShortWindowSensitivityFigure.Build(panel, partial, PublicationSize.SingleColumn).BuildSvg().Contains("recovery unavailable", StringComparison.OrdinalIgnoreCase));
         foreach (var point in project.Points) { point.GenusRecoveryPercent = null; point.GenusWrongPercent = null; point.GenusRuns = 0; }
         Check("SB3 unsupported genus values are shown as unavailable", ShortWindowSensitivityFigure.Build(panel, project, PublicationSize.SingleColumn).BuildSvg().Contains(">Unavailable</text>", StringComparison.Ordinal));
         Console.WriteLine("SB3 synthetic figures: " + output);

@@ -92,19 +92,21 @@ tables used for `ladder_summary.csv` under `cuts/SERIES/CUT/`. Unsupported genus
 values remain unavailable, with the planning reason and a notice.
 
 The figure command reads completed studies and performs no new attribution. It
-uses the shared publication writer, full source data, label-key sidecars and
-geometry/contrast checks at both print widths. A shows public accepted error and
-the 1% line, with a magnified decision detail; B shows public recovery; C shows
-project pooled genus recovery/wrong rates; D shows the largest family mean change.
-Filled 0.89 marks the frozen selection, open 0.85 the proposed alternative.
-Solid lines retain the stored gate; dashed lines lower the additional general-gate
-parameter. The caption explains measured below-gate behavior and the pre-outcome
-selection rule. Complete OFF and exact-only controls remain in the copied source
-CSVs, with the selection-basis OFF level drawn on A/B.
+refuses a public, project or family-mean CSV that disagrees with its study JSON.
+It uses the shared publication writer, full source data, label-key sidecars and
+geometry/contrast checks at both print widths. Every point carries its study source
+and run support; an unavailable series is named even when another series remains.
+A shows public accepted error and the 1% line, with a magnified decision detail;
+B shows public recovery; C shows project pooled genus recovery/wrong rates; D shows
+the largest family mean change. Filled 0.89 marks the frozen selection, open 0.85
+the proposed alternative. Solid lines retain the stored gate; dashed lines lower
+the additional general-gate parameter. The caption explains measured below-gate
+behavior and the pre-outcome selection rule. Complete OFF and exact-only controls
+remain in the copied source CSVs, with the selection-basis OFF level drawn on A/B.
 
 The synthetic project proves that the 0.89 row equals the stored result, including
 merged panel-family credit. This does not assert that an arbitrary older project
 was computed at 0.89. The result explicitly reports whether reattribution at a
-recorded frozen rule reproduces the stored means, and flags disagreement for
-review. The frozen constants, source project and source public evidence are never
-edited by these study commands.
+recorded frozen rule reproduces the stored means, per-run values and sample SD,
+and flags disagreement for review. The frozen constants, source project and source
+public evidence are never edited by these study commands.
