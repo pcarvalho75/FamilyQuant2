@@ -6,6 +6,7 @@ using System;
 using System.Collections.Generic;
 using System.IO;
 using System.Linq;
+using System.Text.Json;
 
 namespace FamilyQuant.Tests;
 
@@ -105,5 +106,21 @@ internal static partial class Program
             && FamilyEnvelopeQuant.AttributeHits(warm, file).IdentifiedBySequence[LxQuery].Count == 2);
         var regrouped = FamilyClusterFile.FromJsonText(before); regrouped.MyExtendedFastaItems[1].UserID = 1;
         Check("LX1 A a cached protein hit is rejoined against current domain-family ownership", FamilyEnvelopeQuant.AttributeHits(warm, regrouped).IdentifiedBySequence[LxQuery].SequenceEqual(new[] { 1 }));
+        var provenance = FamilyEnvelopeQuant.ProvenanceForScience(file, .8, null, 7, enabled.SharedDomainAttribution, shared.SharedDomainAudit)!;
+        var manifest = new QuantManifest { FamilyMapping = provenance };
+        FamilyCompositionStudy.StoreRunShares(manifest, FamilyEnvelopeQuant.AttributePeptides(FamilyEnvelopeQuant.PreparePeptides(rows), shared));
+        string project = Path.Combine(workDir, "provenance-" + Guid.NewGuid().ToString("N") + ".fqproj");
+        ProjectStore.WriteFqproj(project, file, rows, manifest);
+        var read = ProjectStore.ReadFqproj(project);
+        var restored = HomologyDefaults.ForStoredMapping(read.manifest.FamilyMapping);
+        Check("LX1 A project reopens with version, half-overlap gate and position-source coverage", restored.SharedDomainAttribution is
+            { MinimumOverlapFraction: .5, Version: SharedDomainAttributionOptions.CurrentVersion }
+            && read.manifest.FamilyMapping!.SharedDomainCoverage is { HomologyTargetHits: 2, NoPositionsTargetHits: 0, DistinctHomologyTargets: 1 } coverage
+            && coverage.PositionSources.Single().Source?.Release == "fixture-release" && read.manifest.FamilyMapping.Method.Contains("50%", StringComparison.Ordinal));
+        Check("LX1 A a legacy mapping omits the rule and remains disabled on reopen", HomologyDefaults.ForStoredMapping(new FamilyMappingProvenance()).SharedDomainAttribution == null
+            && !JsonSerializer.Serialize(new FamilyMappingProvenance()).Contains("SharedDomainAttribution", StringComparison.Ordinal));
+        Check("LX1 A current stored assignments accept their original domain context", FamilyStudyMembership.Problem(read.fcf, read.manifest) == null);
+        read.fcf.MyExtendedFastaItems[0].Evidence!.Positions!.Pfam[0].End--;
+        Check("LX1 A changed positions cannot silently reuse old family studies", FamilyStudyMembership.Problem(read.fcf, read.manifest)?.Contains("domain positions", StringComparison.Ordinal) == true);
     }
 }

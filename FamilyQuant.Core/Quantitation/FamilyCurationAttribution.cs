@@ -165,7 +165,7 @@ namespace FamilyQuant
             effective.SharedDomainAttribution?.Validate();
             var domainContext = effective.SharedDomainAttribution == null ? null
                 : effective.SharedDomainContext ?? new SharedDomainAttributionContext(curation);
-            var domainAudit = new SharedDomainAuditBuilder();
+            var domainAudit = new SharedDomainAuditBuilder(domainContext?.ContextFingerprint ?? "");
 
             void MapSide(List<(string Key, int[] Proteins)> sideHits, Dictionary<string, IReadOnlyList<int>> map)
             {

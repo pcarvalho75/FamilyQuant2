@@ -20,6 +20,7 @@ public static class HomologyDefaults
         MinIdentity = mapping?.MinIdentity ?? HomologyOptions.DefaultMinIdentity,
         Science = mapping?.Science?.AnyEnabled == true ? mapping.Science.Clone() : null,
         MinimumHomologyLength = mapping?.MinimumHomologyLength,
+        SharedDomainAttribution = mapping?.SharedDomainAttribution is { } rule ? rule with { } : null,
     };
 
     /// <summary>The de novo minimum length a project recorded at Quantify (the stored source score distributions,

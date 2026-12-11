@@ -80,6 +80,18 @@ public static class ReportMethods
         Add("Family mapping method", manifest.FamilyMapping?.Method);
         Add("Family mapping minimum identity (fraction)", manifest.FamilyMapping == null ? null : Number(manifest.FamilyMapping.MinIdentity));
         Add("Family mapping protein-set SHA-256", manifest.FamilyMapping?.ProteinSetSha256);
+        Add("Shared-domain homology rule", manifest.FamilyMapping?.SharedDomainAttribution is { } domainRule
+            ? domainRule.Version + "; overlap >= " + Number(100 * domainRule.MinimumOverlapFraction) + "% of one domain instance"
+            : "Not recorded; disabled for this stored mapping (legacy).");
+        if (manifest.FamilyMapping?.SharedDomainCoverage is { } domainCoverage)
+        {
+            Add("Homology target windows without usable stored domain positions", domainCoverage.NoPositionsTargetHits.ToString(CultureInfo.InvariantCulture));
+            Add("Distinct homology hit targets without usable stored domain positions", domainCoverage.DistinctTargetsWithoutPositions.ToString(CultureInfo.InvariantCulture));
+            Add("Domain position provenance", string.Join("; ", domainCoverage.PositionSources.Select(s =>
+                s.Source is { } origin ? origin.Provider + ": " + (origin.Release.Length > 0 ? "release " + origin.Release
+                    : "release not reported; retrieved " + origin.RetrievedAtUtc.ToString("O", CultureInfo.InvariantCulture))
+                    + "; endpoints " + string.Join(", ", origin.Responses.Select(r => r.Url)) : s.Status).Distinct(StringComparer.Ordinal)));
+        }
         Add("Quantitation application version", manifest.AppVersion);
         blocks.Add(new ReportTable("methods-rules", "Search and quantitation rules", new[] { "Setting", "Stored value" }, rows,
             "These are the settings recorded with the computation. Missing settings are not replaced by current defaults."));

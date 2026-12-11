@@ -275,6 +275,12 @@ namespace FamilyQuant
         /// Absent in projects computed before D150: no minimum on reopen.</summary>
         [System.Text.Json.Serialization.JsonIgnore(Condition = System.Text.Json.Serialization.JsonIgnoreCondition.WhenWritingNull)]
         public int? MinimumHomologyLength { get; set; }
+        [System.Text.Json.Serialization.JsonIgnore(Condition = System.Text.Json.Serialization.JsonIgnoreCondition.WhenWritingNull)]
+        public Homology.SharedDomainAttributionOptions? SharedDomainAttribution { get; set; }
+        [System.Text.Json.Serialization.JsonIgnore(Condition = System.Text.Json.Serialization.JsonIgnoreCondition.WhenWritingNull)]
+        public SharedDomainRuleAudit? SharedDomainCoverage { get; set; }
+        [System.Text.Json.Serialization.JsonIgnore(Condition = System.Text.Json.Serialization.JsonIgnoreCondition.WhenWritingNull)]
+        public string? SharedDomainContextSha256 { get; set; }
     }
 
     /// <summary>The homology hits of a quant's peptides against a curation's proteins, independent of the

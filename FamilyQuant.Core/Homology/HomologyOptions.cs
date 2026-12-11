@@ -179,6 +179,7 @@ namespace FamilyQuant.Homology
                     "MinimumHomologyLength must be at least 1, was " + minimum.ToString(CultureInfo.InvariantCulture) + ".");
             }
             Science?.Validate();
+            SharedDomainAttribution?.Validate();
         }
     }
 }

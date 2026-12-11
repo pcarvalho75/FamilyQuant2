@@ -6,6 +6,7 @@ using System.IO;
 using System.Linq;
 using System.Security.Cryptography;
 using System.Text;
+using System.Text.Json;
 
 namespace FamilyQuant;
 
@@ -110,9 +111,15 @@ public static class ShellProjectOperations
         identity =>
         {
             PeptideFamilyAttribution? cached = cachedAttribution();
-            return cached != null && cached.IdentityThreshold == identity ? cached
-                : FamilyEnvelopeQuant.BuildAttributionFromCuration(quant, curation,
-                    new Homology.HomologyOptions { MinIdentity = identity, MinimumHomologyLength = manifest.FamilyMapping?.MinimumHomologyLength });
+            var storedOptions = Homology.HomologyDefaults.ForStoredMapping(manifest.FamilyMapping);
+            storedOptions.MinIdentity = identity;
+            storedOptions.TopHitsPerPeptide = int.MaxValue;
+            if (storedOptions.Science != null) storedOptions.Science.QueryRole = Homology.HomologyQueryRole.DeNovo;
+            return cached != null && cached.IdentityThreshold == identity
+                && cached.MembershipSha256 == FamilyStudyMembership.Fingerprint(curation)
+                && JsonSerializer.Serialize(cached.EffectiveOptions) == JsonSerializer.Serialize(storedOptions)
+                && (storedOptions.SharedDomainAttribution == null || cached.SharedDomainAudit?.CurationDomainFingerprint == SharedDomainAttributionContext.Fingerprint(curation)) ? cached
+                : FamilyEnvelopeQuant.BuildAttributionFromCuration(quant, curation, storedOptions);
         }, proteinFingerprint);
 
     public static (IReadOnlyDictionary<string, int> Families, IReadOnlyList<string> Missing) PlanReannotation(

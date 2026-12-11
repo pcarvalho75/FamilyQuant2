@@ -4,6 +4,9 @@ using FamilyQuant.Homology;
 using System;
 using System.Collections.Generic;
 using System.Linq;
+using System.Security.Cryptography;
+using System.Text;
+using System.Text.Json;
 
 namespace FamilyQuant;
 
@@ -13,20 +16,42 @@ internal sealed class SharedDomainAttributionContext
 {
     private readonly Dictionary<string, HashSet<int>> owners = new(StringComparer.Ordinal);
     private readonly Dictionary<string, int> identifierCounts;
+    internal string ContextFingerprint { get; }
 
     internal SharedDomainAttributionContext(FamilyClusterFile full)
     {
+        ContextFingerprint = Fingerprint(full);
         var targets = full.MyExtendedFastaItems.Where(p => p.HasUserId && !SequenceLabels.IsDecoy(p.SequenceIdentifier)).ToArray();
         identifierCounts = targets.GroupBy(p => p.SequenceIdentifier, StringComparer.Ordinal)
             .ToDictionary(g => g.Key, g => g.Count(), StringComparer.Ordinal);
         foreach (var protein in targets)
             foreach (string accession in EvidenceDomains.Ordered(protein.Evidence)
-                .Concat(protein.Evidence?.Positions?.Pfam.Select(p => p.Accession) ?? Array.Empty<string>())
+                .Concat(protein.Evidence?.Positions is { } positions && ProteinPositionFetcher.MatchesSequence(positions, protein.Sequence)
+                    ? positions.Pfam.Where(p => ProteinPositionRanges.Valid(p, protein.Sequence.Length)).Select(p => p.Accession) : Array.Empty<string>())
                 .Where(s => !string.IsNullOrWhiteSpace(s)).Distinct(StringComparer.Ordinal))
             {
                 if (!owners.TryGetValue(accession, out var families)) owners[accession] = families = new();
                 families.Add(protein.UserID);
             }
+    }
+
+    internal static string Fingerprint(FamilyClusterFile curation)
+    {
+        using var hash = IncrementalHash.CreateHash(HashAlgorithmName.SHA256);
+        hash.AppendData(Encoding.UTF8.GetBytes("FamilyQuant shared-domain context v1\n"));
+        foreach (var p in curation.MyExtendedFastaItems.Where(p => p.HasUserId && !SequenceLabels.IsDecoy(p.SequenceIdentifier))
+            .OrderBy(p => p.SequenceIdentifier, StringComparer.Ordinal).ThenBy(p => p.UserID))
+        {
+            var positions = p.Evidence?.Positions;
+            hash.AppendData(JsonSerializer.SerializeToUtf8Bytes(new
+            {
+                p.SequenceIdentifier, p.Sequence, p.UserID, Domains = EvidenceDomains.Ordered(p.Evidence),
+                PositionLength = positions?.SequenceLength, PositionSequenceSha256 = positions?.SequenceSha256,
+                Pfam = positions?.Pfam.Select(d => new { d.Accession, d.Start, d.End, d.Fragments }), DomainSource = positions?.DomainSource,
+            }));
+            hash.AppendData(new byte[] { 10 });
+        }
+        return Convert.ToHexString(hash.GetHashAndReset());
     }
 
     internal (IReadOnlyList<int> Families, SharedDomainQueryAudit Audit) Resolve(string side, string sequence,
@@ -39,6 +64,7 @@ internal sealed class SharedDomainAttributionContext
         var shared = new SortedSet<string>(StringComparer.Ordinal);
         var missing = new Dictionary<int, int>();
         int homology = 0, absent = 0;
+        var homologyTargets = new List<string>();
         foreach (var protein in actual)
         {
             string letters = protein.Sequence ?? "";
@@ -47,15 +73,20 @@ internal sealed class SharedDomainAttributionContext
             if (window && string.Equals(letters.Substring(offsets[protein.SequenceIdentifier], sequence.Length).ToUpperInvariant().Replace('I', 'L'), sequence, StringComparison.Ordinal))
                 continue; // Exact containment bypasses both the domain and missing-position rules.
             homology++;
+            homologyTargets.Add(protein.SequenceIdentifier);
             var positions = protein.Evidence?.Positions;
             string status = !window ? "Alignment window unavailable" : identifierCounts.GetValueOrDefault(protein.SequenceIdentifier) != 1
                 ? "Ambiguous protein identifier" : positions == null ? "No stored positions"
                 : !ProteinPositionFetcher.MatchesSequence(positions, letters) ? "Position source sequence differs"
                 : positions.DomainSource == null ? "Domain positions not fetched"
+                : string.IsNullOrWhiteSpace(positions.DomainSource.Provider) || string.IsNullOrWhiteSpace(positions.DomainSource.Release)
+                    && (positions.DomainSource.RetrievedAtUtc == default || !positions.DomainSource.Responses.Any(r => !string.IsNullOrWhiteSpace(r.Url)))
+                    ? "Domain source provenance unavailable"
                 : positions.Pfam.Count == 0 ? "Fetched with no Pfam instances"
                 : positions.Pfam.Any(d => !ProteinPositionRanges.Valid(d, letters.Length)) ? "Invalid stored domain interval"
                 : "Verified stored domain positions";
-            audit.RecordSource(new(protein.SequenceIdentifier, protein.UserID, status, positions?.DomainSource));
+            audit.RecordSource(new(protein.SequenceIdentifier, protein.UserID, status, positions?.DomainSource,
+                positions?.SequenceSha256 ?? "", ProteinPositionFetcher.SequenceHash(letters)));
             if (status != "Verified stored domain positions")
             {
                 absent++; missing[protein.UserID] = missing.GetValueOrDefault(protein.UserID) + 1;
@@ -71,7 +102,7 @@ internal sealed class SharedDomainAttributionContext
                 }
         }
         var row = new SharedDomainQueryAudit(side, sequence, homology, absent, shared.Count > 0,
-            original.Count == 1 && families.Count > 1, shared.ToArray(), missing);
+            original.Count == 1 && families.Count > 1, shared.ToArray(), missing, homologyTargets);
         audit.ReplaceQuery(row);
         return (families.ToArray(), row);
     }
@@ -79,21 +110,31 @@ internal sealed class SharedDomainAttributionContext
 
 internal sealed class SharedDomainAuditBuilder
 {
+    private readonly string fingerprint;
+    internal SharedDomainAuditBuilder(string fingerprint = "") => this.fingerprint = fingerprint;
     private readonly Dictionary<(string Side, string Sequence), SharedDomainQueryAudit> queries = new();
     private readonly Dictionary<string, SharedDomainPositionSource> sources = new(StringComparer.Ordinal);
     internal void RecordSource(SharedDomainPositionSource source) => sources[source.Protein] = source;
     internal void ReplaceQuery(SharedDomainQueryAudit query) => queries[(query.Side, query.Sequence)] = query;
+    internal void Include(SharedDomainRuleAudit? audit)
+    {
+        if (audit == null) return;
+        foreach (var row in audit.Queries) ReplaceQuery(row);
+        foreach (var source in audit.PositionSources) RecordSource(source);
+    }
 
     internal SharedDomainRuleAudit Build()
     {
         var rows = queries.Values.OrderBy(r => r.Side, StringComparer.Ordinal).ThenBy(r => r.Sequence, StringComparer.Ordinal).ToArray();
+        var active = rows.SelectMany(r => r.HomologyTargets).ToHashSet(StringComparer.Ordinal);
         return new()
         {
+            CurationDomainFingerprint = fingerprint,
             HomologyTargetHits = rows.Sum(r => r.HomologyTargetHits), NoPositionsTargetHits = rows.Sum(r => r.NoPositionsTargetHits),
             SharedDomainQueries = rows.Count(r => r.SharedByDomain), MovedToSharedQueries = rows.Count(r => r.MovedToShared),
             NoPositionsByFamily = rows.SelectMany(r => r.NoPositionsByFamily).GroupBy(p => p.Key).OrderBy(g => g.Key)
                 .ToDictionary(g => g.Key, g => g.Sum(p => p.Value)),
-            PositionSources = sources.Values.OrderBy(s => s.FamilyUserId).ThenBy(s => s.Protein, StringComparer.Ordinal).ToArray(),
+            PositionSources = sources.Values.Where(s => active.Contains(s.Protein)).OrderBy(s => s.FamilyUserId).ThenBy(s => s.Protein, StringComparer.Ordinal).ToArray(),
             Queries = rows,
         };
     }
