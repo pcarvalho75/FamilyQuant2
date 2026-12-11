@@ -190,7 +190,7 @@ public static class PeptideSharingPublication
         {
             double y = 53 + rule * 32, x = overallX;
             const double height = 24;
-            figure.Text(margin, y + height / 2 + font / 3, rule == 0 ? "Protein-unique" : "Family-unique", font);
+            figure.Text(margin, y - 3, rule == 0 ? "Protein-unique" : "Family-unique", font);
             for (int i = 0; i < segments.Length; i++)
             {
                 var segment = segments[i]; double w = segment.Item1 / 100 * overallWidth;

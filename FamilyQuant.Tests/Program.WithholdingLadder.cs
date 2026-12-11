@@ -329,10 +329,10 @@ internal static partial class Program
             byte.Parse(hex.Substring(3, 2), NumberStyles.HexNumber, CultureInfo.InvariantCulture),
             byte.Parse(hex.Substring(5, 2), NumberStyles.HexNumber, CultureInfo.InvariantCulture)));
         string Number(string fill) => FamilyQuant.Report.WithholdingLadderFigures.RouteNumberColour(fill);
-        double[] contrast = routes.Select(r => ChartPalette.ContrastRatio(Brush(Number(r)), Brush(r))).ToArray();
+        double[] contrast = routes.Select(r => ChartPalette.ContrastRatio(Brush(Number(r)), Brush(r == LadderRouteColours.Homology ? "#FFFFFF" : r))).ToArray();
         string F(double v, string format = "F1") => v.ToString(format, CultureInfo.InvariantCulture);
         Check("KO1 panel C numbers keep at least 4.5:1 on every route fill, ink on the homology gold",
-            contrast.All(c => c >= 4.5) && Number(LadderRouteColours.Homology) == LadderRouteColours.Exact && Number(LadderRouteColours.Exact) == "#FFFFFF",
+            contrast.All(c => c >= 4.5) && Number(LadderRouteColours.Homology) == FamilyColours.PublicationInk && Number(LadderRouteColours.Exact) == "#FFFFFF",
             string.Join("; ", routes.Select((r, i) => names[i] + " " + r + " numbers " + Number(r) + " " + F(contrast[i], "F2") + ":1")));
         int hatches = System.Text.RegularExpressions.Regex.Matches(routeSvg, "<line [^>]*stroke=\"" + LadderRouteColours.HomologyHatch + "\" stroke-width=\"0.4\"").Count;
         Check("KO1 the homology route carries a fine low-contrast diagonal hatch, in the bars and in the key",

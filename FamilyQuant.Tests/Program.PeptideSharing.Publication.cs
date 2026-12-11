@@ -72,6 +72,16 @@ internal static partial class Program
                 selected.Count == 2 && selected[0].FamilyIds.SequenceEqual(new[] { 1 }) && selected[^1].IsOthers
                 && selected[0].Label == "Family" && !selected[0].Label.Contains("(F", StringComparison.Ordinal));
         }
+        static SolidColorBrush BrushOf(string hex) => new(Color.FromRgb(
+            byte.Parse(hex.Substring(1, 2), NumberStyles.HexNumber, CultureInfo.InvariantCulture),
+            byte.Parse(hex.Substring(3, 2), NumberStyles.HexNumber, CultureInfo.InvariantCulture),
+            byte.Parse(hex.Substring(5, 2), NumberStyles.HexNumber, CultureInfo.InvariantCulture)));
+        var textBackgrounds = new[] { ("#FFFFFF", FamilyColours.Palette[0]), (FamilyColours.PublicationInk, PeptideSharingPublication.Tint(FamilyColours.Palette[0])) }
+            .Concat(FamilyColours.Palette.Select(colour => (FamilyColours.PublicationInk, PeptideSharingPublication.Tint(colour))))
+            .Append((FamilyColours.PublicationInk, PeptideSharingPublication.Tint(FamilyColours.Neutral("shared between families"))));
+        double[] contrasts = textBackgrounds.Select(pair => ChartPalette.ContrastRatio(BrushOf(pair.Item1), BrushOf(pair.Item2))).ToArray();
+        Check("PU1 text keeps at least 4.5:1 on every text-bearing fill and family tint", contrasts.All(ratio => ratio >= 4.5),
+            "lowest " + contrasts.Min().ToString("F2", CultureInfo.InvariantCulture) + ":1");
         Check("PU1 changing figure size changes no stored colour or quantity", JsonSerializer.Serialize(project.FamilyColours) == colours
             && JsonSerializer.Serialize(study.Series) == numbers);
         var variable = JsonSerializer.Deserialize<PeptideSharingResult>(JsonSerializer.Serialize(study))!;

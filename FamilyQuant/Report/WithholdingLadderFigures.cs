@@ -52,7 +52,7 @@ public static class WithholdingLadderFigures
 
     /// <summary>The colour of a number printed on a route fill: white where it keeps 4.5:1, else the ink.</summary>
     public static string RouteNumberColour(string fill) =>
-        ChartPalette.ContrastRatio(BrushOf(fill), BrushOf(Paper)) >= 4.5 ? Paper : LadderRouteColours.Exact;
+        ChartPalette.ContrastRatio(BrushOf(fill), BrushOf(Paper)) >= 4.5 ? Paper : FamilyColours.PublicationInk;
 
     /// <summary>A dashed line, drawn as dashes because the writer has no dash pattern.</summary>
     private static void Dashed(PublicationFigure figure, double x1, double y1, double x2, double y2, string colour, double width)
@@ -193,7 +193,6 @@ public static class WithholdingLadderFigures
                 if (values[i].Mean is not double mean) continue;
                 if (i > 0 && values[i - 1].Mean is double previous) figure.Line(X(i - 1), Y(previous), X(i), Y(mean), unit.Colour, narrow ? 1.1 : 1.3);
                 if (values[i].StandardDeviation is double sd && sd > 0) figure.Line(X(i), Y(mean - sd), X(i), Y(mean + sd), unit.Colour, .55);
-                figure.Circle(X(i), Y(mean), narrow ? 1.5 : 1.8, unit.Colour);
             }
 
         // End labels, larger than the ticks: stacked with leader lines, whole percents unless two would read the same.
@@ -205,7 +204,7 @@ public static class WithholdingLadderFigures
         double[] at = ends.Select(e => Y(e.Value)).ToArray();
         double gap = LabelPoints + 1.6;
         for (int i = 1; i < at.Length; i++) at[i] = Math.Max(at[i], at[i - 1] + gap);
-        if (at.Length > 0) at[^1] = Math.Min(at[^1], bottom + 4);
+        if (at.Length > 0) at[^1] = Math.Min(at[^1], bottom - 2);
         for (int i = at.Length - 2; i >= 0; i--) at[i] = Math.Min(at[i], at[i + 1] - gap);
         int lastStep = steps.Count - 1;
         for (int i = 0; i < ends.Count; i++)
@@ -260,9 +259,9 @@ public static class WithholdingLadderFigures
                     string value = WithholdingLadder.CellPercent(parts[k]);
                     if (low - high >= Points + 1)
                     {
-                        // On the hatch the number sits on a knockout of the fill.
+                        // On the hatch the number sits on a paper knockout for readable ink.
                         if (shades[k] == RouteHomology)
-                            figure.Path(Rect(barLeft + barWidth / 2 - Width(value) / 2 - 1.5, (low + high) / 2 + 2.5 - Points * .8, Width(value) + 3, Points), shades[k]);
+                            figure.Path(Rect(barLeft + barWidth / 2 - Width(value) / 2 - 1.5, (low + high) / 2 + 2.5 - Points * .8, Width(value) + 3, Points), Paper);
                         Write(figure, barLeft + barWidth / 2, (low + high) / 2 + 2.5, value, "middle", RouteNumberColour(shades[k]));
                     }
                     else
