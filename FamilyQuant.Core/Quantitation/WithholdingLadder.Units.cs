@@ -165,13 +165,14 @@ namespace FamilyQuant
             ArgumentNullException.ThrowIfNull(result);
             var rows = new List<WithholdingRuleRow>();
             foreach (WithholdingStep step in result.Plan.Steps)
-                foreach (WithholdingLadderResult rule in new[] { result.WithoutMinimumLength, result }.Where(r => r != null).Select(r => r!))
+                foreach (WithholdingLadderResult rule in RuleResults(result))
                 {
-                    int? minimum = ReferenceEquals(rule, result) ? result.MinimumHomologyLength : null;
+                    int? minimum = rule.MinimumHomologyLength;
+                    string key = rule.RuleKey.Length > 0 ? rule.RuleKey : RuleName(minimum);
                     var all = rule.Families.Select(f => f.FamilyUserId).ToHashSet();
-                    rows.Add(new(step.Index, RuleName(minimum), minimum, null, UnitLeak(rule, step.Index, all, pooledOthers: true)));
+                    rows.Add(new(step.Index, key, minimum, null, UnitLeak(rule, step.Index, all, pooledOthers: true)));
                     foreach (WithholdingFamily family in rule.Families)
-                        rows.Add(new(step.Index, RuleName(minimum), minimum, family.FamilyUserId,
+                        rows.Add(new(step.Index, key, minimum, family.FamilyUserId,
                             UnitLeak(rule, step.Index, new HashSet<int> { family.FamilyUserId }, pooledOthers: false)));
                 }
             return rows;
@@ -202,7 +203,7 @@ namespace FamilyQuant
         /// <summary>The sentence a caption carries about the D150 rule its numbers use.</summary>
         private static string RuleText(WithholdingLadderResult result, string beside) => result.MinimumHomologyLength is int m
             ? " Credits by homology need at least " + m.ToString(CultureInfo.InvariantCulture) + " residues unless the peptide is contained exactly (D150; "
-                + result.MinimumHomologyLengthSource + "); " + beside
+                + result.MinimumHomologyLengthSource + "); " + beside + " " + SharedDomainCaption(result)
             : string.Empty;
 
         /// <summary>The families' pooled full-database family-unique signal still credited to the same family at a step,

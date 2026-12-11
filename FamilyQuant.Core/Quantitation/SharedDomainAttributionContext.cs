@@ -115,7 +115,11 @@ internal sealed class SharedDomainAuditBuilder
     private readonly Dictionary<(string Side, string Sequence), SharedDomainQueryAudit> queries = new();
     private readonly Dictionary<string, SharedDomainPositionSource> sources = new(StringComparer.Ordinal);
     internal void RecordSource(SharedDomainPositionSource source) => sources[source.Protein] = source;
-    internal void ReplaceQuery(SharedDomainQueryAudit query) => queries[(query.Side, query.Sequence)] = query;
+    internal void ReplaceQuery(SharedDomainQueryAudit query)
+    {
+        if (query.HomologyTargetHits == 0) queries.Remove((query.Side, query.Sequence));
+        else queries[(query.Side, query.Sequence)] = query;
+    }
     internal void Include(SharedDomainRuleAudit? audit)
     {
         if (audit == null) return;

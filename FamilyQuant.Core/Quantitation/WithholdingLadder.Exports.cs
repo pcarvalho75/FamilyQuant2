@@ -176,7 +176,7 @@ namespace FamilyQuant
                         FamilyLabel(c.FamilyUserId), R(c.MeasuredSignal), R(c.FullSignal), R(c.StepSignal), R(c.FullShare), R(c.StepShare),
                         R(c.CenteredLogRatioChange) }).ToArray()),
 
-                new("rule_sensitivity.csv", "D150 rule sensitivity: same-family recovery and other-family leak with and without the minimum homology length, mean over runs",
+                new("rule_sensitivity.csv", "Attribution rule sensitivity: same-family recovery and other-family leak under each named rule, mean over runs",
                     new[] { "step", "step_label", "rule", "minimum_homology_length", "family_user_id", "family", "mean_same_family", "sd_same_family",
                         "mean_other_families", "sd_other_families", "mean_shared", "mean_unattributed", "runs" },
                     RuleSensitivityRows(result).Select(r => (IReadOnlyList<string>)new[] { N(r.Step), StepLabel(r.Step), r.Rule, N(r.MinimumLength),
@@ -193,6 +193,7 @@ namespace FamilyQuant
                     result.Coherence.Select(c => (IReadOnlyList<string>)new[] { N(c.Step), StepLabel(c.Step), c.Run, N(c.FamiliesAtBoth),
                         N(c.FamiliesLost), R(c.AitchisonDistance) }).ToArray()),
             };
+            tables.AddRange(RulePositionTables(result));
             return tables;
         }
 
@@ -222,6 +223,9 @@ namespace FamilyQuant
             Add("coherence", "Subcompositional coherence", "Coherence", Get("coherence.csv"));
             Add("rule", "D150 rule sensitivity", "Rule sensitivity", Get("rule_sensitivity.csv"));
             Add("rule", "D150 rule sensitivity", "Rule full database", Get("rule_full_database.csv"));
+            Add("rule", "Attribution rules", "Rule definitions", Get("rule_definitions.csv"));
+            Add("rule", "Attribution rules", "Rule position coverage", Get("rule_position_coverage.csv"));
+            Add("rule", "Attribution rules", "Rule position sources", Get("rule_position_sources.csv"));
             var document = new ReportDocument { Title = "Withholding ladder", Sections = sections };
             return ReportSupplementWorkbook.BuildBytes(document, sheets);
         }

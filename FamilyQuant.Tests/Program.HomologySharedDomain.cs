@@ -122,5 +122,30 @@ internal static partial class Program
         Check("LX1 A current stored assignments accept their original domain context", FamilyStudyMembership.Problem(read.fcf, read.manifest) == null);
         read.fcf.MyExtendedFastaItems[0].Evidence!.Positions!.Pfam[0].End--;
         Check("LX1 A changed positions cannot silently reuse old family studies", FamilyStudyMembership.Problem(read.fcf, read.manifest)?.Contains("domain positions", StringComparison.Ordinal) == true);
+        string studyOutput = Path.Combine(workDir, "study-" + Guid.NewGuid().ToString("N"));
+        string projectHash = FileFingerprint.Sha256(project);
+        RunHomologyRuleStudy(new[] { "--homology-rule-study", project, studyOutput });
+        using var studyJson = JsonDocument.Parse(File.ReadAllText(Path.Combine(studyOutput, "summary.json")));
+        Check("LX1 A native study reports controlled family-share and shared-credit changes", studyJson.RootElement.GetProperty("LargestAbsoluteChangePoints").GetDouble() == 100
+            && studyJson.RootElement.GetProperty("Runs")[1].GetProperty("MovedToSharedRepresentatives").GetInt32() == 2
+            && File.Exists(Path.Combine(studyOutput, "homology_rule_position_sources.csv")) && File.Exists(Path.Combine(studyOutput, "homology_rule_study.xlsx")));
+        Check("LX1 A native comparison preserves the source and its project copy", FileFingerprint.Sha256(project) == projectHash
+            && FileFingerprint.Sha256(Path.Combine(studyOutput, "source-copy.fqproj")) == projectHash);
+        var withheld = LxDomainFixture(exact: true);
+        withheld.MyExtendedFastaItems[0].Description = "OS=Alphus first OX=1001";
+        var rescue = withheld.MyExtendedFastaItems[1];
+        rescue.Description = "OS=Betus second OX=2001"; rescue.Sequence = "TTT" + LxWindow + "TTT";
+        rescue.Evidence = FamilyClusterFile.FromJsonText(LxDomainFixture().ToJsonText()).MyExtendedFastaItems[0].Evidence;
+        rescue.Evidence!.Accession = "P00102"; rescue.Evidence.Positions!.Accession = "P00102";
+        var plan = WithholdingLadder.Plan(withheld, 1001, null, "synthetic");
+        var ladder = WithholdingLadder.Run(rows.Take(1).ToArray(), new(), withheld, plan);
+        var hr1 = WithholdingLadder.RuleResults(ladder).Single(r => r.RuleKey == "HR1");
+        var aOnly = WithholdingLadder.RuleResults(ladder).Single(r => r.RuleKey == "HR1+A");
+        Check("LX1 A withheld-target homology rescue uses the same full-curation shared-domain rule",
+            hr1.Leak.Single(c => c.Step == 1 && c.FromFamily == 1 && c.ToFamily == 2).Signal == 100
+            && aOnly.Leak.Single(c => c.Step == 1 && c.FromFamily == 1 && c.To == WithholdingDestination.Shared).Signal == 100);
+        Check("LX1 A ladder exports named rules, position coverage and source receipts", WithholdingLadder.Tables(ladder)
+            .Any(t => t.FileName == "rule_position_coverage.csv") && WithholdingLadder.RuleSensitivityRows(ladder)
+            .Select(r => r.Rule).Distinct().Order().SequenceEqual(new[] { "HR1", "HR1+A", "old" }.Order()));
     }
 }

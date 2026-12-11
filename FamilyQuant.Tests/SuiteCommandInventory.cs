@@ -330,6 +330,7 @@ internal static class SuiteCommandInventory
         SuiteCommandRule.Covered("--test-withholding-ladder", "FamilyQuant.Tests.Program.WithholdingLadderTests(System.String)"),
         SuiteCommandRule.Covered("--test-homology-minimum-length", "FamilyQuant.Tests.Program.HomologyMinimumLengthTests(System.String)"),
         SuiteCommandRule.Covered("--test-homology-shared-domain", "FamilyQuant.Tests.Program.HomologySharedDomainTests(System.String)"),
+        SuiteCommandRule.Excluded("--homology-rule-study", "Copy-only selected-project rule comparison; HomologySharedDomainTests exercises the native route with synthetic quantitation, source hashes, coverage/provenance and before/after share outputs in DefaultSuite."),
         SuiteCommandRule.Excluded("--withholding-ladder", "Runs the withholding ladder on a copy of a selected saved project and fetches UniProt lineages; WithholdingLadderTests runs it on a synthetic project in DefaultSuite."),
         SuiteCommandRule.Covered("--test-terminal-markers", "FamilyQuant.Tests.Program.TerminalMarkerTests()"),
         SuiteCommandRule.Excluded("--nterm-measure", "NT1 read-only measurement of the terminal-marker normalization on a selected saved project; TerminalMarkerTests is the DefaultSuite proof."),

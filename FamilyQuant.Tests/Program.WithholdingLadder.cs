@@ -142,6 +142,7 @@ internal static partial class Program
             Runs = result.Runs.Count, Families = result.Families.Count,
             Steps = plan.Steps, result.Counts, FullStepAgainstStoredRunShares = storedShares,
             result.MinimumHomologyLength, result.MinimumHomologyLengthSource, FullStepWithoutMinimumAgainstStoredRunShares = storedWithout,
+            RuleSets = WithholdingLadder.RuleResults(result).Select(r => new { r.RuleKey, r.AppliedOptions, r.DomainCoverage }),
             FullDatabaseLargestRuleChange = largestRuleChange == null ? null : new { largestRuleChange.Run, largestRuleChange.Part,
                 Family = largestRuleChange.Family is int lf ? result.Labels.GetValueOrDefault(lf, string.Empty) : string.Empty, largestRuleChange.Without,
                 largestRuleChange.With, largestRuleChange.ChangePoints }, Files = files,
