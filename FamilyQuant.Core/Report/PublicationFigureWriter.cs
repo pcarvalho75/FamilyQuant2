@@ -19,7 +19,7 @@ public sealed class PublicationFigure
     private readonly List<XElement> marks = new();
     public double MinimumTextPoints { get; }
     public double WidthMm { get; }
-    public double HeightMm { get; }
+    public double HeightMm { get; private set; }
     public double Width => WidthMm * 72 / 25.4;
     public double Height => HeightMm * 72 / 25.4;
     public string Title { get; }
@@ -31,6 +31,11 @@ public sealed class PublicationFigure
     }
     internal static string N(double value) => double.IsFinite(value) ? value.ToString("R", CultureInfo.InvariantCulture)
         : throw new ArgumentException("Publication geometry must be finite.");
+    internal void SetHeightPoints(double height)
+    {
+        if (!double.IsFinite(height) || height <= 0) throw new ArgumentOutOfRangeException(nameof(height));
+        HeightMm = height * 25.4 / 72;
+    }
     public void Text(double x, double y, string text, double points = 8, string anchor = "start",
         string fill = FamilyColours.PublicationInk, bool bold = false, bool italic = false)
     {

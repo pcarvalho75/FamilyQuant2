@@ -24,6 +24,7 @@ public sealed class FamilyColours
     public const string PublicationInk = "#28323A";
     public const string PublicationMuted = "#666666";
     public const string PublicationGrid = "#E4E8EB";
+    public const string PublicationRowBand = "#F3F6F8";
     // RC1a-2: the first seven form the manuscript's complete compared-family set. Their
     // pairwise CIE76 separation is checked under normal, simulated protanopic and
     // deuteranopic viewing. The earlier near-blue/green hues are parked after them.

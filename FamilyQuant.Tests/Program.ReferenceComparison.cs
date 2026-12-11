@@ -188,7 +188,33 @@ internal static partial class Program
             && drawing.Caption.Contains("the dagger marks rows whose mapping differs", StringComparison.Ordinal));
         var axisTicks = firstSvg.Elements().Where(e => e.Attribute("data-axis-value") != null)
             .Select(e => double.Parse(e.Attribute("data-axis-value")!.Value, CultureInfo.InvariantCulture)).ToArray();
-        Check("dot plot ticks use whole tens and extend above every variant value", axisTicks.SequenceEqual(new[] { 0d, 10d, 20d, 30d, 40d, 50d }));
+        Check("dot plot ends on the round tick covering every variant value", axisTicks.SequenceEqual(new[] { 0d, 10d, 20d, 30d, 40d }));
+        var rowBands = firstSvg.Elements().Where(e => e.Attribute("data-row-family") != null).ToArray();
+        Check("compact alternating family bands contain their main and variant markers", rowBands.Length == drawing.Profiles[0].Values.Count
+            && rowBands.Select(e => e.Attribute("fill")!.Value).Distinct().Count() == 2
+            && rowBands.All(band =>
+            {
+                double top = double.Parse(band.Attribute("data-row-top")!.Value, CultureInfo.InvariantCulture);
+                double bottom = double.Parse(band.Attribute("data-row-bottom")!.Value, CultureInfo.InvariantCulture);
+                return bottom - top < 44 && firstSvg.Elements().Where(mark => mark.Attribute("data-marker-y") != null
+                    && mark.Attribute("data-family")?.Value == band.Attribute("data-row-family")!.Value).All(mark =>
+                {
+                    double y = double.Parse(mark.Attribute("data-marker-y")!.Value, CultureInfo.InvariantCulture);
+                    double extent = double.Parse(mark.Attribute("data-marker-extent")!.Value, CultureInfo.InvariantCulture);
+                    return y - extent >= top && y + extent <= bottom;
+                });
+            }));
+        Check("value-column short names stay whole on a single line", firstSvg.Elements().Count(e => e.Attribute("data-value-header") != null) == drawing.Profiles.Count
+            && firstSvg.Elements().Where(e => e.Attribute("data-value-header") != null).All(e => e.Value == e.Attribute("data-value-header")!.Value));
+        Check("exclusion labels are centred grey italics within the family variant band", firstSvg.Elements()
+            .Where(e => e.Attribute("data-variant-excluded") != null).All(e => e.Attribute("font-style")?.Value == "italic"
+                && e.Attribute("fill")?.Value == FamilyColours.PublicationMuted && e.Attribute("text-anchor")?.Value == "middle"
+                && rowBands.Any(band => band.Attribute("data-row-family")?.Value == e.Attribute("data-variant-row")?.Value
+                    && double.Parse(e.Attribute("y")!.Value, CultureInfo.InvariantCulture) > double.Parse(band.Attribute("data-row-top")!.Value, CultureInfo.InvariantCulture)
+                    && double.Parse(e.Attribute("y")!.Value, CultureInfo.InvariantCulture) < double.Parse(band.Attribute("data-row-bottom")!.Value, CultureInfo.InvariantCulture))));
+        var panelB = firstSvg.Elements().Single(e => e.Attribute("data-panel")?.Value == "B");
+        Check("panel B begins directly after the donut callouts", double.Parse(panelB.Attribute("y")!.Value, CultureInfo.InvariantCulture)
+            - double.Parse(panelB.Attribute("data-panel-a-bottom")!.Value, CultureInfo.InvariantCulture) <= 10);
         Check("dot plot uses the left side of the publication width", firstSvg.Elements().Any(e =>
             e.Attribute("data-axis-value")?.Value == "0" && double.Parse(e.Attribute("x")!.Value, CultureInfo.InvariantCulture) <= 100));
         Check("all publication numbers use tabular figures and no text falls below 7 pt", firstSvg.Elements().Where(e => e.Name.LocalName == "text")
@@ -458,15 +484,15 @@ internal static partial class Program
         var axisFigure = ReferenceComparisonFigure.Build(new[] { ReferenceComparisonStudy.Compare(dropped[0], axisHeadline) }, colours,
             variants: new[] { ReferenceComparisonStudy.Compare(dropped[1], axisHeadline) });
         var axisXml = System.Xml.Linq.XElement.Parse(axisFigure.Scene.BuildSvg());
-        Check("axis extends beyond a variant that becomes 100 percent and keeps every marker within the plot",
-            axisXml.Elements().Any(e => e.Attribute("data-axis-value")?.Value == "110")
+        Check("axis reaches a variant that becomes 100 percent and keeps every marker within the plot",
+            axisXml.Elements().Any(e => e.Attribute("data-axis-value")?.Value == "100")
             && axisXml.Elements().Where(e => e.Attribute("data-marker-x") != null).All(e =>
                 double.Parse(e.Attribute("data-marker-x")!.Value, CultureInfo.InvariantCulture) is >= 95 and <= 349));
         var axisNarrow = System.Xml.Linq.XElement.Parse(ReferenceComparisonFigure.Build(
             new[] { ReferenceComparisonStudy.Compare(dropped[0], axisHeadline) }, colours, PublicationSize.SingleColumn,
             variants: new[] { ReferenceComparisonStudy.Compare(dropped[1], axisHeadline) }).Scene.BuildSvg());
         Check("85 mm axis covers the variant and keeps every marker inside its plot", axisNarrow.Elements()
-            .Any(e => e.Attribute("data-axis-value")?.Value == "110")
+            .Any(e => e.Attribute("data-axis-value")?.Value == "100")
             && axisNarrow.Elements().Where(e => e.Attribute("data-marker-x") != null).All(e =>
                 double.Parse(e.Attribute("data-marker-x")!.Value, CultureInfo.InvariantCulture) is >= 55 and <= 140));
         var midpoint = new ReferenceComposition { Id = "midpoint", Name = "Midpoint", NormalizeTo = "CreditedFamilies", Rows = new()
