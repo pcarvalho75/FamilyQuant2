@@ -111,14 +111,15 @@ namespace FamilyQuant
             IEnumerable<SpectrumComparisonRow> spectra, FamilyWorld world, string worldRelease,
             Func<FamilyWorldProtein, bool>? ownSpecies = null, FamilyWorldOptions? options = null,
             int minimumKnownCredits = FamilyWorldErrors.DefaultMinimumKnownCredits, OperationContext? operation = null,
-            IReadOnlyList<int>? lengths = null, QuantManifest? manifest = null)
+            IReadOnlyList<int>? lengths = null, QuantManifest? manifest = null, Homology.HomologyOptions? homology = null)
         {
             if (rows == null) throw new ArgumentNullException(nameof(rows));
             if (curation == null) throw new ArgumentNullException(nameof(curation));
             List<QuantRow> rowList = rows.Where(r => r != null).ToList();
             operation?.Report("world-phase", "UniProt families 2 of 5: Attributing the current peptides", 2, 5);
+            // A named rule set (the family-world rule study) replaces the stored mapping for the first pass only.
             PeptideFamilyAttribution attribution = FamilyEnvelopeQuant.BuildAttributionFromCuration(rowList, curation,
-                Homology.HomologyDefaults.ForStoredMapping(manifest?.FamilyMapping),
+                homology ?? Homology.HomologyDefaults.ForStoredMapping(manifest?.FamilyMapping),
                 operation: operation, progressPrefix: "world-attribution");
             FamilyPeptideAttribution firstPass = FamilyEnvelopeQuant.AttributePeptides(FamilyEnvelopeQuant.PreparePeptides(rowList), attribution);
             return RunPrepared(firstPass, curation, spectra, world, worldRelease, ownSpecies, options,
