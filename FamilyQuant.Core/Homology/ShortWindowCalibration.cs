@@ -74,6 +74,7 @@ public sealed record ShortWindowCalibrationFold(int RankTaxonId, int SourceTaxon
 
 public sealed class ShortWindowCalibrationResult
 {
+    public int? MinimumHomologyLength { get; set; }
     public double StoredGeneralIdentityGate { get; set; } = .8;
     public bool IdentitySensitivity { get; set; }
     public List<ShortWindowObservedIdentity> ObservedWindows { get; set; } = new();
@@ -167,6 +168,7 @@ public static partial class ShortWindowCalibration
         var result = new ShortWindowCalibrationResult
         {
             IdentitySensitivity = sensitivity,
+            MinimumHomologyLength = input.MinimumHomologyLength,
             StoredGeneralIdentityGate = input.MinIdentity,
             InputSha256 = Convert.ToHexString(SHA256.HashData(JsonSerializer.SerializeToUtf8Bytes(input, JsonOptions))),
             Method = "D154/M16: distinct (I/L-folded peptide, source " + input.Rank + ") cases; duplicate sources within a rank count once. "

@@ -122,3 +122,49 @@ was computed at 0.89. The result explicitly reports whether reattribution at a
 recorded frozen rule reproduces the stored means, per-run values and sample SD,
 and flags disagreement for review. The frozen constants, source project and source
 public evidence are never edited by these study commands.
+
+## Fitted guides (SB3d)
+
+The Fig. 5 command fits a four-parameter logistic to each drawn public accepted
+error/recovery series and project genus recovery/wrong-rate series. Only defined
+measured identity cuts enter the fit; OFF and exact-only controls remain separate.
+Panel D retains measured points. The fitted guides are thin and faintly dashed,
+under measured point marks; selected 0.89 and open 0.85 keep their measured values.
+
+Achievable identities are derived as every k/n from the public input's recorded
+minimum homology length and the project's applied minimum, respectively, through
+the rule's maximum window length. The near-threshold zone spans the highest
+nonexact identity (n-1)/n of those lengths: 6/7 through 9/10 for lengths 7 through
+10. Faint vertical guides show achievable identities; fraction labels fan along
+the top of A/C. The logistic is interrupted across this zone, with endpoint break
+marks. Inside it, measured plateaus and jumps replace the fitted guide. Equality
+passes the rule, so each jump is immediately after its achievable identity;
+unsampled intervals remain gaps. All boundaries and rendered segments are sourced.
+An older public packet obtains its minimum from its retained, hash-checked input;
+its original science CSV/JSON files are copied byte for byte.
+
+The equation is `D + (A-D)/(1+exp(B*(cut-C)))`. Fits use equal cut weights and
+deterministic multiple-start damped least squares. Error series additionally try
+the same logistic on `ln(rate percent)` when every rate is positive. No zero is
+discarded and no pseudocount is inserted. Scale choice compares residual sums of
+squares **after back-transformation to the same original percent-rate scale**;
+within each scale, the best converged start minimizes that scale's own objective.
+R squared and signed measured-minus-fitted residuals use the original rate scale. A/D are
+reported in the selected fit scale, B per identity fraction and C as an identity
+fraction. The method snapshot records optimizer bounds and refusal rules.
+
+Fewer than five distinct cuts, constant/nonidentifiable data and nonconvergence
+produce no curve, with the reason retained. Guide sampling resolves the fitted
+transition more densely. `fit_parameters.csv`, `fit_residuals.csv`,
+`fit_curve_points.csv`, `public_fitted_crossings.csv` and `fit_study.json` retain
+the results, failures and complete numerical evidence. Native figure source
+CSVs/study snapshots source every rendered curve segment, including its sampled
+cut and rate, and replay its exact geometry.
+
+The accepted-error 1% crossing is explicitly a **fitted value** in the source
+files only and is never printed in the figure. No in-range crossing remains
+unavailable with its reason. It is not a replacement for the
+measured choice: short-window identity takes discrete residue ratios and the
+pre-outcome rule selects 0.89 as the loosest measured cut with accepted error at
+or below 1%. Fits are descriptive visual guides, without inference that they
+change the discrete acceptance function or guarantee error on another project.

@@ -33,6 +33,15 @@ internal static partial class Program
         var result = JsonSerializer.Deserialize<ShortWindowCalibrationResult>(File.ReadAllText(path), ShortWindowCalibration.JsonOptions)
             ?? throw new InvalidDataException("The public sensitivity study is empty.");
         if (!result.IdentitySensitivity) throw new InvalidDataException("Supply an identity sensitivity packet, not a sparse calibration figure record.");
+        if (result.MinimumHomologyLength == null)
+        {
+            string inputPath = Path.Combine(Path.GetDirectoryName(path)!, "input.json");
+            var input = JsonSerializer.Deserialize<ShortWindowCalibrationInput>(File.ReadAllText(inputPath), ShortWindowCalibration.JsonOptions)
+                ?? throw new InvalidDataException("The recorded public input is empty.");
+            string hash = Convert.ToHexString(System.Security.Cryptography.SHA256.HashData(JsonSerializer.SerializeToUtf8Bytes(input, ShortWindowCalibration.JsonOptions)));
+            if (hash != result.InputSha256) throw new InvalidDataException("The recorded public input disagrees with the sensitivity study.");
+            result.MinimumHomologyLength = input.MinimumHomologyLength;
+        }
         return result;
     }
 

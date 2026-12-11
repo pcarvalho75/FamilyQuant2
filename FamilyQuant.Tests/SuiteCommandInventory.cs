@@ -10,6 +10,7 @@ internal static class SuiteCommandInventory
     [
         SuiteCommandRule.Covered("--test-ladder-summary", "FamilyQuant.Tests.Program.LadderSummaryTests()"),
         SuiteCommandRule.Covered("--test-short-window-sensitivity", "FamilyQuant.Tests.Program.ShortWindowSensitivityTests()"),
+        SuiteCommandRule.Covered("--test-logistic-guides", "FamilyQuant.Tests.Program.LogisticGuideTests()"),
         SuiteCommandRule.Covered("--test-short-window-project-sensitivity", "FamilyQuant.Tests.Program.ShortWindowProjectSensitivityTests(System.String)"),
         SuiteCommandRule.Covered("--test-short-window-sensitivity-figure", "FamilyQuant.Tests.Program.ShortWindowSensitivityFigureTests(System.String)"),
         SuiteCommandRule.Excluded("--short-window-sensitivity-figure", "Selected completed-study figure producer; ShortWindowSensitivityFigureTests covers both widths, source replay, marked cuts, geometry, caption criteria, input preservation and unavailable genus data in DefaultSuite."),

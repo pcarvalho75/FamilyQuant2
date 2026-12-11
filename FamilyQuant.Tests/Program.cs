@@ -524,6 +524,7 @@ namespace FamilyQuant.Tests
             suite.Add(() => HomologySharedDomainTests(Path.Combine(workDir, "homology-shared-domain")));
             suite.Add(() => ShortWindowEvidenceTests());
             suite.Add(() => ShortWindowSensitivityTests());
+            suite.Add(() => LogisticGuideTests());
             suite.Add(() => ShortWindowProjectSensitivityTests(Path.Combine(workDir, "short-window-project-sensitivity")));
             suite.Add(() => ShortWindowSensitivityFigureTests(Path.Combine(workDir, "short-window-sensitivity-figure")));
             suite.Add(() => CalibrationFigureTests(Path.Combine(workDir, "calibration-figure")));

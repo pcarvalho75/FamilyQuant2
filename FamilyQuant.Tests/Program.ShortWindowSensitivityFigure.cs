@@ -33,6 +33,7 @@ internal static partial class Program
         var inputs = new Dictionary<string, string>
         {
             ["public_sensitivity.json"] = Path.Combine(panelFolder, "calibration.json"), ["public_curve.csv"] = Path.Combine(panelFolder, "curve.csv"),
+            ["public_input.json"] = Path.Combine(panelFolder, "input.json"),
             ["project_sensitivity.json"] = Path.Combine(projectFolder, "project_sensitivity.json"), ["project_curve.csv"] = Path.Combine(projectFolder, "project_curve.csv"),
             ["family_mean_sensitivity.csv"] = Path.Combine(projectFolder, "family_mean_sensitivity.csv"), ["family_run_sensitivity.csv"] = Path.Combine(projectFolder, "family_run_sensitivity.csv"),
         };
@@ -41,11 +42,12 @@ internal static partial class Program
         var project = JsonSerializer.Deserialize<ShortWindowProjectSensitivityResult>(File.ReadAllText(inputs["project_sensitivity.json"]), ShortWindowCalibration.JsonOptions)
             ?? throw new InvalidDataException("The project sensitivity study is empty.");
         ShortWindowSensitivityFigure.ValidateStudyCsv(panel, project, inputs["public_curve.csv"], inputs["project_curve.csv"], inputs["family_mean_sensitivity.csv"]);
+        var guides = ShortWindowSensitivityFigure.FitStudies(panel, project);
         Directory.CreateDirectory(output);
         var files = new List<PublicationFigureFiles>();
         foreach (var (size, label) in new[] { (PublicationSize.SingleColumn, "85mm"), (PublicationSize.DoubleColumn, "175mm") })
         {
-            var figure = ShortWindowSensitivityFigure.Build(panel, project, size);
+            var figure = ShortWindowSensitivityFigure.Build(panel, project, size, guides);
             figure.RegisterStudy("receipts", hashes);
             files.Add(PublicationFigureWriter.Write(figure, Path.Combine(output, "short_window_sensitivity_" + label)));
         }
@@ -56,11 +58,14 @@ internal static partial class Program
         }
         File.WriteAllText(Path.Combine(output, "caption.txt"), ShortWindowSensitivityFigure.Caption(panel, project, PublicationSize.DoubleColumn), new UTF8Encoding(false));
         File.WriteAllText(Path.Combine(output, "method.txt"), panel.Method + "\n\n" + project.Method, new UTF8Encoding(false));
+        foreach (var table in ShortWindowSensitivityFigure.FitTables(guides))
+            File.WriteAllText(Path.Combine(output, table.FileName), table.Csv(), new UTF8Encoding(false));
+        File.WriteAllText(Path.Combine(output, "fit_study.json"), JsonSerializer.Serialize(new { Method = ShortWindowSensitivityFigure.LogisticGuideMethod, Series = guides }, ShortWindowCalibration.JsonOptions));
         File.WriteAllText(Path.Combine(output, "provenance.json"), JsonSerializer.Serialize(new
         {
             Command = "--short-window-sensitivity-figure", PublicStudy = panelFolder, ProjectStudy = projectFolder, Inputs = hashes, SourcesUnchanged = true,
             CoreAssemblySha256 = FileFingerprint.Sha256(typeof(ShortWindowSensitivityFigure).Assembly.Location),
-            Selected = HomologyShortWindowEvidenceDefaults.Minimum, Question = .85, Figures = files,
+            Selected = HomologyShortWindowEvidenceDefaults.Minimum, Question = .85, Figures = files, FitMethod = ShortWindowSensitivityFigure.LogisticGuideMethod,
         }, ShortWindowCalibration.JsonOptions));
         Console.WriteLine("Sensitivity figures: " + output);
         return 0;
@@ -105,6 +110,28 @@ internal static partial class Program
             Check("SB3 source data redraws every plotted value exactly " + size, PublicationFigureSourceData.ReplotSvg(source) == svg
                 && PublicationFigureSourceData.Read(source).Any(r => r["source_study"] == "public")
                 && PublicationFigureSourceData.Read(source).Any(r => r["source_study"] == "project"));
+            Check("SB3d fitted guide samples replay and measured marks stay on top " + size,
+                values.Any(r => r["source_study"] == "logistic_guides" && r["source_field"].Contains(".Samples[", StringComparison.Ordinal))
+                && xml.Descendants().Where(e => (string?)e.Attribute("data-profile") == "selected").All(e =>
+                    e.ElementsBeforeSelf().Any(p => p.Name.LocalName == "line"))
+                && figure.Caption.Contains("fitted guides", StringComparison.OrdinalIgnoreCase) && figure.Caption.Contains("discrete", StringComparison.OrdinalIgnoreCase)
+                && figure.Caption.Contains("loosest measured", StringComparison.OrdinalIgnoreCase));
+            var grid = ShortWindowSensitivityFigure.DeriveIdentityGrid(input.MinimumHomologyLength, HomologyShortWindowEvidenceOptions.ShortWindowMaximumLength);
+            var stepped = xml.Descendants().Where(e => (string?)e.Attribute("data-curve-kind") == "step").ToArray();
+            var logistic = xml.Descendants().Where(e => (string?)e.Attribute("data-curve-kind") == "logistic").ToArray();
+            var breaks = xml.Descendants().Where(e => (string?)e.Attribute("data-curve-kind") == "logistic-break").ToArray();
+            double Cut(XElement e, string name) => double.Parse(e.Attribute(name)!.Value, System.Globalization.CultureInfo.InvariantCulture);
+            Check("SB3d step changes only at derived identities inside the zone " + size, grid.ThresholdIdentities.Count > 1 && stepped.Length > 0
+                && stepped.All(e => Cut(e, "data-cut-from") >= grid.ThresholdIdentities[0].Value && Cut(e, "data-cut-to") <= grid.ThresholdIdentities[^1].Value)
+                && stepped.Where(e => Cut(e, "data-cut-from") == Cut(e, "data-cut-to")).All(e => grid.Identities.Any(p => p.Value == Cut(e, "data-cut-from"))));
+            Check("SB3d logistic gap and breaks use derived zone ends " + size, grid.ThresholdIdentities.Count > 1 && logistic.Length > 0 && breaks.Length > 0
+                && logistic.All(e => Cut(e, "data-cut-to") <= grid.ThresholdIdentities[0].Value || Cut(e, "data-cut-from") >= grid.ThresholdIdentities[^1].Value)
+                && breaks.All(e => new[] { grid.ThresholdIdentities[0].Value, grid.ThresholdIdentities[^1].Value }.Contains(Cut(e, "data-cut-from")))
+                && grid.ThresholdIdentities.All(p => xml.Descendants().Any(e => (string?)e.Attribute("data-identity-fraction") == p.Fraction)));
+            Check("SB3d fitted crossing is source only and exact note is visible " + size,
+                !xml.Descendants().Any(e => e.Name.LocalName == "text" && e.Value.Contains("Fitted 1%", StringComparison.OrdinalIgnoreCase))
+                && string.Join(" ", xml.Descendants().Where(e => (string?)e.Attribute("data-step-note") == "true").Select(e => e.Value))
+                    == "Windows of ≤10 residues take only the marked identities; the curve is cut there and the measured steps are shown.");
             var sourceRows = PublicationFigureSourceData.Read(source);
             Check("SB3 the first plotted point has source data " + size, sourceRows.Any(r => r["x_or_category"] == "0.5"));
             Check("SB3 panel D retains available run support " + size,
@@ -124,6 +151,8 @@ internal static partial class Program
                     .All(extension => File.Exists(Path.Combine(output, "short_window_sensitivity_" + width + extension)))));
         Check("SB3 native producer preserves all input studies", publicBefore == FileFingerprint.Sha256(Path.Combine(publicFolder, "calibration.json"))
             && projectBefore == FileFingerprint.Sha256(Path.Combine(projectFolder, "project_sensitivity.json")));
+        Check("SB3d producer retains parameters, residuals and every fitted sample", new[] { "fit_parameters.csv", "fit_residuals.csv", "fit_curve_points.csv", "fit_study.json" }
+            .All(name => File.Exists(Path.Combine(output, name))));
         Check("SB3 native producer refuses completed output", Throws<IOException>(() => ShortWindowSensitivityFigureCommand(new[]
             { "--short-window-sensitivity-figure", publicFolder, projectFolder, output })));
         var guarded = JsonSerializer.Deserialize<ShortWindowProjectSensitivityResult>(JsonSerializer.Serialize(project), ShortWindowCalibration.JsonOptions)!;
