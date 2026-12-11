@@ -563,6 +563,7 @@ internal static class SuiteCommandInventory
         SuiteCommandRule.Covered("--test-family-colour-publication", "FamilyQuant.Tests.Program.FamilyColourPublicationTests()"),
         SuiteCommandRule.Covered("--test-publication-geometry", "FamilyQuant.Tests.Program.PublicationGeometryTests(System.String)"),
         SuiteCommandRule.Covered("--test-reference-comparison", "FamilyQuant.Tests.Program.ReferenceComparisonTests()"),
+        SuiteCommandRule.Covered("--test-quantify-settings", "FamilyQuant.Tests.Program.QuantifyViewModelTests(System.String)"),
         SuiteCommandRule.Excluded("--reference-comparison", "Selected-input reproducibility producer writes a copied project and reports to a fresh directory; ReferenceComparisonTests runs this exact native route with synthetic inputs and verifies its source hash and outputs in DefaultSuite."),
         SuiteCommandRule.Covered("--test-report-stored", "FamilyQuant.Tests.Program.ReportStoredChecks()"),
         SuiteCommandRule.Covered("--test-report-study-boundary", "FamilyQuant.Tests.Program.ReportStudyBoundaryTests()"),
