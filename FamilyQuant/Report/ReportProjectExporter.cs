@@ -139,8 +139,15 @@ public static class ReportProjectExporter
             operation?.ThrowIfCancellationRequested();
             try
             {
-                var files = ReferenceComparisonFigure.Write(drawing, Path.Combine(pngFolder, "reference_" + index.ToString(CultureInfo.InvariantCulture) + "_" + Guid.NewGuid().ToString("N")));
+                string stem = referenceDrawings.Count == 1
+                    ? "reference_comparison"
+                    : "reference_comparison_" + (index + 1).ToString(CultureInfo.InvariantCulture);
+                var files = ReferenceComparisonFigure.Write(drawing, Path.Combine(pngFolder, stem + "_175mm"));
                 publicationGeometry.Add(files.Geometry);
+                var narrowDrawing = ReferenceComparisonFigure.Build(drawing.Comparisons, referenceColours,
+                    PublicationSize.SingleColumn, curation, manifest, drawing.Variants);
+                var narrowFiles = ReferenceComparisonFigure.Write(narrowDrawing, Path.Combine(pngFolder, stem + "_85mm"));
+                publicationGeometry.Add(narrowFiles.Geometry);
                 referenceFigures.Add(new(ReportSectionIds.Results, new ReportFigure("figure:" + drawing.Id, "Published composition comparison",
                     File.ReadAllBytes(files.Png), drawing.Inputs.Caption, files.PixelWidth, files.PixelHeight)));
             }
@@ -220,7 +227,7 @@ public static class ReportProjectExporter
             ?? new Dictionary<string, string>(StringComparer.Ordinal);
         return new(layout.Document, exports, figures)
         {
-            PublicationGeometry = publicationGeometry.Concat(referenceGeometry.Where(result => result.WidthMm < 100)).ToArray(),
+            PublicationGeometry = publicationGeometry,
             SupplementSheets = ReportTableSupplements.Complete(layout.Document, sheets), Selection = curation.ReportSelection,
             HtmlContext = new()
             {

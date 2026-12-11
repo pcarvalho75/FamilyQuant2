@@ -134,6 +134,8 @@ internal static partial class Program
             && new[] { "OlderA / OlderB", "OlderA / Collision", "OlderB / Collision" }.All(pair =>
                 log.Any(line => line.Contains("width=175 mm", StringComparison.Ordinal) && line.Contains("figure=Published composition comparison: " + pair, StringComparison.Ordinal))
                 && log.Any(line => line.Contains("width=85 mm", StringComparison.Ordinal) && line.Contains("figure=Published composition comparison: " + pair, StringComparison.Ordinal)))
+            && new[] { 1, 2, 3 }.All(i => File.Exists(Path.Combine(output, "figures", "reference_comparison_" + i.ToString(CultureInfo.InvariantCulture) + "_175mm.svg"))
+                && File.Exists(Path.Combine(output, "figures", "reference_comparison_" + i.ToString(CultureInfo.InvariantCulture) + "_85mm.svg")))
             && File.Exists(Path.Combine(output, "comparison.docx")) && File.Exists(Path.Combine(output, "reference_copy.fqproj"))
             && before.SequenceEqual(SHA256.HashData(File.ReadAllBytes(project))));
         Console.WriteLine("85 mm collision export geometry: " + rejected + ".geometry.txt");
