@@ -147,6 +147,9 @@ internal static partial class Program
         Check("LX1 A ladder exports named rules, position coverage and source receipts", WithholdingLadder.Tables(ladder)
             .Any(t => t.FileName == "rule_position_coverage.csv") && WithholdingLadder.RuleSensitivityRows(ladder)
             .Select(r => r.Rule).Distinct().Order().SequenceEqual(new[] { "HR1", "HR1+A", "old" }.Order()));
+        Check("LX1 imported leak detail names every compared rule without relabeling A as HR1", WithholdingLadder.Tables(ladder)
+            .Single(t => t.FileName == "leak_detail.csv").Rows.Select(r => r[3]).Distinct().Order()
+            .SequenceEqual(new[] { "HR1", "HR1+A", "old" }.Order()));
         var units = new WithholdingFigureUnits(new[] { new WithholdingFigureUnit("user:1", "F1", "Fixture family", FamilyColours.Palette[0], new HashSet<int> { 1 }) },
             new HashSet<int>(), "synthetic");
         foreach (var size in new[] { Report.PublicationSize.SingleColumn, Report.PublicationSize.DoubleColumn })

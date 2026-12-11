@@ -113,8 +113,7 @@ namespace FamilyQuant
         };
 
         private static IEnumerable<(WithholdingLadderResult Rule, string Name)> Rules(WithholdingLadderResult result) =>
-            new[] { (result.WithoutMinimumLength, RuleName(null)), (result, RuleName(result.MinimumHomologyLength)) }
-                .Where(r => r.Item1 != null).Select(r => (r.Item1!, r.Item2));
+            RuleResults(result).Select(r => (r, r.RuleKey.Length > 0 ? r.RuleKey : RuleName(r.MinimumHomologyLength)));
 
         /// <summary>KO1-leak: the families whose leak to other families reaches <see cref="LeakDetailFloor"/> at a step under
         /// either homology rule, largest leak first.</summary>
