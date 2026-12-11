@@ -115,9 +115,12 @@ namespace FamilyQuant.Homology
         public SharedDomainAttributionOptions? SharedDomainAttribution { get; set; }
         internal SharedDomainAttributionContext? SharedDomainContext { get; set; }
         /// <summary>D154: optional evidence at hit acceptance, before target-decoy competition
-        /// and best-score/top-hit cuts. Null preserves legacy behavior; calibration is pending.</summary>
+        /// and best-score/top-hit cuts. Null preserves legacy behavior.</summary>
         [JsonIgnore(Condition = JsonIgnoreCondition.WhenWritingNull)]
         public HomologyShortWindowEvidenceOptions? ShortWindowEvidence { get; set; }
+        /// <summary>The measured credit's source route. Identified rescue can use de novo experimental
+        /// gates while still being an identified credit for Rule B's recorded scope.</summary>
+        public HomologyQueryRole CreditRoute { get; set; } = HomologyQueryRole.DeNovo;
 
         /// <summary>A copy, so a search cannot be perturbed by a caller mutating the options while it
         /// runs.</summary>
@@ -139,6 +142,7 @@ namespace FamilyQuant.Homology
                 SharedDomainAttribution = SharedDomainAttribution is { } domainRule ? domainRule with { } : null,
                 SharedDomainContext = SharedDomainContext,
                 ShortWindowEvidence = ShortWindowEvidence?.Clone(),
+                CreditRoute = CreditRoute,
             };
         }
 
@@ -184,6 +188,7 @@ namespace FamilyQuant.Homology
                     "MinimumHomologyLength must be at least 1, was " + minimum.ToString(CultureInfo.InvariantCulture) + ".");
             }
             ShortWindowEvidence?.Validate();
+            if (!Enum.IsDefined(CreditRoute)) throw new ArgumentOutOfRangeException(nameof(CreditRoute));
             Science?.Validate();
             SharedDomainAttribution?.Validate();
         }

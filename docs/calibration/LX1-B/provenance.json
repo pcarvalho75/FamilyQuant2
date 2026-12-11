@@ -1,4 +1,6 @@
 {
+  "Scope": 0,
+  "AppliedScope": 0,
   "Decision": "D154",
   "Source": "D154 approved reviewed public known-answer source; family annotations and taxonomy from UniProt; tryptic 7-25 residues, at most one missed cleavage",
   "Release": "2026_04",

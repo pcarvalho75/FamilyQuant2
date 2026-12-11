@@ -216,7 +216,7 @@ namespace FamilyQuant.Homology
                 foreach (GateHit gate in passed)
                     if (gate.ExactOffset >= 0 && IsDecoy(gate.ProteinIndex) == decoyWins)
                         AddHit(gate, gate.ExactOffset, maximumScore);
-                if (options.ShortWindowEvidence is { } exactRule) hits.RemoveAll(h => !exactRule.Accepts(peptide, h));
+                if (options.ShortWindowEvidence is { } exactRule && exactRule.AppliesTo(options.CreditRoute)) hits.RemoveAll(h => !exactRule.Accepts(peptide, h));
             }
             else
             {
@@ -282,7 +282,8 @@ namespace FamilyQuant.Homology
         internal static List<HomologyHit> AcceptAndCompete(string peptide, IEnumerable<HomologyHit> candidates,
             HomologyOptions options, out bool decoysSuppressed, out bool targetsSuppressed)
         {
-            var hits = candidates.Where(h => options.ShortWindowEvidence?.Accepts(peptide, h) != false).ToList();
+            var rule = options.ShortWindowEvidence;
+            var hits = candidates.Where(h => rule == null || !rule.AppliesTo(options.CreditRoute) || rule.Accepts(peptide, h)).ToList();
             decoysSuppressed = targetsSuppressed = false;
             if (hits.Any(h => !h.IsDecoy) && hits.Any(h => h.IsDecoy))
             {

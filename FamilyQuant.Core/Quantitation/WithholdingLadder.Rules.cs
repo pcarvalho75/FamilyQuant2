@@ -14,7 +14,7 @@ public static partial class WithholdingLadder
 {
     private static WithholdingLadderResult RunRuleSensitivity(IReadOnlyList<QuantRow> rows, QuantManifest manifest,
         FamilyClusterFile curation, WithholdingLadderPlan plan, OperationContext? operation, Action<string>? log,
-        IReadOnlyDictionary<int, string>? labels)
+        IReadOnlyDictionary<int, string>? labels, HomologyShortWindowEvidenceScope? scopeOverride)
     {
         var stored = HomologyDefaults.ForStoredMapping(manifest.FamilyMapping);
         int? recorded = stored.MinimumHomologyLength, deNovo = HomologyDefaults.StoredDeNovoMinimumLength(manifest);
@@ -26,10 +26,16 @@ public static partial class WithholdingLadder
         var domain = hr1.Clone(); domain.SharedDomainAttribution = new();
         var rules = new List<(string Key, HomologyOptions Options)> { ("old", old), ("HR1", hr1), ("HR1+A", domain) };
         var evidence = stored.ShortWindowEvidence?.Clone() ?? HomologyShortWindowEvidenceDefaults.Create();
+        var selectedScope = scopeOverride ?? stored.ShortWindowEvidence?.Scope ?? HomologyShortWindowEvidenceDefaults.DefaultScope;
+        if (!Enum.IsDefined(selectedScope)) throw new ArgumentOutOfRangeException(nameof(scopeOverride));
         if (evidence != null)
         {
-            var combined = domain.Clone(); combined.ShortWindowEvidence = evidence;
-            rules.Add(("HR1+A+B", combined));
+            foreach (bool withA in new[] { false, true })
+                foreach (var scope in new[] { HomologyShortWindowEvidenceScope.IdentifiedOnly, HomologyShortWindowEvidenceScope.AllRoutes })
+                {
+                    var configured = (withA ? domain : hr1).Clone(); configured.ShortWindowEvidence = evidence.WithScope(scope);
+                    rules.Add((EvidenceRuleKey(withA, scope), configured));
+                }
         }
         var results = new List<WithholdingLadderResult>();
         foreach (var rule in rules)
@@ -45,10 +51,13 @@ public static partial class WithholdingLadder
         }
         var pfam = FamilyPfam(curation, results);
         foreach (var result in results) result.FamilyPfam = pfam;
-        var primary = results[^1];
+        var primary = evidence == null ? results[^1] : results.Single(r => r.RuleKey == EvidenceRuleKey(true, selectedScope));
         primary.RuleRuns = results; primary.WithoutMinimumLength = results[0];
         return primary;
     }
+
+    public static string EvidenceRuleKey(bool withA, HomologyShortWindowEvidenceScope scope) =>
+        (withA ? "HR1+A+B " : "HR1+B ") + HomologyShortWindowEvidenceScopes.Label(scope);
 
     public static IReadOnlyList<WithholdingLadderResult> RuleResults(WithholdingLadderResult result) => result.RuleRuns.Count > 0
         ? result.RuleRuns : new[] { result.WithoutMinimumLength, result }.Where(r => r != null).Select(r => r!).ToArray();
@@ -60,7 +69,8 @@ public static partial class WithholdingLadder
 
     public static string ShortEvidenceCaption(WithholdingLadderResult result) => result.AppliedOptions?.ShortWindowEvidence is { } rule
         ? rule.Method + ". Calibration source: " + (rule.Calibration is { } calibration
-            ? calibration.Source + "; " + calibration.PeptideUnit + "; input SHA-256 " + calibration.InputSha256
+            ? calibration.Source + "; " + calibration.PeptideUnit + "; measured calibration scope "
+                + HomologyShortWindowEvidenceScopes.Label(calibration.Scope) + "; input SHA-256 " + calibration.InputSha256
             : "not recorded for this explicitly configured rule") + "."
         : "D154 Rule B is off for this rule set; no unrecorded or pending minimum is substituted.";
 

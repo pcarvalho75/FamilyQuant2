@@ -1,6 +1,6 @@
 # Homology attribution guards (LX1)
 
-D154 fixes the general rules before diagnosis of any manuscript benchmark leak. Rule A is applied at family attribution; Rule B is owned by the separate LX1-B lane at hit acceptance. Exact I/L-folded containment is exempt. A retained exact relative also protects the query from Rule A when another retained relative is matched only by homology. This branch contains A, B hit-acceptance/provenance/cache mechanisms, controlled studies and D158. The production B minimum is still explicitly pending/off until its independent calibration is frozen; an explicitly configured B is supported in all four sensitivity cases.
+D154 fixes the general rules before diagnosis of any manuscript benchmark leak. Rule A is applied at family attribution; Rule B is owned by the separate LX1-B lane at hit acceptance. Exact I/L-folded containment is exempt. A retained exact relative also protects the query from Rule A when another retained relative is matched only by homology. This branch contains A, B hit-acceptance/provenance/cache mechanisms, controlled studies and D158. Rule B is frozen at I/L-folded aligned-window identity >= 0.89 through ten residues, selected on the approved reviewed Swiss-Prot 2026_04 genus-withholding calibration. New Compute records both rules; legacy mappings with absent fields keep them off. The seven sensitivity cases are old, HR1, HR1+A, HR1+B identified-only, HR1+B all-routes, HR1+A+B identified-only and HR1+A+B all-routes.
 
 ## Rule A and its evidence
 
@@ -11,6 +11,12 @@ The parsed `ProteinPositionEvidence`/`PfamDomainPosition` models and shared incl
 The current UniProt request stores Pfam cross-references and processing features, not Pfam coordinate instances. InterPro/Pfam coordinates already retain `Positions.DomainSource` with provider, release, UTC retrieval time and endpoint/reply hashes. Each response now also retains its reported release (when present) and retrieval time. Absent release headers use dated endpoint receipts, never an invented release. Two differing reported releases still refuse the atomic fetch. No position fetch is performed by the stored-project rule study.
 
 Mapping provenance records the A version, fixed 0.5 threshold, coverage/source summaries and the full-curation domain-context SHA-256. Older projects omit those fields and remain off. A changed domain context cannot silently reuse old family studies. Compact protein hits remain reusable across regrouping because A is evaluated at the family join; cache keys separate enabled and legacy rule options.
+
+## Recorded Rule B scope
+
+`HomologyShortWindowEvidenceDefaults.DefaultScope` is the single new-Compute policy constant; it remains `AllRoutes`. `IdentifiedOnly` gates identified homology credits, including post-withholding rescue, while de novo keeps its own gates. The source credit route is independent of experimental `Science.QueryRole`: an identified rescue can use de novo experimental settings and still be an identified credit. Both applied and measured-calibration scopes are retained in the calibration receipt; the original curve is not relabelled as a new measurement. Absent B stays OFF. An older B record without scope retains its historical AllRoutes meaning even if the new-Compute default changes later.
+
+For `--quantify-screen-run`, add `"ShortWindowEvidenceScope": "IdentifiedOnly"` or `"AllRoutes"` to compute.json. The ladder accepts `--short-window-evidence-scope IdentifiedOnly` or `AllRoutes`; it retains all seven controls and selects that scope as its primary result. Without an override it follows recorded B scope, else the named default. The native full-database comparison reports both scopes on the same fixed measurements.
 
 ## Stored-project study
 
@@ -23,10 +29,28 @@ The first command reads a byte-identical project copy and writes full-database p
 
 D158 routes the stored-world analysis first-pass fallback, project-to-world convenience API, project-to-figure export and Results without supplied attribution through `HomologyDefaults.ForStoredMapping`. World first-pass APIs accept a manifest; selected-project B4/B10 callers forward it. Null/legacy mapping retains the old behavior. Successful normal Compute supplies and reuses its current first-pass attribution; its world fallback normally does not run. Reopening Results without an in-memory attribution does use that fallback. Programmatic figures use `SaveFromProject`; the live screen's Save consumes its prepared Data/Families. The raw-rows world API is a convenience/study route.
 
-The native full-database study exports cumulative changes against HR1 in `homology_rule_counts.csv` and incremental HR1-to-A and A-to-B changes in `homology_rule_step_changes.csv`. KO1 exports every named rule's full-database measured-signal shares against HR1 in `rule_full_database_by_rule.csv`; its original `rule_full_database.csv` explicitly labels the old and primary rules. Captions use the actual rule keys and each rule's own family-unique full-database denominator.
+The native full-database study exports cumulative changes against HR1 in `homology_rule_counts.csv` and incremental HR1-to-A, HR1-to-B, A-to-combined and B-to-combined changes under both scopes in `homology_rule_step_changes.csv`. KO1 exports every named rule's full-database measured-signal shares against HR1 in `rule_full_database_by_rule.csv`; its original `rule_full_database.csv` explicitly labels the old and primary rules. Captions use the actual rule keys and each rule's own family-unique full-database denominator.
 
-## Validation so far
+Full calibration curves are row tables in `rule_calibration_curve.csv` and the workbook, with source receipts and scope in `rule_calibration_sources.csv` and detailed family/route counts in `rule_calibration_details.csv`. Bounded `parameters_json` references these complete outputs rather than placing the entire calibration record in one Excel cell. The original unabridged mapping options also remain in summary JSON.
 
-The A fixture first ran at 5 passed, 4 failed, 0 skipped. Core A then passed 14 checks, adding fragments, separate instances, cache separation and regrouped ownership. Provenance/reopen/stale-domain guards passed, as did explicit native study and rescue fixtures. D158's four real API paths first failed (22/4/0 aggregate), then passed (26/0/0). Print-size, preserved-color and scale-value figure checks were added; native SVG/PNG/PDF render is inspected. Release builds have 0 warnings.
+## Validation
 
-The allowed repository default project is `C:/Users/paulo/Desktop/FamilyQuant/BrProt_Talk/all+DeepNovo/scientific_results.fqproj`. The initial native HR1-to-A study made 0 representative moves and changed no full-database family share (largest change 0 percentage points). All 8,866 retained homology query/target opportunities, spanning 125 distinct targets, lacked usable stored domain coordinates, so A did not fire. Outputs and input/core SHA-256 receipts are under `C:/Users/paulo/AppData/Local/Temp/fq2/FQLoo/LX1-repo-A-0a061573df04417880cb865dd2382363`. This A-only check does not predict B or the collaborator benchmark. The B mechanism and combined configured-rule figures/provenance are integrated; the frozen B value/curve, combined production default and final combined repository-project check remain before READY LX1.
+The first A fixture failed 5/4/0, D158's four recorded-option paths failed 22/4/0, and the retained-exact mixed-target regression failed 36/1/0 before their corresponding fixes. Current focused checks pass: LX1 48, B 36, KO1 57 and the real compute.json command 6. Cache/reopen, search equivalence, Compute, LO1, position provenance, world, format, rule-guard and inventory checks also pass. Release builds have zero warnings/errors. The unrelated inherited wording guard remains 169/1/0 at PeptideSharingStudy.cs:23 and PeptideSharingPublication.cs:290.
+
+The allowed repository project is C:/Users/paulo/Desktop/FamilyQuant/BrProt_Talk/all+DeepNovo/scientific_results.fqproj, SHA-256 fa9b624c929f421a7d6619bdab9d753600a81e8d97412d10f37b4f6388b39b49. It has no recorded FamilyMapping. The native HR1 control therefore states identity 0.8, minimum 7 and experimental science OFF. It compares fixed stored measurements and the current family list on a byte-identical copy; no RAW or position lookup is performed.
+
+| Native rule | Changed representative family sets | Became unattributed | Largest absolute per-run family-share change |
+| --- | ---: | ---: | ---: |
+| HR1+A | 0 | 0 | 0 pp |
+| HR1+B identified-only | 0 | 0 | 0 pp |
+| HR1+B all-routes | 728 | 716 | 0.864024048 pp |
+| HR1+A+B identified-only | 0 | 0 | 0 pp |
+| HR1+A+B all-routes | 728 | 716 | 0.864024048 pp |
+
+The largest all-routes change is family 62 in run 20220624_Bjararaca_1ug_3step-240min_03: 25.998847342% to 25.134823294% of the identical measured envelope base, -0.864024048 percentage points. The representatives becoming unattributed carry 24813041760.900013 envelope signal. These are family-set and attribution-state counts; the table does not equate every candidate-set change with a lost singleton-family credit.
+
+A had no effect because all 8256 retained homology query/target opportunities, spanning 118 distinct targets, lacked usable source-verified Pfam coordinates. The all-routes B hit filter leaves 7034 such opportunities and 103 targets. Missing coordinates are counted rather than invented. Earlier exploratory A-only receipts used the pre-exact-query exemption and remain historical receipts, not the final coverage count.
+
+Final native outputs, full per-run shares, incremental comparisons, workbook and source/binary hashes are under C:/Users/paulo/AppData/Local/Temp/fq2/FQLoo/LX1-final-scope-study. The program verifies both input and working-copy bytes remain unchanged. This repository project has a different archive hash from the separate B-lane share comparison, so those two numerical readouts must not be treated as the same input. This check does not assert benchmark acceptance; the desk runs that separately.
+
+The frozen B form is ShortWindowIdentity >=0.89 through ten residues. The complete independent calibration curve is docs/calibration/LX1-B/curve.csv (420 rows, both populations); split identity and PAM curves, source, exclusions and receipts are retained beside it. In the homology-needed population, the selected point recovers 12780/70951 with 120 wrong credits: 0.930232558% wrong/(same+wrong), 18.012431114% same-family recovery. The 0.88 floor fails the accepted-error target; the best feasible PAM/residue floor 8.5 recovers only four. No benchmark data selected the threshold.

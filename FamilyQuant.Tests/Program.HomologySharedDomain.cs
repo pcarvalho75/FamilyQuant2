@@ -161,11 +161,17 @@ internal static partial class Program
         Check("LX1 native rule counts separate A's shared moves from B's subsequent loss of those credits",
             transitionStudy.Transitions is [
                 { BeforeRule: "HR1", AfterRule: "HR1+A", MovedToSharedRepresentatives: 2, MovedToSharedSignal: 150, BecameUnattributedRepresentatives: 0 },
-                { BeforeRule: "HR1+A", AfterRule: "HR1+A+B", RepresentativesChanged: 2, MovedToSharedRepresentatives: 0, BecameUnattributedRepresentatives: 2, BecameUnattributedSignal: 150 }]
+                { BeforeRule: "HR1", AfterRule: "HR1+B identified-only", RepresentativesChanged: 1, BecameUnattributedRepresentatives: 1, BecameUnattributedSignal: 100 },
+                { BeforeRule: "HR1", AfterRule: "HR1+B all-routes", RepresentativesChanged: 2, BecameUnattributedRepresentatives: 2, BecameUnattributedSignal: 150 },
+                { BeforeRule: "HR1+A", AfterRule: "HR1+A+B identified-only", RepresentativesChanged: 1, BecameUnattributedRepresentatives: 1, BecameUnattributedSignal: 100 },
+                { BeforeRule: "HR1+A", AfterRule: "HR1+A+B all-routes", RepresentativesChanged: 2, MovedToSharedRepresentatives: 0, BecameUnattributedRepresentatives: 2, BecameUnattributedSignal: 150 },
+                { BeforeRule: "HR1+B identified-only", AfterRule: "HR1+A+B identified-only", MovedToSharedRepresentatives: 1, MovedToSharedSignal: 50 },
+                { BeforeRule: "HR1+B all-routes", AfterRule: "HR1+A+B all-routes", RepresentativesChanged: 0 }]
             && HomologyRuleStudy.Tables(transitionStudy).Any(t => t.FileName == "homology_rule_step_changes.csv"));
         var combinedManifest = new QuantManifest { FamilyMapping = FamilyEnvelopeQuant.ProvenanceForScience(withheld, .8, null, 7, configuredB) };
         var combinedLadder = WithholdingLadder.Run(rows.Take(1).ToArray(), combinedManifest, withheld, plan);
-        Check("LX1 combined study runs old, HR1, A control and A+B with an explicit evidence rule", new[] { "old", "HR1", "HR1+A", "HR1+A+B" }
+        string[] sevenRules = { "old", "HR1", "HR1+A", "HR1+B identified-only", "HR1+B all-routes", "HR1+A+B identified-only", "HR1+A+B all-routes" };
+        Check("LX1 combined study runs all seven rule and scope controls", sevenRules
             .All(rule => WithholdingLadder.RuleResults(combinedLadder).Any(r => r.RuleKey == rule))
             && combinedLadder.Leak.Single(c => c.Step == 1 && c.FromFamily == 1 && c.To == WithholdingDestination.Unattributed).Signal == 100);
         var both = FamilyEnvelopeQuant.ProvenanceForScience(file, .8, null, 7, configuredB, enabled.SharedDomainAttribution, shared.SharedDomainAudit)!;
@@ -179,7 +185,28 @@ internal static partial class Program
         Check("LX1 captions and full-database tables distinguish all named rules and state B's actual minimum",
             combinedCaption.Contains("HR1+A+B", StringComparison.Ordinal) && combinedCaption.Contains("Rule B", StringComparison.Ordinal)
             && combinedCaption.Contains("0.95", StringComparison.Ordinal) && combinedCaption.Contains("50%", StringComparison.Ordinal)
-            && new[] { "old", "HR1", "HR1+A", "HR1+A+B" }.All(rule => fullByRule.Rows.Any(r => r[0] == "HR1" && r[1] == rule)));
+            && sevenRules.All(rule => fullByRule.Rows.Any(r => r[0] == "HR1" && r[1] == rule)));
+        var strongBManifest = new QuantManifest { FamilyMapping = FamilyEnvelopeQuant.ProvenanceForScience(withheld, .8, null, 7,
+            new HomologyShortWindowEvidenceOptions { Form = HomologyShortWindowEvidenceForm.ShortWindowIdentity, Minimum = .89 }) };
+        var isolatedRules = WithholdingLadder.RuleResults(WithholdingLadder.Run(rows.Take(1).ToArray(), strongBManifest, withheld, plan));
+        var bOnly = isolatedRules.Single(r => r.RuleKey == "HR1+B all-routes");
+        Check("LX1 the B-only control keeps strong homology without silently applying A's shared-domain attribution",
+            bOnly.AppliedOptions?.SharedDomainAttribution == null
+            && bOnly.Leak.Single(c => c.Step == 1 && c.FromFamily == 1 && c.ToFamily == 2).Signal == 100
+            && isolatedRules.Single(r => r.RuleKey == "HR1+A+B all-routes").Leak
+                .Single(c => c.Step == 1 && c.FromFamily == 1 && c.To == WithholdingDestination.Shared).Signal == 100);
+        var identifiedRescue = WithholdingLadder.RuleResults(combinedLadder).Single(r => r.RuleKey == "HR1+B identified-only");
+        Check("LX1 identified-only B still gates the identified rescue that uses de novo experimental search settings",
+            identifiedRescue.Leak.Single(c => c.Step == 1 && c.FromFamily == 1 && c.To == WithholdingDestination.Unattributed).Signal == 100);
+        var selectedScope = WithholdingLadder.Run(rows.Take(1).ToArray(), combinedManifest, withheld, plan,
+            shortWindowEvidenceScope: HomologyShortWindowEvidenceScope.IdentifiedOnly);
+        Check("LX1 a ladder scope override selects its named primary while preserving all seven controls",
+            selectedScope.RuleKey == "HR1+A+B identified-only" && WithholdingLadder.RuleResults(selectedScope).Count == 7);
+        var frozenTables = WithholdingLadder.Tables(ladder);
+        Check("LX1 frozen calibration exports complete curve rows and provenance without overflowing workbook cells",
+            frozenTables.Single(t => t.FileName == "rule_calibration_curve.csv").Rows.Count == 4 * HomologyShortWindowEvidenceDefaults.Create()!.Calibration!.Curve.Count
+            && frozenTables.All(t => t.Rows.All(row => row.All(cell => cell.Length <= 32767)))
+            && WithholdingLadder.Workbook(ladder).Length > 0);
         var kqDatabase = HomologyDatabase.Build(new[] { ("target", "TTTACDEQGHLMNTTT") });
         var kq = new HomologyOptions { KQEquivalent = true, ShortWindowEvidence = new()
             { Form = HomologyShortWindowEvidenceForm.ShortWindowIdentity, Minimum = 1 } };
@@ -209,6 +236,48 @@ internal static partial class Program
             WithholdingLadder.RuleComparisonCaption(hr1, aOnly, 1).Contains("50%", StringComparison.Ordinal)
             && WithholdingLadder.RuleComparisonCaption(hr1, aOnly, 1).Contains("fixture-release", StringComparison.Ordinal));
         HomologyStoredFallbackTests(workDir, rows.ToList());
+        HomologyEvidenceScopeTests(workDir, file, rows);
+    }
+
+    private static void HomologyEvidenceScopeTests(string folder, FamilyClusterFile file, QuantRow[] rows)
+    {
+        var rule = new HomologyShortWindowEvidenceOptions { Form = HomologyShortWindowEvidenceForm.ShortWindowIdentity, Minimum = .95,
+            Scope = HomologyShortWindowEvidenceScope.IdentifiedOnly };
+        var options = new HomologyOptions { MinimumHomologyLength = 7, ShortWindowEvidence = rule };
+        var identified = FamilyEnvelopeQuant.BuildAttributionFromCuration(rows, file, options);
+        var allOptions = options.Clone(); allOptions.ShortWindowEvidence = rule.WithScope(HomologyShortWindowEvidenceScope.AllRoutes);
+        var all = FamilyEnvelopeQuant.BuildAttributionFromCuration(rows, file, allOptions);
+        Check("LX1 identified-only scope changes identified credit and leaves de novo gates unchanged",
+            identified.IdentifiedBySequence[LxQuery].Count == 0 && identified.DeNovoBySequence[LxQuery].SequenceEqual(new[] { 1 })
+            && all.IdentifiedBySequence[LxQuery].Count == 0 && all.DeNovoBySequence[LxQuery].Count == 0);
+        var database = HomologyDatabase.Build(file.MyExtendedFastaItems.Select(p => (p.SequenceIdentifier, p.Sequence)));
+        var rescue = options.Clone(); rescue.CreditRoute = HomologyQueryRole.Identified;
+        rescue.Science = new() { QueryRole = HomologyQueryRole.DeNovo, ScoreTier = new() { Enabled = true, MaximumPamScoreDrop = 0 } };
+        Check("LX1 core acceptance distinguishes credit source from the experimental gate role",
+            HomologySearch.Search(new[] { LxQuery }, database, options).Single().Hits.Count > 0
+            && HomologySearch.Search(new[] { LxQuery }, database, rescue).Single().Hits.Count == 0);
+        string cache = Path.Combine(folder, "scope-cache-" + Guid.NewGuid().ToString("N")); var states = new List<bool>();
+        CurationHomologyCache.GetOrSearch(rows, file, cache, options, progress: states.Add);
+        CurationHomologyCache.GetOrSearch(rows, file, cache, allOptions, progress: states.Add);
+        CurationHomologyCache.GetOrSearch(rows, file, cache, options, progress: states.Add);
+        Check("LX1 scope separates stored hit caches", states.SequenceEqual(new[] { false, false, true }) && Directory.GetFiles(cache, "*.fqhits").Length == 2);
+        var recorded = HomologyShortWindowEvidenceDefaults.Create()!.WithScope(HomologyShortWindowEvidenceScope.IdentifiedOnly);
+        var manifest = new QuantManifest { FamilyMapping = FamilyEnvelopeQuant.ProvenanceForScience(file, .8, null, 7, recorded) };
+        string project = Path.Combine(folder, "scope-" + Guid.NewGuid().ToString("N") + ".fqproj");
+        ProjectStore.WriteFqproj(project, file, rows, manifest);
+        var restored = ProjectStore.ReadFqproj(project).manifest.FamilyMapping!;
+        Check("LX1 project provenance preserves applied scope and the independently measured calibration scope",
+            HomologyDefaults.ForStoredMapping(restored).ShortWindowEvidence is
+                { Scope: HomologyShortWindowEvidenceScope.IdentifiedOnly, Calibration.Scope: HomologyShortWindowEvidenceScope.AllRoutes,
+                    Calibration.AppliedScope: HomologyShortWindowEvidenceScope.IdentifiedOnly }
+            && restored.Method.Contains("identified-only", StringComparison.Ordinal));
+        var historical = JsonSerializer.Deserialize<HomologyShortWindowEvidenceOptions>("{\"Form\":1,\"Minimum\":0.95}")!;
+        Check("LX1 legacy without B stays off and historical B without scope retains its original all-routes meaning",
+            HomologyDefaults.ForStoredMapping(new FamilyMappingProvenance()).ShortWindowEvidence == null
+            && historical.Scope == HomologyShortWindowEvidenceScope.AllRoutes);
+        Check("LX1 new Compute follows the one named all-routes scope default",
+            HomologyShortWindowEvidenceDefaults.DefaultScope == HomologyShortWindowEvidenceScope.AllRoutes
+            && HomologyDefaults.ForNewCompute().ShortWindowEvidence?.Scope == HomologyShortWindowEvidenceDefaults.DefaultScope);
     }
 
     private static void HomologyStoredFallbackTests(string workDir, List<QuantRow> rows)

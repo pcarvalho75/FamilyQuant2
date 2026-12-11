@@ -258,7 +258,8 @@ namespace FamilyQuant
         /// <param name="labels">Family display names by User ID (for example the report's), or null for the family names.</param>
         public static WithholdingLadderResult Run(IReadOnlyList<QuantRow> rows, QuantManifest manifest,
             FamilyClusterFile curation, WithholdingLadderPlan plan, OperationContext? operation = null,
-            Action<string>? log = null, IReadOnlyDictionary<int, string>? labels = null)
+            Action<string>? log = null, IReadOnlyDictionary<int, string>? labels = null,
+            Homology.HomologyShortWindowEvidenceScope? shortWindowEvidenceScope = null)
         {
             ArgumentNullException.ThrowIfNull(rows);
             ArgumentNullException.ThrowIfNull(manifest);
@@ -267,7 +268,7 @@ namespace FamilyQuant
             if (plan.Steps.Count == 0 || plan.Steps[0].WithheldIdentifiers.Count != 0)
                 throw new ArgumentException("A ladder starts with the full database.", nameof(plan));
 
-            return RunRuleSensitivity(rows, manifest, curation, plan, operation, log, labels);
+            return RunRuleSensitivity(rows, manifest, curation, plan, operation, log, labels, shortWindowEvidenceScope);
         }
 
         /// <summary>The Pfam accessions of every family a leak readout names: the union of LO1's per-protein domain list
@@ -403,9 +404,11 @@ namespace FamilyQuant
                 leak.Signal += peptide.EnvelopeSum;
             }
             if (groups.Count > 0 && mapping.Hits?.Database is Homology.HomologyDatabase database && mapping.Targets is { } targets)
-                foreach (var byOptions in groups.GroupBy(g => g.Key.Route is WithholdingRoute.IdentifiedContained or WithholdingRoute.IdentifiedNotContained))
+                foreach (var byOptions in groups.GroupBy(g => (Kept: g.Key.Route is WithholdingRoute.IdentifiedContained or WithholdingRoute.IdentifiedNotContained,
+                    Identified: g.Key.Route != WithholdingRoute.DeNovo)))
                 {
-                    Homology.HomologyOptions options = byOptions.Key ? mapping.Hits.IdentifiedOptions : mapping.Hits.EffectiveOptions;
+                    Homology.HomologyOptions options = (byOptions.Key.Kept ? mapping.Hits.IdentifiedOptions : mapping.Hits.EffectiveOptions).Clone();
+                    options.CreditRoute = byOptions.Key.Identified ? Homology.HomologyQueryRole.Identified : Homology.HomologyQueryRole.DeNovo;
                     List<string> keys = byOptions.Select(g => g.Key.Key).Distinct(StringComparer.Ordinal).OrderBy(k => k, StringComparer.Ordinal).ToList();
                     var found = new Dictionary<string, Homology.HomologyResult>(StringComparer.Ordinal);
                     foreach (Homology.HomologyResult r in Homology.HomologySearch.Search(keys, database, options, operation, progressStage: "ladder-leak"))
@@ -491,13 +494,17 @@ namespace FamilyQuant
                 foreach ((string key, int[] proteins) in hits.DeNovo) mapping.DeNovoTargets[key] = Targets(proteins);
 
             if (lost.Count > 0)
-                foreach (Homology.HomologyResult r in Homology.HomologySearch.Search(lost, hits.Database, hits.EffectiveOptions, operation,
+            {
+                var rescueOptions = hits.EffectiveOptions.Clone();
+                rescueOptions.CreditRoute = Homology.HomologyQueryRole.Identified;
+                foreach (Homology.HomologyResult r in Homology.HomologySearch.Search(lost, hits.Database, rescueOptions, operation,
                     progressStage: progress + "-homology", progressLabel: "Identified peptides searched by homology", progressBatchSize: 128))
                 {
                     string key = r.IsRejected ? r.Peptide : r.NormalizedPeptide;
-                    mapping.Identified[key] = FamilyEnvelopeQuant.FamiliesForRescue(r, targets, hits.EffectiveOptions, domainAudit);
+                    mapping.Identified[key] = FamilyEnvelopeQuant.FamiliesForRescue(r, targets, rescueOptions, domainAudit);
                     mapping.Homology.Add(key);
                 }
+            }
 
             if (domainAudit != null) mapping.SharedDomainAudit = domainAudit.Build();
             mapping.Counts.IdentifiedSequences = hits.Identified.Count;

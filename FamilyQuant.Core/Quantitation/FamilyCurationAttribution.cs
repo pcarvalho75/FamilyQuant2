@@ -57,9 +57,11 @@ namespace FamilyQuant
             // and every other caller of it, are unchanged.
             Homology.HomologyOptions effective = (options ?? new Homology.HomologyOptions()).Clone();
             effective.TopHitsPerPeptide = int.MaxValue;
+            effective.CreditRoute = Homology.HomologyQueryRole.DeNovo;
             if (effective.Science != null) effective.Science.QueryRole = Homology.HomologyQueryRole.DeNovo;
             Homology.HomologyOptions identifiedOptions = effective.Clone();
             identifiedOptions.BestScoreOnly = identifiedBestScoreOnly;
+            identifiedOptions.CreditRoute = Homology.HomologyQueryRole.Identified;
             if (identifiedOptions.Science != null) identifiedOptions.Science.QueryRole = Homology.HomologyQueryRole.Identified;
             var hits = new CurationHomologyHits
             {

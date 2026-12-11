@@ -47,7 +47,12 @@ public static class HomologyRuleStudy
         var evidence = manifest.FamilyMapping?.ShortWindowEvidence?.Clone() ?? HomologyShortWindowEvidenceDefaults.Create();
         if (evidence != null)
         {
-            var guarded = combined.Clone(); guarded.ShortWindowEvidence = evidence; options.Add(("HR1+A+B", guarded));
+            foreach (bool withA in new[] { false, true })
+                foreach (var scope in new[] { HomologyShortWindowEvidenceScope.IdentifiedOnly, HomologyShortWindowEvidenceScope.AllRoutes })
+                {
+                    var configured = (withA ? combined : baseline).Clone(); configured.ShortWindowEvidence = evidence.WithScope(scope);
+                    options.Add((WithholdingLadder.EvidenceRuleKey(withA, scope), configured));
+                }
         }
         var prepared = FamilyEnvelopeQuant.PreparePeptides(rows);
         var names = FamilyNaming.Names(file.MyExtendedFastaItems.Where(p => !SequenceLabels.IsDecoy(p.SequenceIdentifier)));
@@ -58,7 +63,7 @@ public static class HomologyRuleStudy
             var attribution = FamilyEnvelopeQuant.AttributeHits(hits, file);
             var peptides = FamilyEnvelopeQuant.AttributePeptides(prepared, attribution);
             return (rule.Name, rule.Options, Attribution: attribution, Peptides: peptides,
-                Shares: FamilyCompositionStudy.BuildRunShares(peptides, manifest.PerRunTic.Keys));
+                Shares: FamilyCompositionStudy.BuildRunShares(peptides, manifest.PerRunTic.Keys, SharedPeptidePolicy.FamilyUnique, manifest.PerRunTic));
         }).ToArray();
         var before = mapped[0];
         var reads = new List<HomologyRuleStudyRun>(); var shares = new List<HomologyRuleStudyShare>();
@@ -86,8 +91,12 @@ public static class HomologyRuleStudy
                         run.MeasuredSignal > 0 ? signalB / run.MeasuredSignal : null));
                 }
         }
-        var transitions = mapped.Zip(mapped.Skip(1), (a, b) =>
+        var comparisons = mapped.Length == 2 ? new[] { (Before: 0, After: 1) }
+            : new[] { (Before: 0, After: 1), (Before: 0, After: 2), (Before: 0, After: 3), (Before: 1, After: 4),
+                (Before: 1, After: 5), (Before: 2, After: 4), (Before: 3, After: 5) };
+        var transitions = comparisons.Select(pair =>
         {
+            var a = mapped[pair.Before]; var b = mapped[pair.After];
             var pairs = a.Peptides.Peptides.Zip(b.Peptides.Peptides).ToArray();
             var moved = pairs.Where(p => p.First.FamilyUserIds.Count == 1 && p.Second.FamilyUserIds.Count > 1).ToArray();
             var lost = pairs.Where(p => p.First.FamilyUserIds.Count > 0 && p.Second.FamilyUserIds.Count == 0).ToArray();

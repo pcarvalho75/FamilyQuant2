@@ -231,7 +231,8 @@ internal static partial class Program
             Sequence = p.Sequence, Charge = 2, EnvelopeSum = 100, IsotopeAreas = new[] { 100d } }).ToList();
         var plan = WithholdingLadder.Plan(ladderFile, 1001, input.Lineages);
         int genus = plan.Steps.Single(s => s.Rank == "genus").Index;
-        var ladderOld = WithholdingLadder.Run(ladderRows, new QuantManifest(), ladderFile, plan);
+        var baselineRules = WithholdingLadder.Run(ladderRows, new QuantManifest(), ladderFile, plan);
+        var ladderOld = WithholdingLadder.RuleResults(baselineRules).Single(r => r.RuleKey == "HR1");
         var ladderNew = WithholdingLadder.Run(ladderRows, new QuantManifest
             { FamilyMapping = FamilyEnvelopeQuant.ProvenanceForScience(ladderFile, .8, null, 7, identity) }, ladderFile, plan);
         Check("LX1-B the ladder search after withholding uses the recorded acceptance rule",
@@ -242,7 +243,7 @@ internal static partial class Program
             KoLeak(ladderOld, 0, 1, WithholdingDestination.Family(1), 0) == 1
             && KoLeak(ladderNew, 0, 1, WithholdingDestination.Family(1), 0) == 1);
         ShortWindowSourceTests();
-        var violations = new[] { "HomologyShortWindowEvidence.cs", "HomologyShortWindowEvidenceDefaults.cs", "ShortWindowCalibration.cs", "ShortWindowCalibrationSource.cs", "ShortWindowCalibrationSource.Approved.cs", "ShortWindowCalibrationSource.Replay.cs" }
+        var violations = new[] { "HomologyShortWindowEvidence.cs", "HomologyShortWindowEvidenceDefaults.cs", "HomologyShortWindowEvidenceScope.cs", "ShortWindowCalibration.cs", "ShortWindowCalibrationSource.cs", "ShortWindowCalibrationSource.Approved.cs", "ShortWindowCalibrationSource.Replay.cs" }
             .SelectMany(name => EvidenceRuleGuard.Violations(File.ReadAllText(Path.Combine(GoldenNumbers.FindRepository(), "FamilyQuant.Core", "Homology", name)), new[] { "alpha", "beta" })).ToArray();
         Check("LX1-B evidence rules contain no supplied family names, accessions or fixed biological scope", violations.Length == 0, string.Join(";", violations));
     }

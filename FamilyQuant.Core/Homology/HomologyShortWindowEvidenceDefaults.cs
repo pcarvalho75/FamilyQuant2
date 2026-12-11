@@ -13,6 +13,10 @@ public sealed record ShortWindowEvidenceCurveRecord(HomologyShortWindowEvidenceF
 /// taxon labels are data, never branches in the homology implementation.</summary>
 public sealed class ShortWindowEvidenceCalibrationRecord
 {
+    /// <summary>Scope used by the measured known-answer calibration, independent of a study's applied scope override.</summary>
+    public HomologyShortWindowEvidenceScope Scope { get; set; } = HomologyShortWindowEvidenceScope.AllRoutes;
+    /// <summary>The applied policy carried with this receipt. Null in historical records.</summary>
+    public HomologyShortWindowEvidenceScope? AppliedScope { get; set; }
     public string Decision { get; set; } = "D154";
     public string Source { get; set; } = string.Empty;
     public string Release { get; set; } = string.Empty;
@@ -42,7 +46,7 @@ public sealed class ShortWindowEvidenceCalibrationRecord
 
     public ShortWindowEvidenceCalibrationRecord Clone() => new()
     {
-        Decision = Decision, Source = Source, Release = Release, TaxonomyRelease = TaxonomyRelease, Query = Query,
+        Scope = Scope, AppliedScope = AppliedScope, Decision = Decision, Source = Source, Release = Release, TaxonomyRelease = TaxonomyRelease, Query = Query,
         RetrievedAtUtc = RetrievedAtUtc, InputSha256 = InputSha256, PeptideUnit = PeptideUnit,
         Rank = Rank, MinIdentity = MinIdentity, MinimumHomologyLength = MinimumHomologyLength,
         SelectionBasis = SelectionBasis, MaximumAcceptedWrongFraction = MaximumAcceptedWrongFraction,
@@ -57,6 +61,8 @@ public sealed class ShortWindowEvidenceCalibrationRecord
 
 public static class HomologyShortWindowEvidenceDefaults
 {
+    /// <summary>D154 default applied scope. Change only this constant if the desk changes the new-Compute default.</summary>
+    public const HomologyShortWindowEvidenceScope DefaultScope = HomologyShortWindowEvidenceScope.AllRoutes;
     /// <summary>D154, Swiss-Prot 2026_04: the approved union query is retained in
     /// docs/calibration/LX1-B/request.json (query SHA-256 5C7640DB08D0894D1215AB927E6EF51D8B22CDCBCC8D8E4B65DBA165A25A7B62).
     /// Genus withholding, unique-peptide means across source genera; selection on accepted
@@ -74,7 +80,7 @@ public static class HomologyShortWindowEvidenceDefaults
             ?? throw new InvalidDataException("The frozen homology calibration record is missing.");
         var record = JsonSerializer.Deserialize<ShortWindowEvidenceCalibrationRecord>(stream)
             ?? throw new InvalidDataException("The frozen homology calibration record is empty.");
-        if (record.Minimum != Minimum || record.Form != Form || record.Release != CalibrationRelease
+        if (record.Scope != HomologyShortWindowEvidenceScope.AllRoutes || record.Minimum != Minimum || record.Form != Form || record.Release != CalibrationRelease
             || record.InputSha256 != CalibrationInputSha256 || record.SelectionBasis != ShortWindowCalibration.SelectionBasis)
             throw new InvalidDataException("The homology rule disagrees with its frozen calibration record.");
         return record;
@@ -82,7 +88,8 @@ public static class HomologyShortWindowEvidenceDefaults
 
     public static HomologyShortWindowEvidenceOptions? Create()
     {
-        var rule = new HomologyShortWindowEvidenceOptions { Form = Form, Minimum = Minimum, Calibration = frozen.Value.Clone() };
+        var rule = new HomologyShortWindowEvidenceOptions { Form = Form, Minimum = Minimum, Scope = DefaultScope, Calibration = frozen.Value.Clone() };
+        rule.Calibration.AppliedScope = DefaultScope;
         rule.Validate();
         return rule;
     }

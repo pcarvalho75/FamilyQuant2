@@ -12,6 +12,15 @@ public static class HomologyLeakRulesHelp
         + "Fragments of one instance count together without filling their gaps; separate repeated instances are not pooled. "
         + "The check uses stored positions only after their source-sequence hash matches. Missing, unfetched or mismatched positions "
         + "do not trigger it and their counts are reported, both as query/target opportunities and distinct proteins, with per-family counts.\n\n"
+        + "New computations record Rule B in " + HomologyShortWindowEvidenceScopes.Label(HomologyShortWindowEvidenceDefaults.DefaultScope)
+        + " scope: at least " + HomologyShortWindowEvidenceDefaults.Minimum.ToString("R", CultureInfo.InvariantCulture)
+        + " I/L-folded identity in the reported aligned window for homology windows of ten residues or fewer. Exact containment stays exempt. "
+        + "This fixed minimum was selected by genus withholding on independently sourced reviewed UniProtKB/Swiss-Prot evidence, release "
+        + HomologyShortWindowEvidenceDefaults.CalibrationRelease + "; its full calibration record accompanies the mapping. "
+        + "The measured calibration error is specific to that known-answer panel and is not an error guarantee for another project.\n\n"
+        + "An identified-only scope applies Rule B to identified homology rescue while de novo keeps its own gates. "
+        + "The applied scope is saved with the mapping and calibration receipt; the scope of the original measured calibration remains separately recorded. "
+        + "Withholding sensitivity compares both scopes on the same stored measurements.\n\n"
         + "Pfam cross-references and domain coordinates are different evidence. Coordinates fetched from InterPro retain the provider, "
         + "reported release, UTC retrieval dates, endpoints and reply hashes. When the provider reports no release, no release is invented; "
         + "the dated endpoint receipts remain available. A project's recorded homology settings apply to identified rescue and de novo attribution. "

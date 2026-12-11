@@ -39,9 +39,21 @@ internal static partial class Program
     private static int RunWithholdingLadder(string[] args)
     {
         bool noFetch = args.Contains("--no-fetch", StringComparer.Ordinal);
-        string[] positional = args.Skip(1).Where(a => a != "--no-fetch").ToArray();
+        Homology.HomologyShortWindowEvidenceScope? evidenceScope = null;
+        var positionals = new List<string>();
+        for (int i = 1; i < args.Length; i++)
+        {
+            if (args[i] == "--no-fetch") continue;
+            if (args[i] == "--short-window-evidence-scope")
+            {
+                if (evidenceScope != null || ++i >= args.Length) throw new ArgumentException("Supply one ShortWindowEvidenceScope value.");
+                evidenceScope = Homology.HomologyShortWindowEvidenceScopes.Parse(args[i]);
+            }
+            else positionals.Add(args[i]);
+        }
+        string[] positional = positionals.ToArray();
         if (positional.Length != 3 || !int.TryParse(positional[1], NumberStyles.None, CultureInfo.InvariantCulture, out int taxon) || taxon <= 0)
-            throw new ArgumentException("--withholding-ladder <project.fqproj> <taxon-id> <new-output-directory> [--no-fetch]");
+            throw new ArgumentException("--withholding-ladder <project.fqproj> <taxon-id> <new-output-directory> [--no-fetch] [--short-window-evidence-scope AllRoutes|IdentifiedOnly]");
         string project = Path.GetFullPath(positional[0]);
         string output = Path.GetFullPath(positional[2]);
         if (Directory.Exists(output) || File.Exists(output)) throw new IOException("Use a new output directory.");
@@ -88,7 +100,8 @@ internal static partial class Program
         }
 
         WithholdingLadderPlan plan = WithholdingLadder.Plan(curation, taxon, lineages, unavailable);
-        WithholdingLadderResult result = WithholdingLadder.Run(rows, manifest, curation, plan, log: Console.WriteLine, labels: labels);
+        WithholdingLadderResult result = WithholdingLadder.Run(rows, manifest, curation, plan, log: Console.WriteLine, labels: labels,
+            shortWindowEvidenceScope: evidenceScope);
 
         // Colours are assigned once from the full-database headline and kept in the project; a family the headline does
         // not rank takes the next colours in this ladder's full-database order.
@@ -153,6 +166,7 @@ internal static partial class Program
             plan.UsedFallback, plan.Notes, Labels = basisNote, ColoursStoredInCopy = coloured, FigureFamilies = units.Basis,
             FigureUnits = units.Units.Select(u => u.Abbreviation + " (" + u.Members.Count.ToString(CultureInfo.InvariantCulture) + ")").ToArray(), FigureNotes = units.Skipped, OtherFamilies = units.Others.Count, result.Method, result.IdentityThreshold,
             Runs = result.Runs.Count, Families = result.Families.Count,
+            result.RuleKey, SelectedShortWindowEvidenceScope = result.AppliedOptions?.ShortWindowEvidence?.Scope.ToString(),
             Steps = plan.Steps, result.Counts, FullStepAgainstStoredRunShares = storedShares,
             result.MinimumHomologyLength, result.MinimumHomologyLengthSource, FullStepWithoutMinimumAgainstStoredRunShares = storedWithout,
             RuleSets = WithholdingLadder.RuleResults(result).Select(r => new { r.RuleKey, r.AppliedOptions, r.DomainCoverage }),
@@ -419,7 +433,10 @@ internal static partial class Program
             Withheld(3) == "sp|KA0001|A1 sp|KB0001|B1 sp|KD0001|D1 sp|KE0001|E1 sp|KF0001|F1 sp|KG0001|G1 sp|KM0001|M1"
             && plan.Steps[3].UndeterminedTargets == 1, Withheld(3));
 
-        WithholdingLadderResult result = WithholdingLadder.Run(rows, manifest, curation, plan);
+        // These original KO1 numeric known answers describe the HR1 control. The native
+        // command below separately exercises every current rule and both applied scopes.
+        WithholdingLadderResult result = WithholdingLadder.RuleResults(WithholdingLadder.Run(rows, manifest, curation, plan))
+            .Single(r => r.RuleKey == "HR1");
         Check("KO1 the leak matrix rows are full-database non-contaminant families, largest first",
             result.Families.Select(f => f.FamilyUserId).SequenceEqual(new[] { 1, 5, 2, 3, 4, 8, 9, 6 }) && result.ContaminantFamilies.SequenceEqual(new[] { 7 }),
             string.Join(",", result.Families.Select(f => f.FamilyUserId)));
@@ -658,7 +675,9 @@ internal static partial class Program
         Check("KO1 figures use the family colours stored in the copy: the largest family takes the first colour, labelled at the line end",
             copied.FamilyColours?.Get(FamilyColours.UserKey(1)) == FamilyColours.Palette[0]
             && recoverySvg.Contains("stroke=\"" + FamilyColours.Palette[0] + "\"", StringComparison.Ordinal)
-            && recoverySvg.Contains(">Recovered toxin 100%<", StringComparison.Ordinal));
+            && System.Xml.Linq.XDocument.Parse(recoverySvg).Descendants().Any(e => e.Name.LocalName == "text"
+                && e.Value.StartsWith("Recovered toxin ", StringComparison.Ordinal) && e.Value.EndsWith("%", StringComparison.Ordinal)
+                && (string?)e.Attribute("fill") == FamilyColours.Palette[0]));
         Check("KO1 figures carry graphics and a compact key only: no title inside, the axis title, panel letters, one bold mark, the other-families band",
             !recoverySvg.Contains("withholding ladder</text>", StringComparison.Ordinal) && !recoverySvg.Contains("Sample ", StringComparison.Ordinal)
             && recoverySvg.Contains("Recovered share of the family's full-database signal (%)", StringComparison.Ordinal)
@@ -683,10 +702,14 @@ internal static partial class Program
             File.ReadAllText(Path.Combine(again, "summary.json")).Contains("read from the project", StringComparison.Ordinal)
             && tables.All(t => File.ReadAllText(Path.Combine(again, t.FileName)) == File.ReadAllText(Path.Combine(output, t.FileName))));
         string offline = Path.Combine(folder, "ladder-offline");
-        RunWithholdingLadder(new[] { "--withholding-ladder", project, "1001", offline, "--no-fetch" });
+        RunWithholdingLadder(new[] { "--withholding-ladder", project, "1001", offline, "--no-fetch", "--short-window-evidence-scope", "IdentifiedOnly" });
         Check("KO1 without lineages the command falls back and says so in its output",
             File.ReadAllText(Path.Combine(offline, "ladder_steps.csv")).Contains("fallback: OX= equals the sample taxon", StringComparison.Ordinal)
             && File.ReadAllText(Path.Combine(offline, "summary.json")).Contains("--no-fetch", StringComparison.Ordinal));
+        using (var scoped = JsonDocument.Parse(File.ReadAllText(Path.Combine(offline, "summary.json"))))
+            Check("LX1 ladder command records its selected scope and all seven cases", scoped.RootElement.GetProperty("SelectedShortWindowEvidenceScope").GetString() == "IdentifiedOnly"
+                && scoped.RootElement.GetProperty("RuleKey").GetString() == "HR1+A+B identified-only"
+                && scoped.RootElement.GetProperty("RuleSets").GetArrayLength() == 7);
         using (var zip = ZipFile.OpenRead(project))
             Check("KO1 a project without a ladder writes no lineage field in its manifest",
                 !new StreamReader(zip.GetEntry(ProjectStore.ManifestEntryName)!.Open()).ReadToEnd().Contains("TaxonLineages", StringComparison.Ordinal));

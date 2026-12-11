@@ -131,3 +131,10 @@ ONLY from a diagnostic analysis copy. It preserves the normal reader refusal,
 verifies every non-manifest payload hash, never uses or reports concordance values,
 and checks the original project hash unchanged. This does not recompute RAW data
 or change the stored quantitative envelopes.
+
+
+## Applied scope
+
+The applied default is the one named `HomologyShortWindowEvidenceDefaults.DefaultScope` constant, currently AllRoutes. IdentifiedOnly applies B to identified homology rescue and leaves de novo under its own gates. Project mapping stores `ShortWindowEvidence.Scope`; its calibration receipt retains measured `Scope` separately from `AppliedScope`. A scope override does not recalibrate the frozen minimum or alter the measured curve. Historical B without a scope means AllRoutes; an absent B remains OFF.
+
+The Quantify screen command accepts optional `"ShortWindowEvidenceScope": "AllRoutes"` or `"IdentifiedOnly"` in compute.json. The ladder accepts `--short-window-evidence-scope AllRoutes|IdentifiedOnly` and emits all seven named controls. Its source/curve/detail sheets preserve the complete calibration without exceeding Excel cell limits.
