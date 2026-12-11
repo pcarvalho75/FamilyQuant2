@@ -346,7 +346,7 @@ namespace FamilyQuant
                 .Append(EntriesText(result)).Append("): every peptide feature, its ion current and the families of the full database were kept. ")
                 .Append("The PSM route under a reduced database is not tested; it needs a new database search. ")
                 .Append("A: recovery is the share of a family's full-database family-unique ion current (isotope envelope) still credited to the same family at a step. ")
-                .Append("Points are the mean of ").Append(runs).Append(" runs; whiskers are one sample SD. Lines: the top ")
+                .Append("Points are the mean of ").Append(runs).Append(" runs; whiskers are one sample SD. Family series are separated horizontally within each categorical step; recovery values are unchanged. Lines: the top ")
                 .Append(units.Units.Count.ToString(CultureInfo.InvariantCulture)).Append(" of ").Append(units.Basis)
                 .Append(", in their project colours, labelled with the panel abbreviation and the value at the last step. Grey: the other ")
                 .Append(units.Others.Count.ToString(CultureInfo.InvariantCulture))

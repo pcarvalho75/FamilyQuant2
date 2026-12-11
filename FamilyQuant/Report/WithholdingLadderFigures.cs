@@ -121,7 +121,7 @@ public static partial class WithholdingLadderFigures
     private static (double Left, double Right) Plot(WithholdingFigureUnits units, PublicationSize size)
     {
         bool narrow = size == PublicationSize.SingleColumn;
-        double labelRoom = units.Units.Count == 0 ? 0 : units.Units.Max(u => Width(u.Abbreviation + " 100%", LabelPoints)) + 14;
+        double labelRoom = units.Units.Count == 0 ? 0 : units.Units.Max(u => Width(u.Abbreviation + " 100%", narrow ? Points : LabelPoints)) + 14;
         return (26, WidthPoints(size) - Math.Max(narrow ? 44 : 56, labelRoom) - 4);
     }
 
@@ -165,7 +165,16 @@ public static partial class WithholdingLadderFigures
         double keyRows = routePanel == null ? 0 : (keys[^1].Row + 1) * 11;
         double heightMm = ((routePanel == null ? bottom + 30 : routeBottom + keyRows - 11) + 44) * 25.4 / 72;
         var figure = new PublicationFigure(size, heightMm, "Recovery per family across the withholding ladder");
+        double markerRadius = narrow ? 1.5 : 1.8;
+        double seriesPitch = markerRadius * 2 + 1.2;
+        double halfSeries = Math.Max(0, units.Units.Count - 1) * seriesPitch / 2;
+        var seriesOffsets = units.Units.Select((unit, index) => (unit.Key, Offset: index * seriesPitch - halfSeries))
+            .ToDictionary(p => p.Key, p => p.Offset, StringComparer.Ordinal);
+        // Categorical steps share one centre. Deterministic within-step offsets keep equal
+        // recoveries readable without changing their y values or the strict geometry gate.
         double X(int i) => steps.Count == 1 ? (left + right) / 2 : left + (right - left) * i / (steps.Count - 1);
+        double SeriesX(int i, double offset) => X(i) + offset
+            + (steps.Count == 1 ? 0 : i == 0 ? halfSeries : i == steps.Count - 1 ? -halfSeries : 0);
         double Y(double fraction) => bottom - (bottom - top) * Math.Clamp(fraction, 0, 1);
         double spacing = steps.Count > 1 ? (right - left) / (steps.Count - 1) : right - left;
 
@@ -191,28 +200,31 @@ public static partial class WithholdingLadderFigures
             for (int i = 0; i < values.Length; i++)
             {
                 if (values[i].Mean is not double mean) continue;
-                if (i > 0 && values[i - 1].Mean is double previous) figure.Line(X(i - 1), Y(previous), X(i), Y(mean), unit.Colour, narrow ? 1.1 : 1.3);
-                if (values[i].StandardDeviation is double sd && sd > 0) figure.Line(X(i), Y(mean - sd), X(i), Y(mean + sd), unit.Colour, .55);
-                figure.Circle(X(i), Y(mean), narrow ? 1.5 : 1.8, unit.Colour);
+                double offset = seriesOffsets[unit.Key];
+                if (i > 0 && values[i - 1].Mean is double previous) figure.Line(SeriesX(i - 1, offset), Y(previous), SeriesX(i, offset), Y(mean), unit.Colour, narrow ? 1.1 : 1.3);
+                if (values[i].StandardDeviation is double sd && sd > 0) figure.Line(SeriesX(i, offset), Y(mean - sd), SeriesX(i, offset), Y(mean + sd), unit.Colour, .55);
+                figure.Circle(SeriesX(i, offset), Y(mean), markerRadius, unit.Colour);
             }
 
         // End labels, larger than the ticks: stacked with leader lines, whole percents unless two would read the same.
-        var ends = lines.Select(l => (Label: l.Unit.Abbreviation, Colour: l.Unit.Colour, Value: l.Points.LastOrDefault(p => p.Mean.HasValue)?.Mean))
-            .Concat(pooled.Length > 0 ? new[] { (Label: "other", Colour: Other, Value: pooled.LastOrDefault(v => v.HasValue)) } : Array.Empty<(string Label, string Colour, double? Value)>())
-            .Where(e => e.Value.HasValue).Select(e => (e.Label, e.Colour, Value: e.Value!.Value))
+        var ends = lines.Select(l => (Label: l.Unit.Abbreviation, Colour: l.Unit.Colour, Value: l.Points.LastOrDefault(p => p.Mean.HasValue)?.Mean, Offset: seriesOffsets[l.Unit.Key]))
+            .Concat(pooled.Length > 0 ? new[] { (Label: "other", Colour: Other, Value: pooled.LastOrDefault(v => v.HasValue), Offset: 0.0) } : Array.Empty<(string Label, string Colour, double? Value, double Offset)>())
+            .Where(e => e.Value.HasValue).Select(e => (e.Label, e.Colour, Value: e.Value!.Value, e.Offset))
             .OrderBy(e => Y(e.Value)).ThenBy(e => e.Label, StringComparer.Ordinal).ToList();
         string[] texts = WholeUnlessAmbiguous(ends.Select(e => e.Value).ToArray());
         double[] at = ends.Select(e => Y(e.Value)).ToArray();
-        double gap = LabelPoints + 1.6;
+        double endLabelPoints = narrow ? Points : LabelPoints;
+        double gap = endLabelPoints + 1.6;
         for (int i = 1; i < at.Length; i++) at[i] = Math.Max(at[i], at[i - 1] + gap);
-        if (at.Length > 0) at[^1] = Math.Min(at[^1], bottom + 4);
+        if (at.Length > 0) at[^1] = Math.Min(at[^1], bottom - 4);
         for (int i = at.Length - 2; i >= 0; i--) at[i] = Math.Min(at[i], at[i + 1] - gap);
         int lastStep = steps.Count - 1;
         for (int i = 0; i < ends.Count; i++)
         {
             double y = Y(ends[i].Value), labelX = right + 10;
-            figure.Line(X(lastStep) + 2.5, y, labelX - 2, at[i], ends[i].Colour, .4);
-            figure.Text(labelX, at[i] + 3, ends[i].Label + " " + texts[i] + "%", LabelPoints, fill: ends[i].Colour);
+            double endX = ends[i].Label == "other" ? X(lastStep) : SeriesX(lastStep, ends[i].Offset);
+            figure.Line(endX + 2.5, y, labelX - 2, at[i], ends[i].Colour, .4);
+            figure.Text(labelX, at[i] + 3, ends[i].Label + " " + texts[i] + "%", endLabelPoints, fill: ends[i].Colour);
         }
 
         // Step labels: the step, its taxon, and how many entries it withholds.
