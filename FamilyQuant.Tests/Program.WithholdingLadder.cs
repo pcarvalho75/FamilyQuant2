@@ -238,9 +238,9 @@ internal static partial class Program
     private const string KoP7 = "GMEFRCWTDK", KoP9 = "KCTGYEFWHN", KoU1 = "WWYYCCMMHH";
     // Twelve residues: one homolog at 11 of 12 (92%), another at 10 of 12 (83%), both past the 80% gate.
     private const string KoP10 = "RCYDTHWGENMK", KoP10a = "RCYDTHWGQNMK", KoP10b = "RCYDTHWGQNMR";
-    // Identified with an N-terminal modification written "n[...]", which the sequence normalizer reads as a leading N:
-    // its proteins carry it by their best homologous window, not by exact containment.
-    private const string KoP12 = "YHGSDWMKFT", KoP12h = "YHGSDWMKYT", KoP12Modified = "n[42.0106]" + KoP12;
+    // An identified peptide no protein contains: one residue away from A1's window (9 of 10) and two from A2's (8 of 10),
+    // so the full-database identified rule reaches A1 alone, by its best homologous window rather than by containment.
+    private const string KoP12 = "YHGSDWMKFT", KoP12h = "YHGSDWMKYT", KoP12Variant = "YHGSDWMRFT";
 
     private static FastaItemExtended KoProtein(string id, string description, int family, params string[] peptides) => new()
     {
@@ -300,7 +300,7 @@ internal static partial class Program
         Add(id, KoP4, 40, 20);
         Add(id, KoP5, 60, 80); Add(id, KoP6, 25, 35); Add(id, KoP8, 15, 5);
         Add(id, KoP7, 10, 10); Add(id, KoP9, 20, 22); Add(id, KoU1, 5, 7);
-        Add(id, KoP10, 12, 18); Add(id, KoP12Modified, 10, 20);
+        Add(id, KoP10, 12, 18); Add(id, KoP12Variant, 10, 20);
         return rows;
     }
 
