@@ -336,8 +336,9 @@ namespace FamilyQuant
             string runs = result.Runs.Count.ToString(CultureInfo.InvariantCulture);
             var families = result.Families.Select(f => f.FamilyUserId).ToHashSet();
             var routes = result.Plan.Steps.Select(s => RouteSplit(result, s.Index, families)).ToArray();
-            // The uncontained part of the target-kept route has its own row unless it is exactly 0 at every step, the rule
-            // the leak maps' columns follow.
+            // The uncontained part of the target-kept route always has its row (desk M11), so the definition stays testable
+            // where it is 0; the caption also says when it is exactly 0 at every step.
+            const string NotContainedRow = "identified, target kept, not contained by a remaining protein";
             bool keptNotContained = routes.Any(r => (r.KeptNotContained.Mean ?? 0) > 0);
             var text = new StringBuilder();
             text.Append("Recovery per protein family across the withholding ladder (sample ").Append(SampleText(result)).Append(").\r\n\r\n");
@@ -356,7 +357,7 @@ namespace FamilyQuant
                 .Append(" families still credited to its own family at each step, as a share of their pooled full-database signal, split by route: ")
                 .Append("identified, target kept (an identified peptide for which a protein the identified rule reached in the full database remains, credited ")
                 .Append("by that rule as in the full attribution; the part of it that no protein the rule reaches contains, I and L read alike, ")
-                .Append(keptNotContained ? "is given in the table" : "is exactly 0 at every step here")
+                .Append("is the table's row \"").Append(NotContainedRow).Append("\"").Append(keptNotContained ? "" : " and is exactly 0 at every step here")
                 .Append("), homology (an identified peptide every such protein of which was withheld, searched again with the stored de novo homology options) ")
                 .Append("and de novo (de novo peptides mapped by homology), in ink, a dark gold with a fine diagonal hatch and a pale gold, figure route colours ")
                 .Append("that are not family colours; the outlined rest of the bar was not recovered ")
@@ -380,10 +381,12 @@ namespace FamilyQuant
                         + ", " + (100 * b.Upper!.Value).ToString("0.0", CultureInfo.InvariantCulture) + "]" : "n/a")).ToArray());
             text.Append(Table(header, rows));
             text.Append("\r\nC. All families' signal still credited to its family, % of their pooled full-database signal (mean over ").Append(runs)
-                .Append(keptNotContained ? " runs; the indented row is part of the row above it)\r\n" : " runs)\r\n");
-            var routeRows = new List<IReadOnlyList<string>> { new[] { "identified, target kept" }.Concat(routes.Select(r => Whole(r.Kept.Mean))).ToArray() };
-            if (keptNotContained)
-                routeRows.Add(new[] { "  of which not contained" }.Concat(routes.Select(r => Whole(r.KeptNotContained.Mean))).ToArray());
+                .Append(" runs; the not-contained row is part of the target-kept row above it)\r\n");
+            var routeRows = new List<IReadOnlyList<string>>
+            {
+                new[] { "identified, target kept" }.Concat(routes.Select(r => Whole(r.Kept.Mean))).ToArray(),
+                new[] { NotContainedRow }.Concat(routes.Select(r => Whole(r.KeptNotContained.Mean))).ToArray(),
+            };
             routeRows.Add(new[] { "homology" }.Concat(routes.Select(r => Whole(r.Homology.Mean))).ToArray());
             routeRows.Add(new[] { "de novo" }.Concat(routes.Select(r => Whole(r.DeNovo.Mean))).ToArray());
             routeRows.Add(new[] { "not recovered" }.Concat(routes.Select(r => Whole(1 - (r.Kept.Mean ?? 0) - (r.Homology.Mean ?? 0) - (r.DeNovo.Mean ?? 0)))).ToArray());

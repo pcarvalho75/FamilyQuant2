@@ -46,7 +46,15 @@ namespace FamilyQuant
                 .Where(a => a.Length > 0)
                 .Select(a => (Key: a, Item: a)))?.First();
             if (annotation != null) return annotation;
+            return FromProteinNames(list);
+        }
 
+        /// <summary>Rule 2 alone, the members' annotations ignored: CF1 names the family proteins leave a list family
+        /// into after its own proteins, since their annotations still carry the list family's label.</summary>
+        public static string FromProteinNames(IEnumerable<FastaItemExtended?> members)
+        {
+            List<FastaItemExtended> list = (members ?? Enumerable.Empty<FastaItemExtended?>())
+                .Where(i => i != null).Select(i => i!).ToList();
             List<FastaItemExtended>? bearers = MostFrequent(list
                 .Select(i => (Key: ProteinName(i.Description), Item: i))
                 .Where(x => x.Key.Length > 0));

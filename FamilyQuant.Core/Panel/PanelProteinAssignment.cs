@@ -15,6 +15,7 @@ namespace FamilyQuant.Panels
         AddedByHand = 16,
         MovedByYou = 32,
         RegroupedByWords = 64,
+        ResolvedByEvidence = 128,
     }
 
     /// <summary>One target's family assignment and its own evidence, separate from subclass evidence.

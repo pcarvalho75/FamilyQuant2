@@ -28,7 +28,18 @@ internal static partial class Program
         FamilyColours.AssignFromHeadline(file, manifest);
         // Read and validate everything before creating output. The source paths are never opened for writing.
         Directory.CreateDirectory(output); EnsureApplication();
-        var export = ReportProjectExporter.Build(rows, manifest, file, Path.Combine(output, "figures"));
+        ReportProjectExport export;
+        try { export = ReportProjectExporter.Build(rows, manifest, file, Path.Combine(output, "figures")); }
+        catch (PublicationGeometryException error)
+        {
+            var failedLines = error.Results.SelectMany(result => result.Lines).ToArray();
+            File.WriteAllLines(Path.Combine(output, "geometry.txt"), failedLines, new UTF8Encoding(false));
+            foreach (string line in failedLines) Console.WriteLine(line);
+            return 1;
+        }
+        var geometryLines = export.PublicationGeometry.SelectMany(result => result.Lines).ToArray();
+        File.WriteAllLines(Path.Combine(output, "geometry.txt"), geometryLines, new UTF8Encoding(false));
+        foreach (string line in geometryLines) Console.WriteLine(line);
         ReportProjectExporter.Write(export, Path.Combine(output, "comparison.docx"));
         ProjectStore.WriteFqproj(Path.Combine(output, "reference_copy.fqproj"), file, rows, manifest);
         File.WriteAllText(Path.Combine(output, "reference_input.csv"), ReferenceCompositionText.Write(reference), new UTF8Encoding(false));
