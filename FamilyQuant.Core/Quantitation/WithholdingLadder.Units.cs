@@ -435,7 +435,10 @@ namespace FamilyQuant
             if (notes.Count > 0) text.Append("Leaks of 1% or more to one family, lettered in the cells: ").Append(string.Join("; ", notes)).Append(". ");
             text.Append("Proteins were withheld from attribution only; the PSM route under a reduced database is not tested. ")
                 .Append(NotRankedText(result, units)).Append(LineageText(result))
-                .Append(RuleText(result, "the last table gives the ladder with and without it.")).Append("\r\n");
+                .Append(RuleText(result, "the last table gives the ladder with and without it."))
+                .Append(" Every family whose leak to other families reaches 1% at a step under either rule is detailed in leak_detail.csv and the workbook's ")
+                .Append("Leak detail sheet: destinations, the peptides behind each leak (listed with window length and identities when ten or fewer) and shared Pfam domains.")
+                .Append("\r\n");
             foreach (WithholdingStep s in steps)
             {
                 text.Append("\r\n").Append(s.Label).Append(s.TaxonName.Length > 0 ? " " + s.TaxonName : "").Append(" withheld. Share, % (mean +/- SD over ").Append(runs)

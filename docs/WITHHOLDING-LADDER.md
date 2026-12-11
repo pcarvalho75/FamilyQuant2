@@ -84,5 +84,13 @@ carry graphics and a compact key, the captions the title, definitions and values
   palette's warm accent; whole percents and "< 1"; a leak of 1% or more to one family is lettered
   and its destinations named in full (a UniProt accession only when a name is shared).
 
+- `leak_detail.csv` and the workbook's Leak detail sheet (KO1-leak): every family whose leak to
+  other families reaches 1% at a step under either homology rule. Per rule and step a source row
+  (full-database share of the measured signal, leak to other families), then each destination family
+  (its share of the source's signal, identified and de novo representatives, distinct sequences, and
+  the Pfam accessions the two families share in stored evidence, LO1's domain list and intersection),
+  then, when the leak rests on ten distinct sequences or fewer, each sequence with its window length,
+  identity count, route and destination accessions (searched again with the route's options).
+
 The input project is never written; the copy in the output folder holds the
 lineages and any family colours assigned for the figures.
