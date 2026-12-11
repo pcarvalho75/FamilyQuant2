@@ -4,6 +4,21 @@ This file preserves historical release notes, including their original pending-p
 checkout release status. Current work and release gates are in [the roadmap](docs/ROADMAP.md), with build/test commands
 in [the catalog](docs/INDEX.md). No historical version heading is changed by this note.
 
+## 2.1.22 (preparation, not packaged or published)
+
+- **Large report tables stream to disk.** CSV producers and workbook worksheets write through temporary files instead of assembling each complete table in memory. Full native tables keep their rows, order and numeric formatting. Sharing tables above 1,000 rows embed a bounded summary preview in the HTML report, with a link to the full CSV in the report's companion data folder. The workbook retains the complete table. Report publication includes the companion CSVs in the same rollback operation.
+- **Captions identify their rule keys.** Withholding leak captions name the rule key used by their data instead of assigning a manuscript supplement number.
+
+**Pending desk text after SB7 merges: Rule B identity-cut study and Figure 5.** The following command names are reserved here as release-note placeholders, not as commands available in this preparation checkout:
+
+- `--short-window-sensitivity`
+- `--short-window-project-sensitivity` with `--series`
+- `--short-window-sensitivity-figure`
+
+The desk will replace this placeholder with the merged command syntax, study definition, outputs and limits. No study result or Figure 5 claim is made by this draft.
+
+**Preparation status.** Version identities are prepared for 2.1.22. The release-page text is a [reviewable draft](docs/RELEASE-PAGE-2.1.22-DRAFT.md). After the desk merges SB7, the release branch must include that merge, pass the full suite and pass test-mode package checks before staging is complete. Packaging has not started; publication remains subject to Paulo's word (D181).
+
 ## 2.1.21 (staged, not published)
 
 - **N-terminal modifications are no longer read as an asparagine.** PatternLab writes a modified peptide start as "n[mass]" before the first residue (and a modified end as "c[mass]" after the last). FamilyQuant read that "n" as the residue N, so many identified peptides with a modified start matched no protein exactly and reached their families through look-alike proteins instead of the proteins that contain them. The marker is now dropped in the one place sequences are cleaned; a real N or C residue and every other modification keep their meaning. Projects keep their stored numbers until you run **Quantify** again.

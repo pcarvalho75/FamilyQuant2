@@ -2,9 +2,9 @@
   <PropertyGroup>
     <OutputType>Library</OutputType>
     <TargetFramework>net10.0-windows7.0</TargetFramework>
-    <Version>2.1.21.0</Version>
-    <AssemblyVersion>2.1.21.0</AssemblyVersion>
-    <FileVersion>2.1.21.0</FileVersion>
+    <Version>2.1.22.0</Version>
+    <AssemblyVersion>2.1.22.0</AssemblyVersion>
+    <FileVersion>2.1.22.0</FileVersion>
     <Nullable>enable</Nullable>
     <UseWPF>false</UseWPF>
     <RootNamespace>FamilyQuant</RootNamespace>
