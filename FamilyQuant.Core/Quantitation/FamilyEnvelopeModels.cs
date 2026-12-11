@@ -271,6 +271,10 @@ namespace FamilyQuant
         /// <summary>Absent in legacy projects: retain their original OFF semantics on reopen.</summary>
         [System.Text.Json.Serialization.JsonIgnore(Condition = System.Text.Json.Serialization.JsonIgnoreCondition.WhenWritingNull)]
         public Homology.HomologyScienceOptions? Science { get; set; }
+        /// <summary>D150: the minimum length of a credit by homology (<see cref="Homology.HomologyOptions.MinimumHomologyLength"/>).
+        /// Absent in projects computed before D150: no minimum on reopen.</summary>
+        [System.Text.Json.Serialization.JsonIgnore(Condition = System.Text.Json.Serialization.JsonIgnoreCondition.WhenWritingNull)]
+        public int? MinimumHomologyLength { get; set; }
     }
 
     /// <summary>The homology hits of a quant's peptides against a curation's proteins, independent of the

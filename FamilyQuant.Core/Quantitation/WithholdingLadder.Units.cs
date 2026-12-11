@@ -151,6 +151,60 @@ namespace FamilyQuant
                 run.Where(c => Column(c) == column).Sum(c => c.Signal) / run.GroupBy(c => c.FromFamily).Sum(g => g.First().BaseSignal)))).ToArray();
         }
 
+        /// <summary>One row of the D150 rule sensitivity: a step, a rule and all families pooled (null) or one family;
+        /// shares as <see cref="UnitLeak"/> gives them (same family, other families, shared, unattributed, contaminants).</summary>
+        public sealed record WithholdingRuleRow(int Step, string Rule, int? MinimumLength, int? Family, IReadOnlyList<WithholdingStatistic> Shares);
+
+        public static string RuleName(int? minimumLength) => minimumLength is int m
+            ? "minimum " + m.ToString(CultureInfo.InvariantCulture) + " residues" : "no minimum";
+
+        /// <summary>Every step under the ladder's rule and, when it was run, without the minimum homology length:
+        /// all families pooled, then each family.</summary>
+        public static IReadOnlyList<WithholdingRuleRow> RuleSensitivityRows(WithholdingLadderResult result)
+        {
+            ArgumentNullException.ThrowIfNull(result);
+            var rows = new List<WithholdingRuleRow>();
+            foreach (WithholdingStep step in result.Plan.Steps)
+                foreach (WithholdingLadderResult rule in new[] { result.WithoutMinimumLength, result }.Where(r => r != null).Select(r => r!))
+                {
+                    int? minimum = ReferenceEquals(rule, result) ? result.MinimumHomologyLength : null;
+                    var all = rule.Families.Select(f => f.FamilyUserId).ToHashSet();
+                    rows.Add(new(step.Index, RuleName(minimum), minimum, null, UnitLeak(rule, step.Index, all, pooledOthers: true)));
+                    foreach (WithholdingFamily family in rule.Families)
+                        rows.Add(new(step.Index, RuleName(minimum), minimum, family.FamilyUserId,
+                            UnitLeak(rule, step.Index, new HashSet<int> { family.FamilyUserId }, pooledOthers: false)));
+                }
+            return rows;
+        }
+
+        /// <summary>One part's per-run share of the measured signal at the full database under both rules.</summary>
+        public sealed record WithholdingRuleShare(string Run, string Part, int? Family, double Without, double With)
+        {
+            public double ChangePoints => 100 * (With - Without);
+        }
+
+        /// <summary>The D150 full-database check: every part's per-run share with and without the minimum homology
+        /// length, largest change first; empty when the ladder ran one rule.</summary>
+        public static IReadOnlyList<WithholdingRuleShare> RuleFullDatabase(WithholdingLadderResult result)
+        {
+            ArgumentNullException.ThrowIfNull(result);
+            if (result.WithoutMinimumLength is not WithholdingLadderResult without) return Array.Empty<WithholdingRuleShare>();
+            static Dictionary<(string, string), WithholdingCompositionCell> Full(WithholdingLadderResult r) => r.Composition.Where(c => c.Step == 0)
+                .ToDictionary(c => (c.Run, c.Part));
+            var before = Full(without);
+            var after = Full(result);
+            return before.Keys.Union(after.Keys).Select(k => new WithholdingRuleShare(k.Item1, k.Item2,
+                    (after.GetValueOrDefault(k) ?? before[k]).FamilyUserId,
+                    before.TryGetValue(k, out var b) ? b.StepShare : 0, after.TryGetValue(k, out var a) ? a.StepShare : 0))
+                .OrderByDescending(s => Math.Abs(s.ChangePoints)).ThenBy(s => s.Run, StringComparer.Ordinal).ThenBy(s => s.Part, StringComparer.Ordinal).ToList();
+        }
+
+        /// <summary>The sentence a caption carries about the D150 rule its numbers use.</summary>
+        private static string RuleText(WithholdingLadderResult result, string beside) => result.MinimumHomologyLength is int m
+            ? " Credits by homology need at least " + m.ToString(CultureInfo.InvariantCulture) + " residues unless the peptide is contained exactly (D150; "
+                + result.MinimumHomologyLengthSource + "); " + beside
+            : string.Empty;
+
         /// <summary>The families' pooled full-database family-unique signal still credited to the same family at a step,
         /// split by route as the ladder assigns it: identified with a target kept (a protein the identified rule reached in
         /// the full database remains: <see cref="WithholdingRoute.IdentifiedContained"/> and
@@ -310,8 +364,9 @@ namespace FamilyQuant
                 .Append("Numbers on the bars are whole percents of each route's mean, halves rounded away from zero, and \"< 1\" is above 0 and below 0.5%; ")
                 .Append("the table gives one decimal. Each value is rounded on its own and no closing rule is applied, so the printed values of a step ")
                 .Append("may not add up to 100. ")
-                .Append(NotRankedText(result, units)).Append(LineageText(result)).Append("\r\n\r\n");
-            text.Append("A. Recovery, % (mean +/- SD over ").Append(runs).Append(" runs)\r\n");
+                .Append(NotRankedText(result, units)).Append(LineageText(result))
+                .Append(RuleText(result, "the leak maps' caption gives the ladder with and without it.")).Append("\r\n\r\n");
+            text.Append("A. Recovery, % (mean +/- SD over ").Append(runs).Append(" runs)").Append(result.MinimumHomologyLength != null ? ", with the minimum homology length" : "").Append("\r\n");
             var header = new[] { "Family", "Name" }.Concat(result.Plan.Steps.Select(s => s.Label)).ToArray();
             var rows = units.Units.Select(u => (IReadOnlyList<string>)new[] { u.Abbreviation, u.FullName }
                 .Concat(result.Plan.Steps.Select(s => Pm(UnitRecovery(result, s.Index, u.Members)))).ToArray()).ToList();
@@ -382,7 +437,11 @@ namespace FamilyQuant
                 }
             if (notes.Count > 0) text.Append("Leaks of 1% or more to one family, lettered in the cells: ").Append(string.Join("; ", notes)).Append(". ");
             text.Append("Proteins were withheld from attribution only; the PSM route under a reduced database is not tested. ")
-                .Append(NotRankedText(result, units)).Append(LineageText(result)).Append("\r\n");
+                .Append(NotRankedText(result, units)).Append(LineageText(result))
+                .Append(RuleText(result, "the last table gives the ladder with and without it."))
+                .Append(" Every family whose leak to other families reaches 1% at a step under either rule is detailed in leak_detail.csv and the workbook's ")
+                .Append("Leak detail sheet: destinations, the peptides behind each leak (listed with window length and identities when ten or fewer) and shared Pfam domains.")
+                .Append("\r\n");
             foreach (WithholdingStep s in steps)
             {
                 text.Append("\r\n").Append(s.Label).Append(s.TaxonName.Length > 0 ? " " + s.TaxonName : "").Append(" withheld. Share, % (mean +/- SD over ").Append(runs)
@@ -391,6 +450,35 @@ namespace FamilyQuant
                 text.Append(Table(header, rows.Select(r => (IReadOnlyList<string>)new[] { r.Label, r.Name }
                     .Concat(UnitLeak(result, s.Index, r.Members, r.Pooled).Select(Pm))
                     .Append(ShareText(FullMeasuredShare(result, r.Members))).ToArray())));
+            }
+            if (result.WithoutMinimumLength is WithholdingLadderResult without && result.MinimumHomologyLength is int minimum)
+            {
+                // Rows: all families pooled, then every drawn family whose leak to other families reaches 1% at a step
+                // under either rule (the lettering rule of the maps).
+                var all = result.Families.Select(f => f.FamilyUserId).ToHashSet();
+                var allWithout = without.Families.Select(f => f.FamilyUserId).ToHashSet();
+                string Rule(bool with) => with ? "minimum " + minimum.ToString(CultureInfo.InvariantCulture) : "no minimum";
+                var table = new List<IReadOnlyList<string>>();
+                foreach (var (measure, column) in new[] { ("same family", 0), ("other families", 1) })
+                    foreach (bool with in new[] { false, true })
+                        table.Add(new[] { "All families, " + measure + ", " + Rule(with) }.Concat(result.Plan.Steps.Select(s =>
+                            Whole(UnitLeak(with ? result : without, s.Index, with ? all : allWithout, pooledOthers: true)[column].Mean))).ToArray());
+                foreach (var r in rows.Where(r => !r.Pooled))
+                {
+                    bool Reaches(WithholdingLadderResult rule) => rule.Plan.Steps.Any(s => (UnitLeak(rule, s.Index, r.Members, false)[1].Mean ?? 0) >= .01);
+                    if (!Reaches(result) && !Reaches(without)) continue;
+                    foreach (bool with in new[] { false, true })
+                        table.Add(new[] { r.Label + " to other families, " + Rule(with) }.Concat(result.Plan.Steps.Select(s =>
+                            Whole(UnitLeak(with ? result : without, s.Index, r.Members, false)[1].Mean))).ToArray());
+                }
+                text.Append("\r\nRule sensitivity (D150): credits by homology with no minimum length (before D150) and with the minimum of ")
+                    .Append(minimum.ToString(CultureInfo.InvariantCulture)).Append(" residues (the maps), % of the row's full-database signal (mean over ").Append(runs)
+                    .Append(" runs); one decimal, each value rounded on its own\r\n");
+                text.Append(Table(new[] { "Row" }.Concat(result.Plan.Steps.Select(s => s.Label)).ToArray(), table));
+                if (RuleFullDatabase(result).FirstOrDefault() is WithholdingRuleShare largest)
+                    text.Append("Full database: the largest change of any part's per-run share of the measured signal between the two rules is ")
+                        .Append(largest.ChangePoints.ToString("0.0000", CultureInfo.InvariantCulture)).Append(" percentage points (")
+                        .Append(largest.Family is int f ? familyLabel(f) : largest.Part).Append(", ").Append(largest.Run).Append(").\r\n");
             }
             return text.ToString();
         }

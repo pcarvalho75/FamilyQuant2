@@ -580,7 +580,10 @@ namespace FamilyQuant
             sb.AppendLine("Minimum length (" + c.MinLength.ToString(CultureInfo.CurrentCulture) + " residues)");
             sb.AppendLine(Wrap("A short call carries too little information to be matched against a " +
                                "protein afterwards. Lowering this is what turns the homology step of " +
-                               "standalone homology into a random-match generator.", "    "));
+                               "standalone homology into a random-match generator. The same length " +
+                               "governs every match by resemblance in family attribution: a peptide " +
+                               "shorter than it, identified or de novo, counts only for proteins that " +
+                               "contain it exactly.", "    "));
             sb.AppendLine();
             sb.AppendLine("Minimum " + confidenceShortName + " (" +
                           c.MinAverageLocalConfidence.ToString("0.###", CultureInfo.CurrentCulture) + "%)");

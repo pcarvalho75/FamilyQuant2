@@ -49,12 +49,14 @@ namespace FamilyQuant
                 try
                 {
                     var mappingOptions = (options.FamilyMappingOptions ?? Homology.HomologyDefaults.ForNewCompute()).Clone();
+                    // D150: one minimum length for every homology route, read from the de novo filter's own setting.
+                    mappingOptions.MinimumHomologyLength = options.DeNovoCriteria.MinLength;
                     string? familyCache = string.IsNullOrWhiteSpace(options.CacheDirectory) ? null : Path.Combine(options.CacheDirectory, "curation-homology");
                     familyHits = CurationHomologyCache.GetOrSearch(result.Rows, options.FamilyCuration,
                         familyCache, mappingOptions, cancellationToken: operation?.CancellationToken ?? default, operation: operation);
                     familyAttribution = FamilyEnvelopeQuant.AttributeHits(familyHits, options.FamilyCuration);
                     manifest.FamilyMapping = FamilyEnvelopeQuant.ProvenanceForScience(options.FamilyCuration,
-                        familyAttribution.IdentityThreshold, mappingOptions.Science);
+                        familyAttribution.IdentityThreshold, mappingOptions.Science, mappingOptions.MinimumHomologyLength);
                     result.Notes.Add((mappingOptions.Science?.AnyEnabled == true
                         ? "Spectrum-table family attribution: retained User families under the recorded mapping policy at "
                         : "Spectrum-table family attribution: every matching User family at ") +

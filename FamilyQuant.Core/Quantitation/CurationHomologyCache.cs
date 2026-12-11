@@ -107,6 +107,8 @@ public static partial class CurationHomologyCache
         }
         // Append only enabled science settings, preserving the exact existing cache key when OFF.
         if (options.Science?.AnyEnabled == true) Add(JsonSerializer.SerializeToUtf8Bytes(options.Science));
+        // D150, likewise appended only when set: the minimum homology length changes the compact hits.
+        if (options.MinimumHomologyLength is int minimum) Text("minimum homology length " + minimum.ToString(System.Globalization.CultureInfo.InvariantCulture));
         foreach (var row in rows)
         {
             token.ThrowIfCancellationRequested();

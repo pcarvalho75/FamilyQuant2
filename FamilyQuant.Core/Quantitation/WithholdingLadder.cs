@@ -58,6 +58,27 @@ namespace FamilyQuant
         public double Fraction => BaseSignal > 0 ? Signal / BaseSignal : double.NaN;
     }
 
+    /// <summary>KO1-leak: one sequence behind a leak at a step, its representatives and the destination proteins that
+    /// credit it (searched again with the options of the route that credited it).</summary>
+    public sealed class WithholdingLeakPeptide
+    {
+        public int Step { get; set; }
+        public int FromFamily { get; set; }
+        public int ToFamily { get; set; }
+        public string Sequence { get; set; } = string.Empty;
+        public string Route { get; set; } = string.Empty;
+        public int IdentifiedRepresentatives { get; set; }
+        public int DeNovoRepresentatives { get; set; }
+        /// <summary>Measured envelope summed over the runs.</summary>
+        public double Signal { get; set; }
+        /// <summary>Identical residues in the best destination window (I/L as the options fold them); null if none was found again.</summary>
+        public int? Identities { get; set; }
+        public IReadOnlyList<string> DestinationAccessions { get; set; } = Array.Empty<string>();
+        public string DestinationWindow { get; set; } = string.Empty;
+        /// <summary>Every homology window is the peptide's own length.</summary>
+        public int WindowLength => Sequence.Length;
+    }
+
     /// <summary>Mean and sample SD over the runs where the value is defined.</summary>
     public sealed class WithholdingStatistic
     {
@@ -195,6 +216,16 @@ namespace FamilyQuant
         public List<WithholdingCoherence> Coherence { get; set; } = new();
         public List<WithholdingRecall> Recall { get; set; } = new();
         public List<WithholdingRecallSummary> RecallSummary { get; set; } = new();
+        /// <summary>D150: the minimum length of a credit by homology this ladder applied, and where it was read from.</summary>
+        public int? MinimumHomologyLength { get; set; }
+        public string MinimumHomologyLengthSource { get; set; } = string.Empty;
+        /// <summary>The same ladder without the minimum homology length (the rule before D150), for the rule
+        /// sensitivity readout; null when the two rules are one.</summary>
+        public WithholdingLadderResult? WithoutMinimumLength { get; set; }
+        /// <summary>KO1-leak: every sequence behind a leak of a family's full-database family-unique signal to one other family.</summary>
+        public List<WithholdingLeakPeptide> LeakPeptides { get; set; } = new();
+        /// <summary>Pfam accessions of the families the leak readouts involve, from stored evidence (union over target members).</summary>
+        public Dictionary<int, string[]> FamilyPfam { get; set; } = new();
 
         /// <summary>L[X to X] at a step: X's recovery.</summary>
         public WithholdingLeakSummary? Recovery(int step, int family) =>
@@ -231,7 +262,45 @@ namespace FamilyQuant
             if (plan.Steps.Count == 0 || plan.Steps[0].WithheldIdentifiers.Count != 0)
                 throw new ArgumentException("A ladder starts with the full database.", nameof(plan));
 
-            Homology.HomologyOptions options = Homology.HomologyDefaults.ForStoredMapping(manifest.FamilyMapping);
+            // D150: the minimum homology length the project's mapping recorded, else its de novo minimum length (the
+            // setting Quantify reads), else the program's default; the same ladder without it is kept beside it.
+            Homology.HomologyOptions stored = Homology.HomologyDefaults.ForStoredMapping(manifest.FamilyMapping);
+            int? recorded = stored.MinimumHomologyLength, deNovo = Homology.HomologyDefaults.StoredDeNovoMinimumLength(manifest);
+            int minimum = recorded ?? deNovo ?? new DeNovoFilterCriteria().MinLength;
+            Homology.HomologyOptions withMinimum = stored.Clone(), withoutMinimum = stored.Clone();
+            withMinimum.MinimumHomologyLength = minimum;
+            withoutMinimum.MinimumHomologyLength = null;
+            WithholdingLadderResult result = RunWith(rows, curation, plan, withMinimum, operation, log, labels);
+            result.MinimumHomologyLength = minimum;
+            result.MinimumHomologyLengthSource = recorded != null ? "recorded with the project's family mapping"
+                : deNovo != null ? "the project's de novo minimum length" : "the program's default de novo minimum length; the project recorded none";
+            result.Method += " Credits by homology need at least the minimum homology length (D150: " + minimum.ToString(System.Globalization.CultureInfo.InvariantCulture)
+                + " residues, " + result.MinimumHomologyLengthSource + ") unless the peptide is contained exactly; the same ladder without it is reported beside it.";
+            log?.Invoke("Without the minimum homology length (the rule before D150):");
+            result.WithoutMinimumLength = RunWith(rows, curation, plan, withoutMinimum, operation, log, labels);
+            result.FamilyPfam = result.WithoutMinimumLength.FamilyPfam = FamilyPfam(curation, new[] { result, result.WithoutMinimumLength });
+            return result;
+        }
+
+        /// <summary>The Pfam accessions of every family a leak readout names: the union of LO1's per-protein domain list
+        /// (<see cref="Evidence.EvidenceDomains.Ordered"/>) over the family's target members' stored evidence.</summary>
+        private static Dictionary<int, string[]> FamilyPfam(FamilyClusterFile curation, IEnumerable<WithholdingLadderResult> results)
+        {
+            var wanted = new HashSet<int>();
+            foreach (WithholdingLadderResult r in results)
+            {
+                wanted.UnionWith(r.Families.Select(f => f.FamilyUserId));
+                wanted.UnionWith(r.LeakSummary.Where(s => s.ToFamily != null).Select(s => s.ToFamily!.Value));
+                wanted.UnionWith(r.LeakPeptides.Select(p => p.ToFamily));
+            }
+            return curation.MyExtendedFastaItems.Where(i => i != null && wanted.Contains(i.UserID) && !SequenceLabels.IsDecoy(i.SequenceIdentifier ?? string.Empty))
+                .GroupBy(i => i.UserID).ToDictionary(g => g.Key, g => g.SelectMany(i => Evidence.EvidenceDomains.Ordered(i.Evidence))
+                    .Distinct(StringComparer.Ordinal).OrderBy(d => d, StringComparer.Ordinal).ToArray());
+        }
+
+        private static WithholdingLadderResult RunWith(IReadOnlyList<QuantRow> rows, FamilyClusterFile curation, WithholdingLadderPlan plan,
+            Homology.HomologyOptions options, OperationContext? operation, Action<string>? log, IReadOnlyDictionary<int, string>? labels)
+        {
             List<QuantRow> rowList = rows.Where(r => r != null).ToList();
             List<NativePeptideQuant> peptides = FamilyEnvelopeQuant.PreparePeptides(rowList);
             List<FastaItemExtended> items = curation.MyExtendedFastaItems.Where(i => i != null).ToList();
@@ -250,6 +319,8 @@ namespace FamilyQuant
             StepMapping full = MapStep(rowList, curation, items, options, null, plan.Steps[0].WithheldIdentifiers, operation, "ladder-0");
             result.IdentityThreshold = full.IdentityThreshold;
             FamilyPeptideAttribution fullAttribution = Attribute(peptides, full);
+            full.Hits = null;
+            full.Targets = null;
             var mappings = new List<(WithholdingStep Step, StepMapping Mapping, FamilyPeptideAttribution Attribution)>
             {
                 (plan.Steps[0], full, fullAttribution),
@@ -262,7 +333,12 @@ namespace FamilyQuant
                 var reduced = new FamilyClusterFile { MyExtendedFastaItems = remaining };
                 StepMapping mapping = MapStep(rowList, reduced, remaining, options, full, step.WithheldIdentifiers, operation,
                     "ladder-" + step.Index.ToString(System.Globalization.CultureInfo.InvariantCulture));
-                mappings.Add((step, mapping, Attribute(peptides, mapping)));
+                FamilyPeptideAttribution attribution = Attribute(peptides, mapping);
+                mappings.Add((step, mapping, attribution));
+                // KO1-leak: the sequences behind each leak, while this step's database is still at hand; then let it go.
+                result.LeakPeptides.AddRange(LeakPeptides(step.Index, fullAttribution, attribution, mapping, contaminants, operation));
+                mapping.Hits = null;
+                mapping.Targets = null;
             }
 
             // The same prepared peptides in the same order at every step: suppression does not depend on families.
@@ -300,6 +376,62 @@ namespace FamilyQuant
             public Dictionary<string, string[]> IdentifiedTargets { get; } = new(StringComparer.Ordinal);
             public Dictionary<string, string[]> DeNovoTargets { get; } = new(StringComparer.Ordinal);
             public WithholdingStepCounts Counts { get; } = new();
+            /// <summary>The step's search (database and options) and its targets by identifier, kept only until the
+            /// step's leak peptides are read.</summary>
+            public CurationHomologyHits? Hits { get; set; }
+            public Dictionary<string, FastaItemExtended>? Targets { get; set; }
+        }
+
+        private static string RouteName(WithholdingRoute route) => route switch
+        {
+            WithholdingRoute.IdentifiedContained or WithholdingRoute.IdentifiedNotContained => "identified, target kept",
+            WithholdingRoute.IdentifiedHomology => "identified homology",
+            _ => "de novo",
+        };
+
+        /// <summary>Every sequence whose full-database family-unique signal (one non-contaminant family X) goes to one
+        /// other non-contaminant family Y at this step, with its representatives, and the proteins of Y that credit it,
+        /// found again with the options of its route.</summary>
+        private static List<WithholdingLeakPeptide> LeakPeptides(int step, FamilyPeptideAttribution full, FamilyPeptideAttribution at,
+            StepMapping mapping, IReadOnlySet<int> contaminants, OperationContext? operation)
+        {
+            var groups = new Dictionary<(int From, int To, string Key, WithholdingRoute Route), WithholdingLeakPeptide>();
+            for (int i = 0; i < full.Peptides.Count; i++)
+            {
+                IReadOnlyList<int> before = full.Peptides[i].FamilyUserIds, after = at.Peptides[i].FamilyUserIds;
+                if (before.Count != 1 || after.Count != 1 || after[0] == before[0] || contaminants.Contains(before[0]) || contaminants.Contains(after[0])) continue;
+                NativePeptideQuant peptide = full.Peptides[i].Peptide;
+                WithholdingRoute route = Route(peptide, mapping);
+                var key = (before[0], after[0], Key(peptide), route);
+                if (!groups.TryGetValue(key, out WithholdingLeakPeptide? leak))
+                    groups[key] = leak = new WithholdingLeakPeptide { Step = step, FromFamily = before[0], ToFamily = after[0], Sequence = Key(peptide), Route = RouteName(route) };
+                if (Identified(peptide)) leak.IdentifiedRepresentatives++;
+                else leak.DeNovoRepresentatives++;
+                leak.Signal += peptide.EnvelopeSum;
+            }
+            if (groups.Count > 0 && mapping.Hits?.Database is Homology.HomologyDatabase database && mapping.Targets is { } targets)
+                foreach (var byOptions in groups.GroupBy(g => g.Key.Route is WithholdingRoute.IdentifiedContained or WithholdingRoute.IdentifiedNotContained))
+                {
+                    Homology.HomologyOptions options = byOptions.Key ? mapping.Hits.IdentifiedOptions : mapping.Hits.EffectiveOptions;
+                    List<string> keys = byOptions.Select(g => g.Key.Key).Distinct(StringComparer.Ordinal).OrderBy(k => k, StringComparer.Ordinal).ToList();
+                    var found = new Dictionary<string, Homology.HomologyResult>(StringComparer.Ordinal);
+                    foreach (Homology.HomologyResult r in Homology.HomologySearch.Search(keys, database, options, operation, progressStage: "ladder-leak"))
+                        found[r.IsRejected ? r.Peptide : r.NormalizedPeptide] = r;
+                    foreach (var g in byOptions)
+                    {
+                        if (!found.TryGetValue(g.Key.Key, out Homology.HomologyResult? r)) continue;
+                        List<Homology.HomologyHit> hits = r.Hits.Where(h => targets.TryGetValue(h.ProteinId, out FastaItemExtended? item) && item.UserID == g.Key.To
+                                && FamilyEnvelopeQuant.CreditsAtLength(r.NormalizedPeptide, h, options.MinimumHomologyLength))
+                            .OrderByDescending(h => h.IdentityFraction).ThenByDescending(h => h.Score).ThenBy(h => h.ProteinId, StringComparer.Ordinal).ToList();
+                        if (hits.Count == 0) continue;
+                        g.Value.Identities = (int)Math.Round(hits[0].IdentityFraction * r.NormalizedPeptide.Length);
+                        g.Value.DestinationWindow = hits[0].MatchedSubsequence;
+                        g.Value.DestinationAccessions = hits.Select(h => FamilyNaming.Accession(h.ProteinId)).Distinct(StringComparer.Ordinal)
+                            .OrderBy(a => a, StringComparer.Ordinal).ToArray();
+                    }
+                }
+            return groups.Values.OrderBy(p => p.FromFamily).ThenBy(p => p.ToFamily).ThenBy(p => p.Sequence, StringComparer.Ordinal)
+                .ThenBy(p => p.Route, StringComparer.Ordinal).ToList();
         }
 
         private static StepMapping MapStep(List<QuantRow> rows, FamilyClusterFile curation, List<FastaItemExtended> items,
@@ -340,6 +472,8 @@ namespace FamilyQuant
                 if (!string.IsNullOrEmpty(item.SequenceIdentifier)
                     && !(decoyLabel.Length > 0 && item.SequenceIdentifier.StartsWith(decoyLabel, StringComparison.Ordinal)))
                     targets.TryAdd(item.SequenceIdentifier, item);
+            mapping.Hits = hits;
+            mapping.Targets = targets;
             string[] Targets(int[] proteins) => proteins.Select(p => hits.ProteinIds[p]).Where(targets.ContainsKey)
                 .Distinct(StringComparer.Ordinal).OrderBy(id => id, StringComparer.Ordinal).ToArray();
 
@@ -365,7 +499,8 @@ namespace FamilyQuant
                     progressStage: progress + "-homology", progressLabel: "Identified peptides searched by homology", progressBatchSize: 128))
                 {
                     string key = r.IsRejected ? r.Peptide : r.NormalizedPeptide;
-                    mapping.Identified[key] = r.Hits.Where(h => targets.ContainsKey(h.ProteinId))
+                    mapping.Identified[key] = r.Hits.Where(h => targets.ContainsKey(h.ProteinId)
+                            && FamilyEnvelopeQuant.CreditsAtLength(r.NormalizedPeptide, h, hits.EffectiveOptions.MinimumHomologyLength))
                         .Select(h => targets[h.ProteinId].UserID).Distinct().OrderBy(id => id).ToArray();
                     mapping.Homology.Add(key);
                 }

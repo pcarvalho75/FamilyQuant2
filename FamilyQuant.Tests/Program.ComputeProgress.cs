@@ -145,6 +145,10 @@ internal static partial class Program
         FullXicOptions Options() => new() { AppVersion = "Synthetic progress fixture", FamilyCuration = FamilyClusterFile.FromJsonText(file.ToJsonText()),
             DeNovoSelections = new[] { new DeNovoSourceSelection(DeNovoSource.DenovoOnly, 80, 0) } };
         var baseline = Engine(Options(), null, null);
+        Check("HR1 native Compute applies and records the de novo minimum length as the minimum homology length (D150)",
+            baseline.Manifest.FamilyMapping?.MinimumHomologyLength == Options().DeNovoCriteria.MinLength
+            && baseline.Manifest.FamilyMapping.Method.Contains("credited only by exact containment", StringComparison.Ordinal),
+            baseline.Manifest.FamilyMapping?.Method ?? "no mapping recorded");
         var expected = ComputeProgressSnapshot(Path.Combine(folder, "baseline.fqproj"), file, baseline);
         using var entered = new ManualResetEventSlim(); using var release = new ManualResetEventSlim();
         int pause = 1;
