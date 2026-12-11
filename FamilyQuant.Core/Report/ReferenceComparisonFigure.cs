@@ -57,6 +57,19 @@ public static class ReferenceComparisonFigure
             .ToDictionary(value => value.Key, StringComparer.Ordinal)).ToArray();
         var nativeLabels = comparisons.Concat(variants).SelectMany(comparison => comparison.Families)
             .GroupBy(family => family.Key, StringComparer.Ordinal).ToDictionary(group => group.Key, group => group.First(), StringComparer.Ordinal);
+        bool SameComparison(ReferenceComparisonResult left, ReferenceComparisonResult right) => left.N == right.N
+            && left.Overlap == right.Overlap && left.Rho == right.Rho && left.RhoStatus == right.RhoStatus
+            && left.Families.OrderBy(f => f.Key, StringComparer.Ordinal).Select(f => (f.Key, f.FamilyQuantPercent, f.ReferencePercent))
+                .SequenceEqual(right.Families.OrderBy(f => f.Key, StringComparer.Ordinal).Select(f => (f.Key, f.FamilyQuantPercent, f.ReferencePercent)));
+        var unchangedVariants = variantPlots.Select((plot, index) => (plot, index)).Where(item => SameComparison(item.plot.Variant,
+            comparisons.Single(c => c.Reference.Id == item.plot.Variant.Reference.SourceReferenceId))).Select(item => item.index).ToHashSet();
+        int drawnVariantCount = variantPlots.Count - unchangedVariants.Count;
+        var commonKeys = profiles[0].Values.Select(value => value.Key).ToHashSet(StringComparer.Ordinal);
+        string ShortFamily(string key) => key.StartsWith("panel:", StringComparison.Ordinal) ? key[6..]
+            : nativeLabels.TryGetValue(key, out var family) ? family.Label : key;
+        string[] AddedFamilies(ReferenceComparisonResult comparison) => comparison.Families.Where(f => !commonKeys.Contains(f.Key))
+            .Select(f => ShortFamily(f.Key)).Order(StringComparer.Ordinal).ToArray();
+        string commonScope = profiles.Count == 3 ? "all three" : "both profiles";
         string[] allRowKeys = profiles[0].Values.Select(value => value.Key)
             .Concat(variantPlots.SelectMany(plot => plot.Profiles[0].Values.Select(value => value.Key)))
             .Distinct(StringComparer.Ordinal).OrderByDescending(key => nativeLabels[key].HeadlinePercent)
@@ -198,7 +211,7 @@ public static class ReferenceComparisonFigure
             double cy = narrow ? 112 + p * 170 : 126;
             panelABottom = Math.Max(panelABottom, cy + radius);
             string title = p == 0 ? "FamilyQuant" : FigureTitle(comparisons[p - 1].Reference);
-            string subtitle = p == 0 ? "Rescaled to the " + profiles[0].Values.Count.ToString(CultureInfo.InvariantCulture) + " families in common" : FigureSubtitle(comparisons[p - 1].Reference);
+            string subtitle = p == 0 ? "Rescaled to the " + profiles[0].Values.Count.ToString(CultureInfo.InvariantCulture) + " families common to " + commonScope : FigureSubtitle(comparisons[p - 1].Reference);
             string citation = p == 0 ? "" : ShortCitation(comparisons[p - 1].Reference);
             double titleTop = narrow ? 35 + p * 170 : 24;
             scene.Text(cx, titleTop, title, narrow ? 8 : 10, "middle", Ink, bold: true);
@@ -291,17 +304,28 @@ public static class ReferenceComparisonFigure
             else
             {
                 var comparison = comparisons[p - 1];
-                scene.Text(cx, cy - 13, RoundedOverlap(comparison.Overlap), narrow ? 12 : 14, "middle", Ink, bold: true);
+                string[] added = AddedFamilies(comparison);
+                bool hasAdded = added.Length > 0;
+                scene.Text(cx, cy - (hasAdded ? 16 : 13), RoundedOverlap(comparison.Overlap), narrow ? 12 : 14, "middle", Ink, bold: true);
                 scene.TagLast("", "centre-overlap", comparison.Overlap?.ToString("R", CultureInfo.InvariantCulture) ?? "", comparison.Reference.Id);
                 scene.SourceLast(new("A", comparison.Reference.Name, "profile overlap", comparison.Overlap, "%", "pairwise", "[" + (p - 1) + "].Overlap", N: comparison.N));
                 scene.TagLastAttribute("data-plot-profile", p.ToString(CultureInfo.InvariantCulture));
-                scene.Text(cx, cy - 1, "overlap", narrow ? 6 : 7, "middle", Muted);
+                scene.Text(cx, cy - (hasAdded ? 4 : 1), "overlap", narrow ? 6 : 7, "middle", Muted);
                 scene.TagLastAttribute("data-overlap-definition", "sum of pairwise minima");
-                scene.Text(cx, cy + 8, "sum of minima", narrow ? 6 : 7, "middle", Muted);
-                scene.Text(cx, cy + 23, RoundedRho(comparison), narrow ? 6 : 7, "middle", Ink);
+                scene.Text(cx, cy + (hasAdded ? 5 : 8), "sum of minima", narrow ? 6 : 7, "middle", Muted);
+                string rhoText = hasAdded ? comparison.Rho.HasValue ? "ρ = " + comparison.Rho.Value.ToString("F2", CultureInfo.InvariantCulture)
+                    : "ρ " + comparison.RhoStatus : RoundedRho(comparison);
+                scene.Text(cx, cy + (hasAdded ? 13 : 23), rhoText, narrow ? 6 : 7, "middle", Ink);
                 scene.TagLast("", "centre-rho", comparison.Rho?.ToString("R", CultureInfo.InvariantCulture) ?? "", comparison.Reference.Id);
                 scene.SourceLast(new("A", comparison.Reference.Name, "Spearman rho", comparison.Rho, "rho", "pairwise", "[" + (p - 1) + "].Rho", N: comparison.N));
                 scene.TagLastAttribute("data-plot-profile", p.ToString(CultureInfo.InvariantCulture));
+                if (hasAdded)
+                {
+                    scene.Text(cx, cy + 22, "n = " + comparison.N.ToString(CultureInfo.InvariantCulture) + " (adds " + string.Join(", ", added) + ")",
+                        narrow ? 6 : 7, "middle", Ink);
+                    scene.TagLastAttribute("data-pairwise-added", comparison.Reference.Id);
+                    scene.SourceLast(new("A", comparison.Reference.Name, "pairwise families", comparison.N, "families", "pairwise", "[" + (p - 1) + "].N"));
+                }
             }
         }
 
@@ -382,6 +406,7 @@ public static class ReferenceComparisonFigure
             var variantOffsets = new double[allVariants ? variantPlots.Count : 0];
             for (int v = 0; v < variantOffsets.Length; v++)
             {
+                if (unchangedVariants.Contains(v)) continue;
                 // Exclusion text needs its full typographic line box, not just its
                 // baseline, plus a visible inset from the family-band boundary.
                 double labelExtent = variantLabelLines[v].Length * (narrow ? 7 : 8) / 2d + 1.5;
@@ -412,7 +437,7 @@ public static class ReferenceComparisonFigure
         scene.TagLastAttribute("data-panel-a-bottom", N(panelABottom));
         // The key sits directly above the rows. It describes geometry only; values are in the cells.
         double nextNarrowKeyY = plotTop - 54;
-        bool inlineVariantLegend = allVariants && variantPlots.Count > 0;
+        bool inlineVariantLegend = allVariants && drawnVariantCount > 0;
         const string variantLegendText = "Pale markers: mapping variants (shape as above)";
         double inlineX = narrow ? 3 : 18;
         string[] inlineNames = (narrow ? headerNames : keyNames).ToArray();
@@ -438,7 +463,7 @@ public static class ReferenceComparisonFigure
             if (narrow) nextNarrowKeyY += Math.Max(12, keyLines.Length * 9 + 3);
             if (inlineVariantLegend) inlineX += inlineTextOffset + LegendWidth(inlineNames[p]) + inlineGap;
         }
-        if (allVariants && variantPlots.Count > 0)
+        if (inlineVariantLegend)
         {
             scene.Text(inlineX, plotTop - 27.5, variantLegendText, inlineFont, fill: Ink);
             scene.TagLastAttribute("data-legend-variant", "1");
@@ -532,6 +557,7 @@ public static class ReferenceComparisonFigure
             }
             for (int variantIndex = 0; variantIndex < (allVariants ? variantPlots.Count : 0); variantIndex++)
             {
+                if (unchangedVariants.Contains(variantIndex)) continue;
                 var variant = variantPlots[variantIndex];
                 double py = layout.VariantYs[variantIndex];
                 string[] labelLines = variantLabelLines[variantIndex];
@@ -621,14 +647,12 @@ public static class ReferenceComparisonFigure
         }
         string legend = string.Join(" ", new[]
         {
-            "Filled circles are FamilyQuant.",
-            "Hollow diamonds and squares are the reference profiles.",
-            variantPlots.Count > 0 ? allVariants ? "Pale symbols are mapping variants." : "Mapping variants are shown in the all-variants figure." : "",
+            "Circles: FamilyQuant; diamonds/squares: references.",
+            drawnVariantCount > 0 ? allVariants ? "Pale symbols: mapping variants." : "Mapping variants are in the all-variants figure." : "",
             "FamilyQuant input base: " + comparisons[0].BaseName + ".",
-            "Overlap sums the smaller family percentages after each pair is rescaled to common families.",
-            "Panel B is each profile's share of the common-family signal.",
-            "A dagger marks a changed mapping.",
-            "Bases, citations and the whisker definition are in the methods tables.",
+            "Overlap sums the smaller family percentages after pairwise rescaling.",
+            "Dagger: changed mapping.",
+            "Whiskers and citations: methods tables.",
         }.Where(line => line.Length > 0));
         var captionVariants = new List<object>();
         foreach (var plot in variantPlots)
@@ -647,11 +671,84 @@ public static class ReferenceComparisonFigure
                 var variant = variants[index];
                 var plot = variantPlots.Single(candidate => candidate.Variant.Reference.Id == variant.Reference.Id);
                 int plotIndex = variantPlots.ToList().IndexOf(plot);
+                if (unchangedVariants.Contains(plotIndex)) continue;
                 legend += " " + variantLabels[plotIndex] + ": overlap "
                     + (variant.Overlap.HasValue ? OneDecimal(variant.Overlap.Value) + "%" : "not computed")
                     + ", rho " + (variant.Rho.HasValue ? variant.Rho.Value.ToString("F2", CultureInfo.InvariantCulture) : variant.RhoStatus)
                     + ", n = " + variant.N.ToString(CultureInfo.InvariantCulture) + ".";
             }
+        if (allVariants)
+        {
+            var unchanged = unchangedVariants.Select(index =>
+            {
+                var variant = variantPlots[index].Variant;
+                var original = comparisons.Single(c => c.Reference.Id == variant.Reference.SourceReferenceId);
+                var addedKeys = variant.Reference.Rows.Where(row => row.FamilyKey != null
+                    && original.Reference.Rows.Single(old => old.Label == row.Label).FamilyKey != row.FamilyKey)
+                    .Select(row => row.FamilyKey!).Distinct(StringComparer.Ordinal).Order(StringComparer.Ordinal).ToArray();
+                bool zero = addedKeys.Length > 0 && addedKeys.All(key => variant.Excluded.Any(row => row.FamilyKey == key
+                    && row.Reason.StartsWith("FamilyQuant value is zero;", StringComparison.Ordinal)));
+                return new { Index = index, Variant = variant, Keys = addedKeys, Zero = zero };
+            }).ToArray();
+            foreach (var group in unchanged.GroupBy(item => item.Zero ? string.Join(";", item.Keys) : item.Variant.Reference.Id, StringComparer.Ordinal))
+            {
+                var first = group.First();
+                if (first.Zero)
+                {
+                    var pairs = group.GroupBy(item => item.Variant.Reference.SourceReferenceId, StringComparer.Ordinal).Select(items => items.First()).ToArray();
+                    legend += " Including " + string.Join(", ", first.Keys.Select(ShortFamily)) + " leaves "
+                        + (pairs.Length == 2 ? "both comparisons" : pairs.Length == 1 ? "the comparison" : "the " + pairs.Length.ToString(CultureInfo.InvariantCulture) + " comparisons")
+                        + " unchanged (overlap " + string.Join(" and ", pairs.Select(item => item.Variant.Overlap.HasValue ? OneDecimal(item.Variant.Overlap.Value) + "%" : "not computed"))
+                        + "), because no FamilyQuant family with signal pairs with " + (first.Keys.Length == 1 ? "it" : "them") + ".";
+                }
+                else
+                    foreach (var item in group)
+                        legend += " " + variantLabels[item.Index] + " leaves the comparison unchanged (overlap "
+                            + (item.Variant.Overlap.HasValue ? OneDecimal(item.Variant.Overlap.Value) + "%" : "not computed")
+                            + ", rho " + (item.Variant.Rho.HasValue ? item.Variant.Rho.Value.ToString("F2", CultureInfo.InvariantCulture) : item.Variant.RhoStatus)
+                            + ", n = " + item.Variant.N.ToString(CultureInfo.InvariantCulture) + ").";
+            }
+            scene.RegisterStudy("unchanged_variants", unchanged);
+        }
+        var pairDescriptions = comparisons.Select((comparison, index) => headerNames[index + 1] + " n = " + comparison.N.ToString(CultureInfo.InvariantCulture)
+            + (AddedFamilies(comparison).Length == 0 ? "" : " (adds " + string.Join(", ", AddedFamilies(comparison)) + ")")).ToList();
+        if (allVariants)
+            pairDescriptions.AddRange(variantPlots.Select((plot, index) => (plot, index)).Where(item => !unchangedVariants.Contains(item.index))
+                .Select(item => variantLabels[item.index] + " n = " + item.plot.Variant.N.ToString(CultureInfo.InvariantCulture)
+                    + (AddedFamilies(item.plot.Variant).Length == 0 ? "" : " (adds " + string.Join(", ", AddedFamilies(item.plot.Variant)) + ")")));
+        var differenceRows = comparisons.SelectMany((comparison, index) => comparison.Families.Where(f => commonKeys.Contains(f.Key)).SelectMany(family => new[]
+        {
+            new { Profile = "FamilyQuant (" + headerNames[index + 1] + " pair)", family.Key, Drawn = defaultMaps[0][family.Key].Percent, Pairwise = family.FamilyQuantPercent },
+            new { Profile = headerNames[index + 1], family.Key, Drawn = defaultMaps[index + 1][family.Key].Percent, Pairwise = family.ReferencePercent },
+        })).ToList();
+        if (allVariants)
+            for (int variantIndex = 0; variantIndex < variantPlots.Count; variantIndex++)
+            {
+                if (unchangedVariants.Contains(variantIndex)) continue;
+                var plot = variantPlots[variantIndex];
+                for (int profile = 1; profile < profiles.Count; profile++)
+                {
+                    var pair = profile == plot.ReplacedProfileIndex ? plot.Variant : comparisons[profile - 1];
+                    var fqMap = plot.Profiles[0].Values.ToDictionary(value => value.Key, StringComparer.Ordinal);
+                    var refMap = plot.Profiles[profile].Values.ToDictionary(value => value.Key, StringComparer.Ordinal);
+                    foreach (var family in pair.Families.Where(f => fqMap.ContainsKey(f.Key) && refMap.ContainsKey(f.Key)))
+                    {
+                        differenceRows.Add(new { Profile = "FamilyQuant (" + variantLabels[variantIndex] + ", " + headerNames[profile] + " pair)", family.Key,
+                            Drawn = fqMap[family.Key].Percent, Pairwise = family.FamilyQuantPercent });
+                        differenceRows.Add(new { Profile = profile == plot.ReplacedProfileIndex ? variantLabels[variantIndex]
+                                : headerNames[profile] + " (" + variantNames[variantIndex] + " view)", family.Key,
+                            Drawn = refMap[family.Key].Percent, Pairwise = family.ReferencePercent });
+                    }
+                }
+            }
+        var differences = differenceRows.OrderByDescending(value => Math.Abs(value.Drawn - value.Pairwise)).ThenBy(value => value.Key, StringComparer.Ordinal).ToArray();
+        string example = differences.FirstOrDefault() is { } largest && largest.Drawn != largest.Pairwise
+            ? "; the largest rescaling difference is " + largest.Profile + " " + ShortFamily(largest.Key) + " " + OneDecimal(largest.Drawn) + " drawn, " + OneDecimal(largest.Pairwise) + " pairwise" : "";
+        legend += " Overlap and rho are computed per pair on families both profiles share (" + string.Join("; ", pairDescriptions)
+            + "), while donuts and B's primary rows show the " + commonKeys.Count.ToString(CultureInfo.InvariantCulture) + " common to " + commonScope
+            + (allVariants && drawnVariantCount > 0 ? " and variant rows use their own common sets" : "")
+            + ", so drawn values can differ from pairwise rescaling" + example + ".";
+        scene.RegisterStudy("pairwise_rescaling_differences", differences);
         var methodLines = new List<string>
         {
             Sentence("Each Default row uses the positive intersection of all displayed default profiles; each variant row uses a new intersection with that variant substituted. Exact and printed values are both retained"),
