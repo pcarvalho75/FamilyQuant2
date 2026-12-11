@@ -101,6 +101,7 @@ public static class PeptideSharingStudy
         Dictionary<int, int>? remap = null;
         HashSet<int> contaminants = FamilyContaminants.OnlyIds(curation);
         var familyIds = targets.Select(p => p.UserID).Distinct().Order().ToList();
+        result.ColourKeys = familyIds.ToDictionary(id => id, FamilyColours.UserKey);
         if (curation.FamilyPanel != null)
         {
             var map = PanelAssignmentEvidenceStore.GetCurrentFamilyMap(curation);
@@ -112,8 +113,16 @@ public static class PeptideSharingStudy
                 var sourceIds = slots.ToDictionary(s => s.StudyFamilyId, s => (IReadOnlyList<int>)s.SourceUserIds);
                 contaminants = FamilyContaminants.OnlyIds(curation, sourceIds);
                 familyIds = slots.Select(s => s.StudyFamilyId).ToList();
+                result.ColourKeys = slots.ToDictionary(s => s.StudyFamilyId, s =>
+                {
+                    string? key = s.PanelFamilyKey ?? s.SourceUserIds.Where(map.UserFamilies.ContainsKey)
+                        .Select(id => map.UserFamilies[id].PanelFamilyKey).Distinct(StringComparer.Ordinal).SingleOrDefault();
+                    return key == null ? FamilyColours.UserKey(s.StudyFamilyId) : FamilyColours.PanelKey(key);
+                });
                 result.UsesPanelFamilies = true;
             }
+            else foreach (var entry in map.UserFamilies.Values.Where(f => f.PanelFamilyKey != null))
+                result.ColourKeys[entry.FamilyUserId] = FamilyColours.PanelKey(entry.PanelFamilyKey!);
             result.PanelMapSha256 = PanelFingerprint(curation);
         }
         foreach (var item in assigned.Peptides)
@@ -131,12 +140,26 @@ public static class PeptideSharingStudy
             });
         }
         BuildSeries(result, familyIds, contaminants, manifest.PerRunTic.Keys);
+        var colourAttribution = new FamilyPeptideAttribution(assigned.Peptides.Select(p => new FamilyAttributedPeptide(p.Peptide,
+            p.FamilyUserIds.Select(id => remap?.GetValueOrDefault(id) ?? id).Distinct().Order().ToArray())).ToList()) { MembershipSha256 = membership };
+        var headline = FamilyCompositionStudy.BuildRunShares(colourAttribution, manifest.PerRunTic.Keys,
+            manifest.FamilyRunShares?.Policy == SharedPeptidePolicy.SplitEqually ? SharedPeptidePolicy.SplitEqually : SharedPeptidePolicy.FamilyUnique);
+        var headlineFamilies = headline.Families.ToDictionary(f => f.FamilyUserId);
+        double? absentShare = headline.Runs.Any(r => r.AssignedSignal > 0) ? 0 : null;
+        result.ColourRanking = familyIds.Select(id => new FamilyColourRank(result.ColourKeys[id],
+            headlineFamilies.TryGetValue(id, out var family) ? family.MeanShare : absentShare)).GroupBy(f => f.Key, StringComparer.Ordinal)
+            .Select(g => new FamilyColourRank(g.Key, g.All(f => f.MeanShare.HasValue) ? g.Sum(f => f.MeanShare!.Value) : null)).ToList();
         return result;
     }
 
     public static void Store(QuantManifest manifest, IEnumerable<QuantRow> rows, FamilyClusterFile curation,
-        PeptideFamilyAttribution? attribution = null, OperationContext? operation = null) =>
-        manifest.PeptideSharing = Build(rows, manifest, curation, attribution, operation);
+        PeptideFamilyAttribution? attribution = null, OperationContext? operation = null)
+    {
+        var study = Build(rows, manifest, curation, attribution, operation);
+        curation.FamilyColours ??= new();
+        curation.FamilyColours.Ensure(study.ColourRanking);
+        manifest.PeptideSharing = study;
+    }
 
     public static string QuantFingerprint(IEnumerable<QuantRow> rows) => Hash(rows);
     private static string Hash<T>(T value) => Convert.ToHexString(SHA256.HashData(JsonSerializer.SerializeToUtf8Bytes(value)));

@@ -36,6 +36,9 @@ internal static partial class Program
         var ilProject = new FamilyClusterFile { MyExtendedFastaItems = new() { new() { SequenceIdentifier = "IL", UserID = 1, Sequence = "ALLALLAK" } } };
         var il = PeptideSharingStudy.Build(new[] { Qr("identified", "run", 1, 2, "AIIAIIAK", 10, 10) }, new(), ilProject);
         Check("PU1 exact containment folds I/L", il.Representatives.Single().ProteinCount == 1 && il.Representatives.Single().Families.SequenceEqual(new[] { 1 }));
+        ilProject.MyExtendedFastaItems[0].Description = "Known family OS=Fixture OX=1";
+        Check("PU1 new report names remove only the organism header tail", PeptideSharingReport.Labels(il, ilProject)[1] == "Known family"
+            && ilProject.MyExtendedFastaItems[0].Description == "Known family OS=Fixture OX=1");
         var legacyProject = new FamilyClusterFile { MyExtendedFastaItems = new()
         {
             new() { SequenceIdentifier = "best", UserID = 1, Sequence = "ACDEFGHK" },
@@ -51,6 +54,8 @@ internal static partial class Program
             && panel.Representatives.Where(p => p.Sequence == "AAAAAAAK").All(p => p.ProteinCount == 2 && p.Families.Count == 1));
         EffectivePanelFamilyStudy.Store(fixture.Manifest, fixture.Assigned, fixture.Hits, fixture.File);
         var composition = ReportCompositionBasis.Select(fixture.File, fixture.Manifest);
+        Check("PU1 colours use the same complete headline ranking as RC1a", panel.ColourRanking.OrderBy(r => r.Key, StringComparer.Ordinal)
+            .SequenceEqual(FamilyColours.Headline(fixture.File, fixture.Manifest).OrderBy(r => r.Key, StringComparer.Ordinal)));
         Check("PU1 effective family IDs and names match report ranking", panel.Series.Where(s => s.FamilyUserId.HasValue).All(s => composition.Labels.ContainsKey(s.FamilyUserId!.Value))
             && PeptideSharingReport.Labels(panel, fixture.File).OrderBy(p => p.Key).SequenceEqual(composition.Labels.OrderBy(p => p.Key)));
         var one = EffectivePanelFixture();
@@ -74,6 +79,8 @@ internal static partial class Program
             .GroupBy(r => (r[0], r[3], r[4]));
         Check("PU1 printed closure is exactly 100.000000 on both bases and each run", partitions.All(g => g.Sum(r => decimal.Parse(r[5], CultureInfo.InvariantCulture)) == 100m));
         Check("PU1 closure display rounding changes no stored number", JsonSerializer.Serialize(fractionalStudy) == exactBefore);
+        Check("PU1 equivalent shared-ion-current readings have identical printed values", display.Rows.Where(r => r[0] == "PSM only" && r[1] == "Overall ion current" && r[2] == "Multiple families")
+            .All(row => display.Rows.Single(r => r[0] == row[0] && r[1] == row[1] && r[2] == "Shared between families" && r[3] == row[3] && r[4] == row[4])[5] == row[5]));
         fixture.File.MyExtendedFastaItems[0].UserID = 999;
         Check("PU1 stale membership refused", Throws<InvalidDataException>(() => PeptideSharingStudy.RequireCurrent(panel, fixture.Rows, fixture.File)));
     }

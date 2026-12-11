@@ -33,11 +33,16 @@ internal static partial class Program
         PeptideSharingStudy.Store(manifest, rows, curation);
         ProjectStore.WriteFqproj(copy, curation, rows, manifest);
         PeptideSharingReport.Write(manifest.PeptideSharing!, curation, outputDirectory);
+        string figures = Path.Combine(outputDirectory, "publication_figures");
+        for (int suffix = 2; Directory.Exists(figures); suffix++) figures = Path.Combine(outputDirectory, "publication_figures_" + suffix);
+        var publication = PeptideSharingPublication.Write(manifest.PeptideSharing!, curation, figures);
         if (FileFingerprint.Sha256(input) != before) throw new InvalidOperationException("Peptide sharing changed the input project.");
         Console.WriteLine("Study copy: " + copy);
         Console.WriteLine(manifest.PeptideSharing!.Method);
         Console.WriteLine(manifest.PeptideSharing.DeNovoHitSource);
         Console.WriteLine(manifest.PeptideSharing.FamilyAttributionSource);
         Console.WriteLine("Outputs: peptide_sharing.csv, peptide_sharing.docx, peptide_sharing_supplement.xlsx, peptide_sharing.html");
+        foreach (var figure in publication) Console.WriteLine("Publication figure: " + figure.Svg + "; " + figure.Png + "; " + figure.Pdf);
+        if (publication.Count == 0) Console.WriteLine("Publication figure unavailable: the PSM-only measured envelope base is zero.");
     }
 }

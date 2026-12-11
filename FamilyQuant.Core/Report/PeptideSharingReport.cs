@@ -18,18 +18,20 @@ public static class PeptideSharingReport
     public static IReadOnlyDictionary<int, string> Labels(PeptideSharingResult study, FamilyClusterFile project)
     {
         var labels = ReportFamilyNames.SourceLabels(project);
-        if (project.FamilyPanel == null) return labels;
+        static IReadOnlyDictionary<int, string> Clean(IReadOnlyDictionary<int, string> source) =>
+            source.ToDictionary(p => p.Key, p => ProteinNameFormatting.ForNewOutput(p.Value));
+        if (project.FamilyPanel == null) return Clean(labels);
         var map = Evidence.PanelAssignmentEvidenceStore.GetCurrentFamilyMap(project);
         if (!study.UsesPanelFamilies)
         {
             foreach (var member in map.UserFamilies.Values.Where(m => !m.HasConflict && m.PanelFamilyKey != null))
                 labels[member.FamilyUserId] = ReportFamilyNames.DisplayName(project.FamilyPanel,
                     project.FamilyPanel.Families.Single(f => f.Key == member.PanelFamilyKey), project.ReportFamilyNames);
-            return labels;
+            return Clean(labels);
         }
-        return EffectivePanelFamilyStudy.Slots(project, map).ToDictionary(s => s.StudyFamilyId, s => s.PanelFamilyKey is string key
+        return Clean(EffectivePanelFamilyStudy.Slots(project, map).ToDictionary(s => s.StudyFamilyId, s => s.PanelFamilyKey is string key
             ? ReportFamilyNames.DisplayName(project.FamilyPanel!, project.FamilyPanel!.Families.Single(f => f.Key == key), project.ReportFamilyNames)
-            : s.DisplayName);
+            : s.DisplayName));
     }
 
     public static string Csv(PeptideSharingResult study, IReadOnlyDictionary<int, string> labels)
@@ -46,10 +48,16 @@ public static class PeptideSharingReport
                 : series.Population == "Ion current" ? "Overall ion current" : "Identified " + series.Population.ToLowerInvariant();
             bool percent = series.Unit == "%";
             string Format(double? value) => value.HasValue ? (value.Value * (percent ? 100 : 1)).ToString(percent ? "F6" : "G6", CultureInfo.InvariantCulture) : "";
+            string Display(string statistic, string run, double? value)
+            {
+                string metric = series.Metric == "Multiple families" ? "Shared between families" : series.Metric;
+                return !series.FamilyUserId.HasValue && series.Population == "Ion current"
+                    && closure.TryGetValue((series.Basis, statistic, run, metric), out string? closed) ? closed : Format(value);
+            }
             void Emit(string statistic, string run, double? numerator, double? denominator, double? value, double? sd) => Row(new[]
             {
                 series.Basis, scope, series.Metric, statistic, run, Number(numerator), Number(denominator),
-                !series.FamilyUserId.HasValue && series.Population == "Ion current" && closure.TryGetValue((series.Basis, statistic, run, series.Metric), out string? closed) ? closed : Format(value), series.Unit, Format(sd),
+                Display(statistic, run, value), series.Unit, Format(sd),
                 series.Runs.Count(r => r.Fraction.HasValue).ToString(CultureInfo.InvariantCulture), Number(value), Number(sd),
                 study.Method, study.DeNovoHitSource, study.FamilyAttributionSource,
             });

@@ -66,6 +66,7 @@ internal static partial class Program
         var opened = ProjectStore.ReadFqproj(Path.Combine(output, "peptide_sharing.fqproj"));
         Check("PU1 saved project retains representatives and exact study values", JsonSerializer.Serialize(opened.manifest.PeptideSharing!.Series) == JsonSerializer.Serialize(study.Series)
             && opened.manifest.PeptideSharing.Representatives.Count == 7);
+        PeptideSharingPublicationTests(opened.fcf, opened.manifest.PeptideSharing!, output);
         PeptideSharingStudy.RequireCurrent(opened.manifest.PeptideSharing!, opened.quant, opened.fcf);
         string word = Path.Combine(output, "peptide_sharing.docx"), book = ReportSupplementWorkbook.PathForReport(word);
         using (var package = WordprocessingDocument.Open(word, false))

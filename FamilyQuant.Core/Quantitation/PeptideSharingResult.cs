@@ -19,6 +19,8 @@ public sealed class PeptideSharingResult : IFamilyMembershipStudy
     public Dictionary<string, List<string>> DeNovoBestProteinIds { get; set; } = new();
     public List<PeptideSharingRepresentative> Representatives { get; set; } = new();
     public List<PeptideSharingSeries> Series { get; set; } = new();
+    public Dictionary<int, string> ColourKeys { get; set; } = new();
+    public List<FamilyColourRank> ColourRanking { get; set; } = new();
 }
 
 public sealed class PeptideSharingRepresentative
