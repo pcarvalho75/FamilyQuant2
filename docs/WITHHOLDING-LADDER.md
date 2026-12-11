@@ -33,7 +33,8 @@ with itself, so ionization cancels. It does not cover the PSM route under a redu
   identity gate, or the stored score tier). For a peptide in the database this is the containment
   rule. An identified sequence no target contains exactly keeps the rule's best-scoring homologs while
   one remains: it stays on the target-kept route, and that uncontained part is measured per step
-  (the caption gives it, or says it is exactly 0 at every step; 0 on the desk benchmark copy).
+  (the caption table always has its row, even at 0, and says when it is exactly 0 at every step;
+  0 on the desk benchmark copy).
 - De novo peptides are mapped again with the stored de novo options against the remaining targets.
 - Credit is family-unique, as the family table: one family, shared (two or more), unattributed, or
   contaminants (a family whose targets are all contaminants).
