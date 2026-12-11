@@ -52,6 +52,8 @@ internal static class SuiteCommandInventory
         SuiteCommandRule.Covered("--test-panel-row-decode", "FamilyQuant.Tests.Program.PanelRowDecodeTests(System.String)"),
         SuiteCommandRule.Covered("--test-panel-list-before-scope", "FamilyQuant.Tests.Program.PanelListBeforeScopeTests()"),
         SuiteCommandRule.Covered("--test-export-after-curation", "FamilyQuant.Tests.Program.ExportAfterCurationTests(System.String)"),
+        SuiteCommandRule.Covered("--test-resolve-panel-conflicts", "FamilyQuant.Tests.Program.ResolvePanelConflictTests(System.String)"),
+        SuiteCommandRule.Excluded("--resolve-panel-conflicts", "Selected-input producer writes a resolved copy, moves.csv, undecided.csv and summary.txt to a fresh directory; ResolvePanelConflictTests runs this exact route on synthetic projects with and without a conflict and verifies the input hash, the byte-for-byte copy and the reopened result in DefaultSuite."),
         SuiteCommandRule.Covered("--test-export-after-world-fetch", "FamilyQuant.Tests.Program.ExportAfterWorldFetchTests(System.String)"),
         SuiteCommandRule.Covered("--test-checklist-unconfirm", "FamilyQuant.Tests.Program.ChecklistUnconfirmTests(System.String)"),
         SuiteCommandRule.Excluded("--panel-row-decode", "Read-only desk count over a selected project: where one list row's matches and the targets whose name matches a given pattern ended, with their evidence traits. Prints counts and row keys only; synthetic proof is PanelRowDecodeTests in DefaultSuite."),
