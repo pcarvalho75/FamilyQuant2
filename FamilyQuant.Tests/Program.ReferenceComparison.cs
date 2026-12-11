@@ -1,3 +1,5 @@
+using FamilyQuant.Evidence;
+using FamilyQuant.Panels;
 using FamilyQuant.Report;
 using DocumentFormat.OpenXml.Packaging;
 using System;
@@ -221,6 +223,80 @@ internal static partial class Program
             { new() { Label = "Main", Percent = 60, FamilyKey = "panel:main" }, new() { Label = "Other", Percent = 40, FamilyKey = "panel:other" } } };
         Check("panel profile comparison has known overlap 90 and leaves stored numbers unchanged", ReferenceComparisonStudy.Build(panelFile, panelManifest, panelReference).Overlap == 90
             && JsonSerializer.Serialize(panelManifest) == storedBefore);
+        ReferenceComparisonConflictTests();
         Console.WriteLine("Reference fixture: " + folder);
+    }
+
+    private static void ReferenceComparisonConflictTests()
+    {
+        Section("RC1 assignment conflict stays out of the comparison");
+        var file = new FamilyClusterFile
+        {
+            FamilyPanel = new()
+            {
+                Families = new()
+                {
+                    new() { Key = "kept", DisplayName = "Kept group" },
+                    new() { Key = "split", DisplayName = "Split group" },
+                }
+            },
+            MyExtendedFastaItems = new()
+            {
+                new() { SequenceIdentifier = "conflict_kept", UserID = 41, USearchID = 41, Sequence = "ACDEFGHIK", Description = "Kept synthetic family" },
+                new() { SequenceIdentifier = "conflict_split_a", UserID = 42, USearchID = 42, Sequence = "ACDEFGHIKLM", Description = "Split synthetic family" },
+                new() { SequenceIdentifier = "conflict_split_b", UserID = 42, USearchID = 42, Sequence = "ACDEFGHIKLMNP", Description = "Split synthetic family" },
+            },
+            PanelProteinAssignments = new()
+            {
+                new() { ProteinIndex = 0, Identifier = "conflict_kept", FamilyUserId = 41, IsApplied = true, PanelFamilyKey = "kept" },
+                new() { ProteinIndex = 1, Identifier = "conflict_split_a", FamilyUserId = 42, IsApplied = true, PanelFamilyKey = "kept" },
+                new() { ProteinIndex = 2, Identifier = "conflict_split_b", FamilyUserId = 42, IsApplied = true, PanelFamilyKey = "split" },
+            }
+        };
+        MakePanelAssignmentsCurrent(file, new EvidenceClassificationOptions { ScopeTerms = new[] { "selected" } });
+        var map = PanelAssignmentEvidenceStore.GetCurrentFamilyMap(file);
+        Check("current map flags only the two-key family", map.IsCurrent && map.UserFamilies[42].HasConflict
+            && map.UserFamilies[41].PanelFamilyKey == "kept" && !map.UserFamilies[41].HasConflict);
+        var manifest = new QuantManifest
+        {
+            FamilyRunShares = new()
+            {
+                MembershipSha256 = FamilyStudyMembership.Fingerprint(file),
+                Method = FamilyCompositionStudy.RunSharesMethod,
+                Policy = SharedPeptidePolicy.FamilyUnique,
+                Runs = { new() { Run = "conflict_run", AssignedSignal = 100, MeasuredSignal = 100, IdentifiedSignal = 100, TotalIonCurrent = 100 } },
+                Families =
+                {
+                    new() { FamilyUserId = 41, MeanShare = 0.5, AvailableRunCount = 1, PooledShare = 0.5, PooledSignal = 50,
+                        Runs = { new() { Run = "conflict_run", Signal = 50, IdentifiedSignal = 50, ShareOfAssignedSignal = 0.5, ShareOfMeasuredSignal = 0.5, ShareOfTic = 0.5 } } },
+                    new() { FamilyUserId = 42, MeanShare = 0.5, AvailableRunCount = 1, PooledShare = 0.5, PooledSignal = 50,
+                        Runs = { new() { Run = "conflict_run", Signal = 50, IdentifiedSignal = 50, ShareOfAssignedSignal = 0.5, ShareOfMeasuredSignal = 0.5, ShareOfTic = 0.5 } } },
+                }
+            }
+        };
+        var headline = ReferenceComparisonStudy.Headline(file, manifest, "CreditedFamilies");
+        var kept = headline.Single(f => f.Key == "panel:kept");
+        var split = headline.Single(f => f.Key == "panel:split");
+        var user = headline.FirstOrDefault(f => f.Key == "user:42");
+        Check("a clean family that shares a panel key with a conflict keeps its headline", kept.UnavailableReason == null && kept.HeadlinePercent == 50);
+        Check("a panel key reached only through a conflict is not a zero observation", split.UnavailableReason == "assignment conflict" && split.HeadlinePercent == null);
+        Check("a stored user id of a conflicted family is named as a conflict", user != null && user.UnavailableReason == "assignment conflict" && user.HeadlinePercent == null);
+        var reference = new ReferenceComposition
+        {
+            Name = "Conflict mapping fixture", NormalizeTo = "CreditedFamilies",
+            Rows = new()
+            {
+                new() { Label = "Kept row", Percent = 70, FamilyKey = "panel:kept" },
+                new() { Label = "Split row", Percent = 20, FamilyKey = "panel:split" },
+                new() { Label = "Conflict user", Percent = 10, FamilyKey = "user:42" },
+            }
+        };
+        var result = ReferenceComparisonStudy.Build(file, manifest, reference);
+        Console.WriteLine("Conflict exclusions: " + string.Join(" | ", result.Excluded.Select(r => r.Label + " = " + r.Reason)));
+        Check("assignment conflict rows are excluded by that reason and are not compared",
+            result.Families.Count == 1 && result.Families[0].Key == "panel:kept" && result.Families[0].HeadlinePercent == 50
+            && result.Excluded.Any(r => r.Label == "Split row" && r.Reason == "assignment conflict")
+            && result.Excluded.Any(r => r.Label == "Conflict user" && r.Reason == "assignment conflict")
+            && result.Excluded.All(r => r.Label != "Kept row"));
     }
 }

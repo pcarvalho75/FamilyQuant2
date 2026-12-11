@@ -8,7 +8,7 @@ using System.Linq;
 
 namespace FamilyQuant;
 
-public sealed record ReferenceFamilyValue(string Key, string Label, double? HeadlinePercent);
+public sealed record ReferenceFamilyValue(string Key, string Label, double? HeadlinePercent, string? UnavailableReason = null);
 public sealed record ReferenceFamilyOption(string Key, string Label, IReadOnlyList<string> Aliases);
 public sealed record ReferenceComparedFamily(string Key, string Label, double HeadlinePercent, double PublishedPercent,
     double FamilyQuantPercent, double ReferencePercent, double Difference, double? Ratio);
@@ -86,14 +86,24 @@ public static class ReferenceComparisonStudy
         var options = Options(project);
         var study = basis.Studies.FamilyRunShares;
         var available = new Dictionary<string, double?>(StringComparer.Ordinal);
+        var conflicts = new HashSet<string>(StringComparer.Ordinal);
         if (study != null)
             foreach (var family in study.Families)
             {
                 if (basis.Grouping?.Contaminants.Families.Any(f => f.FamilyUserId == family.FamilyUserId) == true
                     || basis.Grouping?.ExcludedFamilies.Any(f => f.FamilyUserId == family.FamilyUserId) == true) continue;
                 var mapping = basis.Map?.UserFamilies.GetValueOrDefault(family.FamilyUserId);
-                if (mapping?.HasConflict == true) continue;
-                string key = mapping?.PanelFamilyKey is string panelKey ? FamilyColours.PanelKey(panelKey) : FamilyColours.UserKey(family.FamilyUserId);
+                if (mapping?.HasConflict == true)
+                {
+                    if (!string.IsNullOrEmpty(mapping.PanelFamilyKey)) conflicts.Add(FamilyColours.PanelKey(mapping.PanelFamilyKey));
+                    foreach (string panelKey in mapping.PanelKeys)
+                        if (!string.IsNullOrEmpty(panelKey)) conflicts.Add(FamilyColours.PanelKey(panelKey));
+                    conflicts.Add(FamilyColours.UserKey(family.FamilyUserId));
+                    if (basis.SourceUserIds.TryGetValue(family.FamilyUserId, out var sources))
+                        foreach (int id in sources) conflicts.Add(FamilyColours.UserKey(id));
+                    continue;
+                }
+                string key = mapping?.PanelFamilyKey is string mapped ? FamilyColours.PanelKey(mapped) : FamilyColours.UserKey(family.FamilyUserId);
                 double? value = normalizeTo == "CreditedFamilies" ? family.MeanShare
                     : HtmlReportPayloadBuilder.ReadFamilyShare(new() { Kind = "family-basis", Study = basis.UsesPanel && !basis.IsIdentity ? "effective" : "source",
                         Family = family.FamilyUserId.ToString(CultureInfo.InvariantCulture), Property = normalizeTo + "/mean" }, view);
@@ -101,7 +111,18 @@ public static class ReferenceComparisonStudy
                 available.Add(key, value * 100);
             }
         bool hasBase = available.Values.Any(v => v.HasValue);
-        return options.Select(f => new ReferenceFamilyValue(f.Key, f.Label, available.TryGetValue(f.Key, out var value) ? value : hasBase ? 0 : null)).ToArray();
+        var rows = new List<ReferenceFamilyValue>(options.Count + conflicts.Count);
+        var seen = new HashSet<string>(StringComparer.Ordinal);
+        foreach (var option in options)
+        {
+            seen.Add(option.Key);
+            if (available.TryGetValue(option.Key, out var value)) rows.Add(new(option.Key, option.Label, value));
+            else if (conflicts.Contains(option.Key)) rows.Add(new(option.Key, option.Label, null, "assignment conflict"));
+            else rows.Add(new(option.Key, option.Label, hasBase ? 0 : null));
+        }
+        foreach (string key in conflicts)
+            if (seen.Add(key) && !available.ContainsKey(key)) rows.Add(new(key, key, null, "assignment conflict"));
+        return rows;
     }
 
     public static ReferenceComparisonResult Build(FamilyClusterFile project, QuantManifest manifest, ReferenceComposition reference) =>
@@ -159,7 +180,7 @@ public static class ReferenceComparisonStudy
         var native = headline.ToDictionary(f => f.Key, StringComparer.Ordinal);
         var sums = reference.Rows.Where(r => r.FamilyKey != null && r.Percent.HasValue).GroupBy(r => r.FamilyKey!, StringComparer.Ordinal)
             .ToDictionary(g => g.Key, g => g.Sum(r => r.Percent!.Value), StringComparer.Ordinal);
-        var common = native.Values.Where(f => f.HeadlinePercent > 0 && sums.GetValueOrDefault(f.Key) > 0)
+        var common = native.Values.Where(f => f.UnavailableReason == null && f.HeadlinePercent > 0 && sums.GetValueOrDefault(f.Key) > 0)
             .OrderByDescending(f => f.HeadlinePercent).ThenBy(f => f.Key, StringComparer.Ordinal).ToArray();
         double totalA = common.Sum(f => f.HeadlinePercent!.Value), totalB = common.Sum(f => sums[f.Key]);
         if (!double.IsFinite(totalA) || !double.IsFinite(totalB)) throw new InvalidDataException("A comparison total is too large.");
@@ -175,6 +196,7 @@ public static class ReferenceComparisonStudy
         {
             string? reason = !row.Percent.HasValue ? "traces, not compared" : row.FamilyKey == null ? "Unmapped reference row"
                 : !native.TryGetValue(row.FamilyKey, out var f) ? "Mapped family is no longer in this project"
+                : f.UnavailableReason != null ? f.UnavailableReason
                 : !f.HeadlinePercent.HasValue ? "FamilyQuant value unavailable on the selected base"
                 : f.HeadlinePercent <= 0 ? "FamilyQuant value is zero; not observed on the selected base"
                 : sums.GetValueOrDefault(row.FamilyKey) <= 0 ? "Summed reference percent is zero" : null;
