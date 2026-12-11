@@ -702,13 +702,13 @@ internal static partial class Program
             File.ReadAllText(Path.Combine(again, "summary.json")).Contains("read from the project", StringComparison.Ordinal)
             && tables.All(t => File.ReadAllText(Path.Combine(again, t.FileName)) == File.ReadAllText(Path.Combine(output, t.FileName))));
         string offline = Path.Combine(folder, "ladder-offline");
-        RunWithholdingLadder(new[] { "--withholding-ladder", project, "1001", offline, "--no-fetch", "--short-window-evidence-scope", "IdentifiedOnly" });
+        RunWithholdingLadder(new[] { "--withholding-ladder", project, "1001", offline, "--no-fetch", "--short-window-evidence-scope", "AllRoutes" });
         Check("KO1 without lineages the command falls back and says so in its output",
             File.ReadAllText(Path.Combine(offline, "ladder_steps.csv")).Contains("fallback: OX= equals the sample taxon", StringComparison.Ordinal)
             && File.ReadAllText(Path.Combine(offline, "summary.json")).Contains("--no-fetch", StringComparison.Ordinal));
         using (var scoped = JsonDocument.Parse(File.ReadAllText(Path.Combine(offline, "summary.json"))))
-            Check("LX1 ladder command records its selected scope and all seven cases", scoped.RootElement.GetProperty("SelectedShortWindowEvidenceScope").GetString() == "IdentifiedOnly"
-                && scoped.RootElement.GetProperty("RuleKey").GetString() == "HR1+A+B identified-only"
+            Check("LX1 ladder command records the all-routes override and all seven cases", scoped.RootElement.GetProperty("SelectedShortWindowEvidenceScope").GetString() == "AllRoutes"
+                && scoped.RootElement.GetProperty("RuleKey").GetString() == "HR1+A+B all-routes"
                 && scoped.RootElement.GetProperty("RuleSets").GetArrayLength() == 7);
         using (var zip = ZipFile.OpenRead(project))
             Check("KO1 a project without a ladder writes no lineage field in its manifest",

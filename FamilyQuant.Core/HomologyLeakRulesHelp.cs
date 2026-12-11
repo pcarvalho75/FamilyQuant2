@@ -19,6 +19,7 @@ public static class HomologyLeakRulesHelp
         + HomologyShortWindowEvidenceDefaults.CalibrationRelease + "; its full calibration record accompanies the mapping. "
         + "The measured calibration error is specific to that known-answer panel and is not an error guarantee for another project.\n\n"
         + "An identified-only scope applies Rule B to identified homology rescue while de novo keeps its own gates. "
+        + "All-routes remains available as an explicitly recorded alternative for sensitivity comparisons. "
         + "The applied scope is saved with the mapping and calibration receipt; the scope of the original measured calibration remains separately recorded. "
         + "Withholding sensitivity compares both scopes on the same stored measurements.\n\n"
         + "Pfam cross-references and domain coordinates are different evidence. Coordinates fetched from InterPro retain the provider, "

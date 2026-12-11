@@ -275,9 +275,19 @@ internal static partial class Program
         Check("LX1 legacy without B stays off and historical B without scope retains its original all-routes meaning",
             HomologyDefaults.ForStoredMapping(new FamilyMappingProvenance()).ShortWindowEvidence == null
             && historical.Scope == HomologyShortWindowEvidenceScope.AllRoutes);
-        Check("LX1 new Compute follows the one named all-routes scope default",
-            HomologyShortWindowEvidenceDefaults.DefaultScope == HomologyShortWindowEvidenceScope.AllRoutes
+        Check("LX1 new Compute defaults to the named identified-only scope",
+            HomologyShortWindowEvidenceDefaults.DefaultScope == HomologyShortWindowEvidenceScope.IdentifiedOnly
             && HomologyDefaults.ForNewCompute().ShortWindowEvidence?.Scope == HomologyShortWindowEvidenceDefaults.DefaultScope);
+        var weak = new FamilyClusterFile { MyExtendedFastaItems = new() { new()
+            { SequenceIdentifier = "default-scope-target", Sequence = "TTTACDEYGHLNMTTT", UserID = 1 } } };
+        var defaults = HomologyDefaults.ForNewCompute();
+        var defaultCredits = FamilyEnvelopeQuant.BuildAttributionFromCuration(rows, weak, defaults);
+        var alternative = defaults.Clone();
+        alternative.ShortWindowEvidence = defaults.ShortWindowEvidence!.WithScope(HomologyShortWindowEvidenceScope.AllRoutes);
+        var alternativeCredits = FamilyEnvelopeQuant.BuildAttributionFromCuration(rows, weak, alternative);
+        Check("LX1 identified-only default gates weak identified homology while the recorded all-routes alternative also gates de novo",
+            defaultCredits.IdentifiedBySequence[LxQuery].Count == 0 && defaultCredits.DeNovoBySequence[LxQuery].SequenceEqual(new[] { 1 })
+            && alternativeCredits.IdentifiedBySequence[LxQuery].Count == 0 && alternativeCredits.DeNovoBySequence[LxQuery].Count == 0);
     }
 
     private static void HomologyStoredFallbackTests(string workDir, List<QuantRow> rows)

@@ -149,7 +149,7 @@ internal static partial class Program
                 DetectedAreaByNeutralMass = new double[NeutralMassRanges.Count], NeutralMassBinWidth = NeutralMassRanges.Width }, fingerprint });
         var config = new QuantifyScreenConfiguration(project, raw, package, source, cache, Path.Combine(root, "output"),
             SaveProject: true, IsotopeCeiling: 6, MinimumPoints: 5, PeaksMinimumAlc: 90, DeNovoMode: "peaks-all",
-            DeepNovoMinimumScore: 80, MinimumLength: 7, StretchLength: 5, StretchFloor: 90, PatternLabWins: true, ShortWindowEvidenceScope: "IdentifiedOnly");
+            DeepNovoMinimumScore: 80, MinimumLength: 7, StretchLength: 5, StretchFloor: 90, PatternLabWins: true, ShortWindowEvidenceScope: "AllRoutes");
         string json = Path.Combine(root, "compute.json"); File.WriteAllText(json, JsonSerializer.Serialize(config));
         int uiThread = Environment.CurrentManagedThreadId; bool worker = false, requestedSettings = false;
         void SyntheticOptions(FullXicOptions options)
@@ -159,7 +159,7 @@ internal static partial class Program
                 && options.DeNovoCriteria.MinLength == 7 && options.DeNovoCriteria.StretchLength == 5 && options.DeNovoCriteria.StretchFloor == 90
                 && options.DeNovoSelections is { Count: 1 } && options.DeNovoSelections[0].Source == DeNovoSource.DeNovoAll
                 && options.DeNovoSelections[0].MinimumConfidence == 90
-                && options.FamilyMappingOptions?.ShortWindowEvidence?.Scope == Homology.HomologyShortWindowEvidenceScope.IdentifiedOnly;
+                && options.FamilyMappingOptions?.ShortWindowEvidence?.Scope == Homology.HomologyShortWindowEvidenceScope.AllRoutes;
             typeof(FullXicOptions).GetProperty("ReadTicArea", BindingFlags.NonPublic | BindingFlags.Instance)!.SetValue(options, (Func<string, double>)(_ => 1000));
         }
         var console = Console.Out; var printed = new StringWriter(CultureInfo.InvariantCulture); int exit;
@@ -185,7 +185,7 @@ internal static partial class Program
             var result = ProjectStore.ReadFqproj(Path.Combine(config.Output, "computed.fqproj"));
             Check("QX4-tool optional settings and SaveProject reach the actual stored result", result.quant.Count == 1
                 && result.manifest.IsotopeCount == 6 && result.manifest.MinPointsForQuant == 5 && result.manifest.DeNovoInputs.All(row => row.MinimumConfidence == 90)
-                && result.manifest.FamilyMapping?.ShortWindowEvidence?.Scope == Homology.HomologyShortWindowEvidenceScope.IdentifiedOnly);
+                && result.manifest.FamilyMapping?.ShortWindowEvidence?.Scope == Homology.HomologyShortWindowEvidenceScope.AllRoutes);
         }
         else Check("QX4-tool optional settings and SaveProject reach the actual stored result", false);
         config = config with { Output = Path.Combine(root, "invalid"), SaveProject = false, PeaksMinimumAlc = 101 };

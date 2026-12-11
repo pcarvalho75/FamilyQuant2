@@ -62,7 +62,7 @@ public sealed class ShortWindowEvidenceCalibrationRecord
 public static class HomologyShortWindowEvidenceDefaults
 {
     /// <summary>D154 default applied scope. Change only this constant if the desk changes the new-Compute default.</summary>
-    public const HomologyShortWindowEvidenceScope DefaultScope = HomologyShortWindowEvidenceScope.AllRoutes;
+    public const HomologyShortWindowEvidenceScope DefaultScope = HomologyShortWindowEvidenceScope.IdentifiedOnly;
     /// <summary>D154, Swiss-Prot 2026_04: the approved union query is retained in
     /// docs/calibration/LX1-B/request.json (query SHA-256 5C7640DB08D0894D1215AB927E6EF51D8B22CDCBCC8D8E4B65DBA165A25A7B62).
     /// Genus withholding, unique-peptide means across source genera; selection on accepted

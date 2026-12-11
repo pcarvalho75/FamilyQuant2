@@ -159,9 +159,11 @@ namespace FamilyQuant
             sb.AppendLine("HOMOLOGY EVIDENCE");
             sb.AppendLine("-----------------");
             sb.AppendLine("A stored homology evidence rule can require a minimum PAM30MS score per aligned");
-            sb.AppendLine("residue, or an identity floor for windows of at most ten residues. It applies to");
-            sb.AppendLine("identified rescue and de novo homology alike; exact I/L-folded containment is");
-            sb.AppendLine("exempt. The form, minimum and independent calibration record travel with the");
+            sb.AppendLine("residue, or an identity floor for windows of at most ten residues, in its saved scope.");
+            sb.AppendLine("New computations use " + Homology.HomologyShortWindowEvidenceScopes.Label(Homology.HomologyShortWindowEvidenceDefaults.DefaultScope)
+                + ": identified homology rescue is gated while de novo keeps its own gates.");
+            sb.AppendLine("All-routes can be recorded explicitly. Exact I/L-folded containment is exempt.");
+            sb.AppendLine("The form, minimum, scope and independent calibration record travel with the");
             sb.AppendLine("family mapping. Older projects without this field keep the rule off. Running a");
             sb.AppendLine("calibration command does not change the project's mapping or program defaults.");
             sb.AppendLine();
