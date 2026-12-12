@@ -28,6 +28,7 @@ Version 27 delivered 16 steps, now in the archive:
 - Paulo, 12-11 13:5x: "we need to justify 89%, so in that region we need resolution... and as we go away we can lose resolution... use what you already accomplished" (SB3c).
 - Paulo, 12-11 13:5x: "This is more than enough, in your plot, put some regressor function now through these points" (SB3d).
 - Paulo, 12-11 14:1x: "clean the green boxes and update the roadmap with the best way for conclusion of the project" (this version).
+- Paulo, 12-11 17:3x: "yes, publish it!" (2.1.22, D183).
 
 ## Rules every worker follows
 
@@ -137,6 +138,7 @@ The full history, D1 to D39, and the decisions taken before version 24 (D1xx bel
 |---|---|---|
 | D150 | Homology rescue of identified peptides | Tightened by an existing rule: the same minimum length the de novo homology route uses, one rule for every homology route, decided before the canonical run and not tuned on the PLA2 result; KO1 reports the ladder under both rules; a leak that remains is reported (Paulo, 12-10, via the manuscript session: "so do it and go as much as you can") |
 | D151 | 40427 (VES), left undecided by CF1 | Follow the domain evidence, not the list label: consistent vespryn domain (PRY-SPRY/B30.2) keeps the members in the VES row and records the overruled list row; mixed evidence keeps VES out of the headline and reports its signal as its own closure line, "curation conflict, unresolved" (Paulo, 12-10, via the manuscript session) |
+| D183 | Publish 2.1.22 (Paulo, 12-11 17:3x: "yes, publish it!") | The desk publishes 2.1.22 as soon as RL14b's full suite and package checks pass: release page, README, master merged; then Fig. 5 is redrawn with the released build (RL14d) and Ana's 2.1.22 report.html is delivered beside her report (AP6), as offered in the same message |
 | D182 | Fig. 5's 830 MB source-study snapshots are archive pointers (desk, 12-11 17:3x) | The two short_window_sensitivity_*.source_study.json files are about 830 MB each; ARC1-SB lists them in the README with path, bytes and SHA-256 and copies the figure's source_data.csv (the drawn values) and every study table under 100 MB. Reversible |
 | D181 | Roadmap 28: stage 2.1.22 without waiting (desk, 12-11 14:1x) | Paulo has not yet answered on 2.1.22. Staging (candidate, full suite, package) is reversible and runs after SB7 so the paper can cite released software for Fig. 5; publishing waits for his word (RL14c). Fig. 5 enters the figure set from the development build and is replaced only if the released build draws it identically |
 | D180 | Rule B's minimum stays 0.89 (Paulo, 12-11 12:2x: "great, so now we have a technical reason to use 89%, its the first option that gets us below 1%") | On the public panel (homology needed, genus withheld) 0.89 is the loosest cut with accepted wrong-family error at or below 1% (0.93%, recovery 18.0%); 0.88 gives 1.02% and 0.85 gives 5.17%. 2.1.21 stays as published; the study figure goes into the paper (Paulo, 12-11 12:3x: "so this graph is important to the paper"); the manuscript session places and numbers it; its provenance names the 2.1.22 development build that drew it |
