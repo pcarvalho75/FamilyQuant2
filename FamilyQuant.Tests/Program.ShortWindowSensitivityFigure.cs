@@ -222,6 +222,14 @@ internal static partial class Program
                 > double.Parse(e.Attribute("y1")!.Value, System.Globalization.CultureInfo.InvariantCulture)).ToArray();
         Check("SB3e vertical positive-to-zero steps reach the zero rail", zeroSteps.Length > 0 && zeroSteps.All(line =>
             double.Parse(line.Attribute("y2")!.Value, System.Globalization.CultureInfo.InvariantCulture) == railY));
+        var whatIfRows = PublicationFigureSourceData.Read(zeroFigure.SourceDataCsv("zero.source_study.json"))
+            .Where(r => r["series_or_family"].StartsWith("lowered_gate:", StringComparison.Ordinal)
+                && r["series_or_family"].Contains("measured line", StringComparison.Ordinal)).ToArray();
+        Check("SB3g what-if source coordinates match each interpolated dash endpoint", whatIfRows.Length > 0 && whatIfRows.All(row =>
+        {
+            var line = XDocument.Parse("<g>" + row["drawing_svg"] + "</g>").Descendants().Single(e => e.Name.LocalName == "line");
+            return row["x_or_category"] == line.Attribute("data-cut-to")?.Value && row["value"] == line.Attribute("data-value-to")?.Value;
+        }));
         var detailPanel = JsonSerializer.Deserialize<ShortWindowCalibrationResult>(JsonSerializer.Serialize(panel, ShortWindowCalibration.JsonOptions), ShortWindowCalibration.JsonOptions)!;
         foreach (var point in detailPanel.Curve.Where(p => p.Series == "stored_gate" && p.Population == "homology_needed" && p.Rule?.Minimum is .88 or .89 or .91))
         { point.OtherFamily = point.Rule!.Minimum == .88 ? 1.02m : point.Rule.Minimum == .89 ? .93m : .92m; point.SameFamily = 100 - point.OtherFamily; }

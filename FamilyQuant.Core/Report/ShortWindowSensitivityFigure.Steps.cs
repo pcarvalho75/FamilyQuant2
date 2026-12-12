@@ -71,16 +71,17 @@ public static partial class ShortWindowSensitivityFigure
                     var before = measured[i - 1]; var point = measured[i];
                     double x1 = before.X, x2 = point.X, y1 = before.Value!.Value, y2 = point.Value!.Value;
                     if (!Clip(ref x1, ref y1, ref x2, ref y2, lo, hi, ymin, ymax)) continue;
-                    using var source = figure.Source(new(panel, point.Series + ":" + point.Group + ":measured line", N(point.X), point.Value, "%", point.Study,
-                        before.Field + ";" + point.Field, N: point.N));
                     double distance = Math.Sqrt(Math.Pow(X(x2) - X(x1), 2) + Math.Pow(Y(y2) - Y(y1), 2));
                     int count = Math.Max(1, (int)Math.Ceiling(distance / 3));
                     for (int segment = 0; segment < count; segment++)
                     {
                         double from = segment / (double)count, to = (segment + .65) / count;
-                        double a = x1 + (x2 - x1) * from, b = x1 + (x2 - x1) * to;
-                        figure.Line(X(a), Y(y1 + (y2 - y1) * from), X(b), Y(y1 + (y2 - y1) * to), point.Colour, .4);
+                        double a = x1 + (x2 - x1) * from, b = x1 + (x2 - x1) * to, value = y1 + (y2 - y1) * to;
+                        using var source = figure.Source(new(panel, point.Series + ":" + point.Group + ":measured line", N(b), value, "%", point.Study,
+                            before.Field + ";" + point.Field, N: point.N, Values: new Dictionary<string, double?> { ["cut"] = b }));
+                        figure.Line(X(a), Y(y1 + (y2 - y1) * from), X(b), Y(value), point.Colour, .4);
                         CurveTag(figure, "what-if", a, b);
+                        figure.TagLastAttribute("data-value-to", N(value));
                     }
                 }
         }
