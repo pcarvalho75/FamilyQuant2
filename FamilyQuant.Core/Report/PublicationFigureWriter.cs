@@ -67,9 +67,14 @@ public sealed partial class PublicationFigure
             else mark.Add(new XElement(Svg + "tspan", new XAttribute("font-style", run.Italic ? "italic" : "normal"), run.Text));
     }
 
-    public void Line(double x1, double y1, double x2, double y2, string colour, double width = .6) =>
-        AddMark(new XElement(Svg + "line", new XAttribute("x1", N(x1)), new XAttribute("y1", N(y1)),
-            new XAttribute("x2", N(x2)), new XAttribute("y2", N(y2)), new XAttribute("stroke", colour), new XAttribute("stroke-width", N(width))));
+    public void Line(double x1, double y1, double x2, double y2, string colour, double width = .6, double opacity = 1)
+    {
+        if (!double.IsFinite(opacity) || opacity < 0 || opacity > 1) throw new ArgumentOutOfRangeException(nameof(opacity));
+        var line = new XElement(Svg + "line", new XAttribute("x1", N(x1)), new XAttribute("y1", N(y1)),
+            new XAttribute("x2", N(x2)), new XAttribute("y2", N(y2)), new XAttribute("stroke", colour), new XAttribute("stroke-width", N(width)));
+        if (opacity != 1) line.SetAttributeValue("stroke-opacity", N(opacity));
+        AddMark(line);
+    }
     public void Circle(double x, double y, double radius, string fill, string stroke = "none", double width = .8) =>
         AddMark(new XElement(Svg + "circle", new XAttribute("cx", N(x)), new XAttribute("cy", N(y)), new XAttribute("r", N(radius)),
             new XAttribute("fill", fill), new XAttribute("stroke", stroke), new XAttribute("stroke-width", N(width))));

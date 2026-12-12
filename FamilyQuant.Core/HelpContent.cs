@@ -169,6 +169,16 @@ namespace FamilyQuant
             sb.AppendLine("The form, minimum, scope and independent calibration record travel with the");
             sb.AppendLine("family mapping. Older projects without this field keep the rule off. Running a");
             sb.AppendLine("calibration command does not change the project's mapping or program defaults.");
+            sb.AppendLine("A sensitivity study keeps the measured peptides fixed and compares several identity");
+            sb.AppendLine("floors. Its fixed-gate curve keeps the saved general identity gate. A separately");
+            sb.AppendLine("labelled curve lowers that gate with the floor; this changes a second parameter.");
+            sb.AppendLine("Window identities are discrete residue counts: eight of nine passes 0.88 but not");
+            sb.AppendLine("0.89. The study retains OFF and exact-only controls and never retunes the frozen rule.");
+            sb.AppendLine("For a computed project, a sensitivity study reattributes the same measured signal");
+            sb.AppendLine("on a copy, retaining the stored family keys and every source setting. Its genus");
+            sb.AppendLine("withholding rates and full-database composition changes have separate denominators.");
+            sb.AppendLine("The figure marks the frozen choice and the proposed alternative; missing lineage");
+            sb.AppendLine("support is unavailable rather than zero. The input and saved copy remain unchanged.");
             sb.AppendLine();
             sb.AppendLine("WHAT A SHARED PEPTIDE IS");
             sb.AppendLine("------------------------");

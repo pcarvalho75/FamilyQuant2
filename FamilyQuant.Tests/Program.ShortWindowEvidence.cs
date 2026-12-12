@@ -1,6 +1,7 @@
 using System;
 using System.Collections.Generic;
 using System.IO;
+using System.IO.Compression;
 using System.Linq;
 using System.Text.Json;
 using FamilyQuant.Homology;
@@ -47,8 +48,10 @@ internal static partial class Program
     new("--calibrate-short-window-evidence", 100, TestCommandPhase.Normalized,
         args => args.Length > 0 && args[0] == "--calibrate-short-window-evidence", (args, _) =>
         {
-            if (args.Length != 3) throw new ArgumentException("Use --calibrate-short-window-evidence <known-answers.json> <fresh-outdir>.");
-            return ShortWindowCalibrationCommand(args[1], args[2]);
+            if (args.Length is not (3 or 4 or 6) || args.Length > 3 && args[3] != "--sensitivity"
+                || args.Length == 6 && args[4] != "--reference-record")
+                throw new ArgumentException("Use --calibrate-short-window-evidence <known-answers.json[.gz]> <fresh-outdir> [--sensitivity [--reference-record provenance.json]].");
+            return ShortWindowCalibrationCommand(args[1], args[2], args.Length > 3, args.Length == 6 ? args[5] : null);
         }),
     new("--test-short-window-evidence", 100, TestCommandPhase.Normalized,
         args => args is ["--test-short-window-evidence"], (_, _) =>
@@ -282,15 +285,32 @@ internal static partial class Program
             Description = "OS=Synthetic species OX=" + p.TaxonId }).ToList(),
     };
 
-    private static int ShortWindowCalibrationCommand(string inputPath, string output)
+    private static int ShortWindowCalibrationCommand(string inputPath, string output, bool sensitivity = false, string? referencePath = null)
     {
-        var input = JsonSerializer.Deserialize<ShortWindowCalibrationInput>(File.ReadAllText(inputPath), ShortWindowCalibration.JsonOptions)
+        if (Directory.Exists(output) || File.Exists(output)) throw new IOException("Choose a fresh calibration output folder.");
+        string inputHash = FileFingerprint.Sha256(inputPath);
+        using var inputFile = File.OpenRead(inputPath);
+        using var inputStream = inputPath.EndsWith(".gz", StringComparison.OrdinalIgnoreCase) ? new GZipStream(inputFile, CompressionMode.Decompress) : (Stream)inputFile;
+        var input = JsonSerializer.Deserialize<ShortWindowCalibrationInput>(inputStream, ShortWindowCalibration.JsonOptions)
             ?? throw new InvalidDataException("The known-answer calibration input is empty.");
-        var result = ShortWindowCalibration.Run(input, Console.WriteLine);
+        var result = sensitivity ? ShortWindowCalibration.RunSensitivity(input, Console.WriteLine) : ShortWindowCalibration.Run(input, Console.WriteLine);
+        string? agreement = referencePath == null ? null : SensitivityReferenceAgreement(result, referencePath);
+        if (FileFingerprint.Sha256(inputPath) != inputHash) throw new IOException("The calibration input changed during the study.");
         ShortWindowCalibration.Write(input, result, output);
+        if (agreement != null) File.WriteAllText(Path.Combine(output, "reference_agreement.csv"), agreement);
+        File.WriteAllText(Path.Combine(output, "study_provenance.json"), JsonSerializer.Serialize(new
+        {
+            Command = "--calibrate-short-window-evidence", IdentitySensitivity = sensitivity,
+            Source = Path.GetFullPath(inputPath), SourceSha256 = inputHash, SourceUnchanged = true,
+            ReferenceRecord = referencePath == null ? null : Path.GetFullPath(referencePath),
+            ReferenceSha256 = referencePath == null ? null : FileFingerprint.Sha256(referencePath),
+            FrozenMinimum = HomologyShortWindowEvidenceDefaults.Minimum,
+            AppliedScope = HomologyShortWindowEvidenceDefaults.DefaultScope,
+            CoreAssemblySha256 = FileFingerprint.Sha256(typeof(ShortWindowCalibration).Assembly.Location),
+        }, ShortWindowCalibration.JsonOptions));
         Console.WriteLine(ShortWindowCalibration.PendingStatus);
         Console.WriteLine(result.Selected == null ? "No configured rule meets the leak criterion."
-            : "Suggested from this input only: " + result.Selected.Rule!.Method);
+            : (sensitivity ? "Frozen selected row (unchanged): " : "Suggested from this input only: ") + result.Selected.Rule!.Method);
         return result.Selected == null ? 2 : 0;
     }
 
