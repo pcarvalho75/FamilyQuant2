@@ -96,39 +96,53 @@ They are not the public panel's accepted-error ratio. Each cut retains the nativ
 tables used for `ladder_summary.csv` under `cuts/SERIES/CUT/`. Unsupported genus
 values remain unavailable, with the planning reason and a notice.
 
-The figure command reads completed studies and performs no new attribution. Main
-Fig. 5 is titled "Choosing the minimum identity for short homology matches". It
+The figure command reads completed studies and performs no new attribution. The
+manuscript legend carries "Choosing the minimum identity for short homology
+matches"; the image has no figure title. It
 refuses public, project or family-mean CSVs that disagree with the study JSON and
 retains every measured point with its source/run support. A missing series is
 named even when another series remains. It
 uses the shared publication writer, full source data, label-key sidecars and
-geometry/contrast checks at both print widths. The 85 mm version stacks the plots;
-the 175 mm version uses two columns. A shows public accepted error and the 1%
-line, with a magnified decision detail; B shows public recovery. C is split into
-stacked recovery (C1, a range fitted to measured/control values) and wrong-family
-rate (C2, logarithmic decades covering positive measured/control values). True
-zeros occupy a separate rail below C2, without replacement values or pseudocounts.
-D shows the largest family mean change and says "0 at every cut" only when all
-defined cuts and controls establish zero change.
+geometry/contrast checks at both print widths. Six equal cells form three rows:
+A public accepted error / B public recovery, C project genus wrong-family share
+(log) / D project genus same-family recovery, E public 1% decision detail / F
+largest family mean change. C covers positive rates in log decades; true zeros
+occupy a labelled rail without pseudocounts. D uses a data/control-fitted range.
+F says "0 at every cut" only when the drawn cuts/controls establish zero change;
+the note sits above the upper grid line, clear of vertical cut guides.
 Filled 0.89 marks the frozen selection, open 0.85 the proposed alternative.
-Solid lines retain the stored gate; dashed lines lower the additional general-gate
-parameter. Recovery is ink, wrong-family error is the shared leak-red token, and
+Primary fitted guides are light solid lines; public lowered-gate what-if traces
+are dashed with open-square measurements and direct labels. Recovery is ink,
+wrong-family error is the shared leak-red token, and
 only the homology-needed selection basis is drawn in A/B; All remains in the
 copied source curves and study snapshots. Measured cuts use small dots, while the
-lowered-gate what-if has a thin dashed line without point marks. Dots inseparable
+lowered-gate what-if uses open squares. Marks inseparable
 at print scale combine, prioritizing the selected/question markers; each original
 cut/value remains in source data, including its overlap reason. Existing exact-only
 and OFF conditions appear after an axis break, labelled "exact only" and "off";
 public control marks use the homology-needed population. Undefined accepted error
-uses an empty A slot and the model's no-accepted-credits reason in the caption.
+uses the model's "none accepted" label in A and its full reason in the caption.
 Numeric identity 1 retains its genuine short-window-only meaning.
 The caption explains measured below-gate behavior and the pre-outcome selection
 rule. Complete controls and both populations remain in the copied source CSVs.
-The decision inset retains only measured steps/dots and labelled derived
-identities over 0.875 to 0.91; it has no fitted curves/breaks, no clipped left-edge
+Panel E retains only measured steps/dots and labelled derived identities from
+0.875, padding beyond the final drawn cut near 0.91 by a marker clearance. It has
+no fitted curves/breaks, no clipped left-edge
 jump and no repeated 1% label. The 0.88/0.89 labels use their measured percentages,
 when defined within the displayed rate range. The legend states the stored gate,
 what-if change, filled/open markers and recovery/error colours in plain words.
+The main project panels draw the program's stored-gate series; all completed
+study series remain in source. A's bounds include every shown measurement, so
+the public what-if maximum above 11% requires a derived upper bound above 10%.
+
+Public subtitles say "Public known-answer panel". Supply the project subtitle
+explicitly; the default is "Project", with no inferred organism or study type:
+
+```text
+FamilyQuant.Tests.exe --short-window-sensitivity-figure public-output project-output fresh-figure-output --project-label "Benchmark sample"
+```
+
+The chosen label and six panel coordinates are retained in provenance/source.
 
 The synthetic project proves that the 0.89 row equals the stored result, including
 merged panel-family credit. This does not assert that an arbitrary older project
@@ -142,7 +156,7 @@ public evidence are never edited by these study commands.
 The Fig. 5 command fits a four-parameter logistic to each drawn public accepted
 error/recovery series and project genus recovery/wrong-rate series. Only defined
 measured identity cuts enter the fit; OFF and exact-only controls remain separate.
-Panel D retains measured points. The fitted guides are thin and faintly dashed,
+Panel F retains measured points. The primary fitted guides are thin, light and solid,
 under measured point marks; selected 0.89 and open 0.85 keep their measured values.
 
 Achievable identities are derived as every k/n from the public input's recorded

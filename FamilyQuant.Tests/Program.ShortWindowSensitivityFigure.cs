@@ -27,7 +27,9 @@ internal static partial class Program
 
     private static int ShortWindowSensitivityFigureCommand(string[] args)
     {
-        if (args.Length != 4) throw new ArgumentException("--short-window-sensitivity-figure <public-sensitivity-directory> <project-sensitivity-directory> <fresh-outdir>");
+        if (args.Length != 4 && !(args.Length == 6 && args[4] == "--project-label"))
+            throw new ArgumentException("--short-window-sensitivity-figure <public-sensitivity-directory> <project-sensitivity-directory> <fresh-outdir> [--project-label <label>]");
+        string projectLabel = args.Length == 6 ? args[5] : "Project";
         string panelFolder = Path.GetFullPath(args[1]), projectFolder = Path.GetFullPath(args[2]), output = Path.GetFullPath(args[3]);
         if (Directory.Exists(output) || File.Exists(output)) throw new IOException("Choose a fresh sensitivity-figure output directory.");
         var inputs = new Dictionary<string, string>
@@ -47,7 +49,7 @@ internal static partial class Program
         var files = new List<PublicationFigureFiles>();
         foreach (var (size, label) in new[] { (PublicationSize.SingleColumn, "85mm"), (PublicationSize.DoubleColumn, "175mm") })
         {
-            var figure = ShortWindowSensitivityFigure.Build(panel, project, size, guides);
+            var figure = ShortWindowSensitivityFigure.Build(panel, project, size, guides, projectLabel);
             figure.RegisterStudy("receipts", hashes);
             files.Add(PublicationFigureWriter.Write(figure, Path.Combine(output, "short_window_sensitivity_" + label)));
         }
@@ -65,7 +67,7 @@ internal static partial class Program
         {
             Command = "--short-window-sensitivity-figure", PublicStudy = panelFolder, ProjectStudy = projectFolder, Inputs = hashes, SourcesUnchanged = true,
             CoreAssemblySha256 = FileFingerprint.Sha256(typeof(ShortWindowSensitivityFigure).Assembly.Location),
-            Selected = HomologyShortWindowEvidenceDefaults.Minimum, Question = .85, Figures = files, FitMethod = ShortWindowSensitivityFigure.LogisticGuideMethod,
+            Selected = HomologyShortWindowEvidenceDefaults.Minimum, Question = .85, Figures = files, FitMethod = ShortWindowSensitivityFigure.LogisticGuideMethod, ProjectLabel = projectLabel, VisibleTitle = false,
         }, ShortWindowCalibration.JsonOptions));
         Console.WriteLine("Sensitivity figures: " + output);
         return 0;
@@ -82,13 +84,26 @@ internal static partial class Program
         {
             var figure = ShortWindowSensitivityFigure.Build(panel, project, size);
             string svg = figure.BuildSvg(); var xml = XDocument.Parse(svg);
-            Check("SB3b main Fig5 has the requested title " + size, xml.Descendants().Any(e => e.Name.LocalName == "title"
-                && e.Value == "Choosing the minimum identity for short homology matches"));
-            Check("SB3e split C and decision detail fit both print widths " + size, new[] { "A", "B", "C1", "C2", "D", "1% decision detail", "Filled: 0.89 selected. Open: 0.85." }
-                .All(text => xml.Descendants().Any(e => e.Name.LocalName == "text" && e.Value == text)) && figure.HeightMm <= (size == PublicationSize.SingleColumn ? 285 : 215));
+            Check("SB3g image has no visible figure title and uses generic project subtitles " + size,
+                !xml.Descendants().Any(e => e.Name.LocalName == "text" && e.Value.Contains("Choosing the minimum identity", StringComparison.Ordinal))
+                && xml.Descendants().Count(e => e.Name.LocalName == "text" && e.Value == "Public known-answer panel") == 3
+                && xml.Descendants().Count(e => e.Name.LocalName == "text" && e.Value == "Project") == 3);
+            Check("SB3g six equal panels and decision detail fit both print widths " + size, new[] { "A", "B", "C", "D", "E", "F", "1% decision detail", "Filled: 0.89 selected. Open: 0.85." }
+                .All(text => xml.Descendants().Any(e => e.Name.LocalName == "text" && e.Value == text)) && figure.HeightMm <= 285);
+            var cells = xml.Descendants().Where(e => e.Attribute("data-grid-row") != null).ToArray();
+            Check("SB3g grid follows error-left recovery-right reading order " + size, cells.Length == 6
+                && cells.Select(e => (string?)e.Attribute("data-panel-letter")).SequenceEqual(new[] { "A", "B", "C", "D", "E", "F" })
+                && cells.Select(e => (string?)e.Attribute("data-cell-width")).Distinct().Count() == 1 && cells.Select(e => (string?)e.Attribute("data-cell-height")).Distinct().Count() == 1
+                && cells.Select(e => e.Attribute("data-grid-row")!.Value + e.Attribute("data-grid-column")!.Value).SequenceEqual(new[] { "00", "01", "10", "11", "20", "21" }));
+            string PanelTitle(string name) => string.Join(" ", xml.Descendants().Where(e => (string?)e.Attribute("data-panel-title") == name).Select(e => e.Value));
+            Check("SB3g exact panel titles and measured-guide legend are visible " + size,
+                PanelTitle("A") == "Wrong-family error among accepted credits (%)" && PanelTitle("B") == "Same-family recovery (%)"
+                && PanelTitle("C") == "Wrong-family share, genus withheld (%, log)" && PanelTitle("D") == "Same-family recovery, genus withheld (%)"
+                && PanelTitle("F") == "Largest change in any family share, full database (percentage points)"
+                && xml.Descendants().Any(e => e.Name.LocalName == "text" && e.Value == "Points and steps: measured. Thin line: fitted guide."));
             Check("SB3b all panels show word-labelled controls after axis breaks " + size,
-                xml.Descendants().Count(e => (string?)e.Attribute("data-control") == "exact only" && e.Value == "exact only") == 5
-                && xml.Descendants().Count(e => (string?)e.Attribute("data-control") == "off" && e.Value == "off") == 5
+                xml.Descendants().Count(e => (string?)e.Attribute("data-control") == "exact only") == 5
+                && xml.Descendants().Count(e => (string?)e.Attribute("data-control") == "off") == 5
                 && xml.Descendants().Count(e => e.Name.LocalName == "text" && e.Value == "//") == 5
                 && !xml.Descendants().Any(e => e.Name.LocalName == "text" && e.Value == "100" && (string?)e.Attribute("data-control") != null));
             Check("SB3 both requested cuts are semantically marked " + size, xml.Descendants().Any(e => (string?)e.Attribute("data-profile") == "selected" && (string?)e.Attribute("data-cut") == "0.89")
@@ -108,12 +123,14 @@ internal static partial class Program
             Check("SB3e public drawing uses only the selection basis and retains all-population source " + size,
                 !values.Any(r => r["series_or_family"].Contains(":all", StringComparison.Ordinal))
                 && fullSource.RootElement.GetProperty("studies").GetProperty("public").GetProperty("Curve").EnumerateArray().Any(p => p.GetProperty("Population").GetString() == "all"));
-            Check("SB3e measured cuts are dots and the what-if has no point marks " + size,
+            Check("SB3g measured cuts are dots and what-if uses open squares with direct labels " + size,
                 xml.Descendants().Any(e => e.Name.LocalName == "circle" && (string?)e.Attribute("data-point-kind") == "measured")
-                && !xml.Descendants().Any(e => (string?)e.Attribute("data-point-series") == "lowered_gate")
+                && (xml.Descendants().Any(e => e.Name.LocalName == "path" && (string?)e.Attribute("data-point-series") == "lowered_gate" && (string?)e.Attribute("fill") == FamilyColours.PublicationPaper)
+                    || values.Any(r => r["series_or_family"] == "lowered_gate:homology_needed" && r["drawing_svg"].Contains("data-undrawn-reason", StringComparison.Ordinal)))
+                && new[] { "A", "B" }.All(name => string.Join(" ", xml.Descendants().Where(e => (string?)e.Attribute("data-whatif-label-panel") == name).Select(e => e.Value)) == "gate lowered with the cut")
                 && panel.Curve.Where(p => p.Series == "stored_gate" && p.Population == "homology_needed" && p.Rule?.Form == HomologyShortWindowEvidenceForm.ShortWindowIdentity && p.AcceptedWrongFraction.HasValue)
-                    .All(p => values.Any(r => r["panel"] == "0" && r["series_or_family"] == "stored_gate:homology_needed" && r["x_or_category"] == p.Rule!.Minimum.ToString("R", System.Globalization.CultureInfo.InvariantCulture))));
-            var insetRows = values.Where(r => r["panel"] == "A detail").ToArray();
+                    .All(p => values.Any(r => r["panel"] == "A" && r["series_or_family"] == "stored_gate:homology_needed" && r["x_or_category"] == p.Rule!.Minimum.ToString("R", System.Globalization.CultureInfo.InvariantCulture))));
+            var insetRows = values.Where(r => r["panel"] == "E").ToArray();
             var insetMarks = insetRows.SelectMany(r => XDocument.Parse("<g>" + r["drawing_svg"] + "</g>").Descendants()).ToArray();
             Check("SB3e inset has measured labels and no fitted or edge artifacts " + size,
                 !insetRows.Any(r => r["source_study"] == "logistic_guides")
@@ -125,7 +142,8 @@ internal static partial class Program
                 figure.Caption.Contains("No accepted credits", StringComparison.Ordinal)
                 && !xml.Descendants().Any(e => e.Name.LocalName == "text" && (e.Value == "NA" || e.Value.Contains("thin = all", StringComparison.Ordinal)))
                 && xml.Descendants().Any(e => e.Name.LocalName == "text" && e.Value == "Ink: recovery. Red: wrong-family error.")
-                && xml.Descendants().Any(e => e.Name.LocalName == "text" && e.Value == "0 at every cut") == project.Points.All(p => p.LargestFamilyChangePoints == 0));
+                && xml.Descendants().Any(e => (string?)e.Attribute("data-unavailable-label") == "none accepted")
+                && xml.Descendants().Any(e => e.Name.LocalName == "text" && e.Value == "0 at every cut") == project.Points.Where(p => p.Cut.Series == "stored_gate").All(p => p.LargestFamilyChangePoints == 0));
             bool Colour(string[] fields, string expected) => values.Where(r => fields.Any(field => r["source_field"].EndsWith(field, StringComparison.Ordinal)))
                 .SelectMany(r => XDocument.Parse("<g>" + r["drawing_svg"] + "</g>").Descendants())
                 .Where(e => e.Name.LocalName is "line" or "path" or "circle").All(e =>
@@ -164,7 +182,7 @@ internal static partial class Program
             var sourceRows = PublicationFigureSourceData.Read(source);
             Check("SB3 the first plotted point has source data " + size, sourceRows.Any(r => r["x_or_category"] == "0.5"));
             Check("SB3 panel D retains available run support " + size,
-                sourceRows.Any(r => r["panel"] == "3" && r["source_study"] == "project" && r["n"].Length > 0));
+                sourceRows.Any(r => r["panel"] == "F" && r["source_study"] == "project" && r["n"].Length > 0));
             Check("SB3 caption names the fixed criterion, peptide base and second parameter " + size, figure.Caption.Length <= 1200
                 && new[] { "before outcomes", "<=1%", "I/L peptides", "second parameter", "0.85", "0.89" }.All(s => figure.Caption.Contains(s, StringComparison.Ordinal)));
         }
@@ -177,10 +195,10 @@ internal static partial class Program
         }
         var logFigure = ShortWindowSensitivityFigure.Build(panel, logProject, PublicationSize.DoubleColumn);
         var logXml = XDocument.Parse(logFigure.BuildSvg());
-        var logDots = logXml.Descendants().Where(e => e.Name.LocalName == "circle" && (string?)e.Attribute("data-point-panel") == "C2").ToArray();
+        var logDots = logXml.Descendants().Where(e => e.Name.LocalName == "circle" && (string?)e.Attribute("data-point-panel") == "C").ToArray();
         double DotY(double cut) => double.Parse(logDots.Single(e => (string?)e.Attribute("data-point-cut") == cut.ToString("R", System.Globalization.CultureInfo.InvariantCulture)).Attribute("cy")!.Value, System.Globalization.CultureInfo.InvariantCulture);
         Check("SB3e C2 displays equal log decades at equal distances and sources zero separately", logDots.Length >= 4
-            && logXml.Descendants().Where(e => (string?)e.Attribute("data-y-panel") == "C1").All(e => double.Parse(e.Attribute("data-y-value")!.Value, System.Globalization.CultureInfo.InvariantCulture) >= 40)
+            && logXml.Descendants().Where(e => (string?)e.Attribute("data-y-panel") == "D").All(e => double.Parse(e.Attribute("data-y-value")!.Value, System.Globalization.CultureInfo.InvariantCulture) >= 40)
             && Math.Abs((DotY(.5) - DotY(.85)) - (DotY(.85) - DotY(.89))) < 1e-8
             && Math.Abs((DotY(.85) - DotY(.89)) - (DotY(.89) - DotY(1))) < 1e-8
             && logXml.Descendants().Any(e => (string?)e.Attribute("data-zero-rail") == "true")
@@ -189,11 +207,22 @@ internal static partial class Program
             && !logFigure.BuildSvg().Contains("NaN", StringComparison.Ordinal)
             && PublicationFigureSourceData.ReplotSvg(logFigure.SourceDataCsv("log.source_study.json")) == logFigure.BuildSvg());
         var detailPanel = JsonSerializer.Deserialize<ShortWindowCalibrationResult>(JsonSerializer.Serialize(panel, ShortWindowCalibration.JsonOptions), ShortWindowCalibration.JsonOptions)!;
-        foreach (var point in detailPanel.Curve.Where(p => p.Series == "stored_gate" && p.Population == "homology_needed" && p.Rule?.Minimum is .88 or .89))
-        { point.OtherFamily = point.Rule!.Minimum == .88 ? 1.02m : .93m; point.SameFamily = 100 - point.OtherFamily; }
+        foreach (var point in detailPanel.Curve.Where(p => p.Series == "stored_gate" && p.Population == "homology_needed" && p.Rule?.Minimum is .88 or .89 or .91))
+        { point.OtherFamily = point.Rule!.Minimum == .88 ? 1.02m : point.Rule.Minimum == .89 ? .93m : .92m; point.SameFamily = 100 - point.OtherFamily; }
         var detailXml = XDocument.Parse(ShortWindowSensitivityFigure.Build(detailPanel, project, PublicationSize.DoubleColumn).BuildSvg());
         Check("SB3e inset value labels are measured percentages rather than fitted values", detailXml.Descendants().Any(e => (string?)e.Attribute("data-point-label-cut") == "0.88" && e.Value == "1.02%")
             && detailXml.Descendants().Any(e => (string?)e.Attribute("data-point-label-cut") == "0.89" && e.Value == "0.93%"));
+        Check("SB3g decision range pads past the final measured cut", detailXml.Descendants().Any(e => (string?)e.Attribute("data-point-panel") == "E" && (string?)e.Attribute("data-point-cut") == "0.91")
+            && detailXml.Descendants().Any(e => (string?)e.Attribute("data-panel-letter") == "E" && double.Parse(e.Attribute("data-x-max")!.Value, System.Globalization.CultureInfo.InvariantCulture) > .91));
+        var labelled = ShortWindowSensitivityFigure.Build(panel, project, PublicationSize.DoubleColumn, projectLabel: "Benchmark sample");
+        Check("SB3g project subtitle comes from an explicit option", XDocument.Parse(labelled.BuildSvg()).Descendants().Count(e => e.Name.LocalName == "text" && e.Value == "Benchmark sample") == 3);
+        var distinctWhatIf = JsonSerializer.Deserialize<ShortWindowCalibrationResult>(JsonSerializer.Serialize(panel, ShortWindowCalibration.JsonOptions), ShortWindowCalibration.JsonOptions)!;
+        var firstWhatIf = distinctWhatIf.Curve.Single(p => p.Series == "lowered_gate" && p.Population == "homology_needed" && p.Rule?.Form == HomologyShortWindowEvidenceForm.ShortWindowIdentity && p.Rule.Minimum == .5);
+        double previous = panel.Curve.Single(p => p.Series == "stored_gate" && p.Population == "homology_needed" && p.Rule?.Form == HomologyShortWindowEvidenceForm.ShortWindowIdentity && p.Rule.Minimum == .5).AcceptedWrongFraction!.Value;
+        firstWhatIf.OtherFamily = firstWhatIf.Peptides * (previous == .1 ? .2m : .1m); firstWhatIf.SameFamily = firstWhatIf.Peptides - firstWhatIf.OtherFamily;
+        var whatIfXml = XDocument.Parse(ShortWindowSensitivityFigure.Build(distinctWhatIf, project, PublicationSize.DoubleColumn).BuildSvg());
+        Check("SB3g distinct what-if measurements draw open-square markers", whatIfXml.Descendants().Any(e => e.Name.LocalName == "path"
+            && (string?)e.Attribute("data-point-panel") == "A" && (string?)e.Attribute("data-point-series") == "lowered_gate" && (string?)e.Attribute("fill") == FamilyColours.PublicationPaper));
         string publicFolder = Path.Combine(folder, "public-" + Guid.NewGuid().ToString("N")); ShortWindowCalibration.Write(input, panel, publicFolder);
         string projectFolder = Path.Combine(folder, "project-" + Guid.NewGuid().ToString("N")); Directory.CreateDirectory(projectFolder);
         File.WriteAllText(Path.Combine(projectFolder, "project_sensitivity.json"), JsonSerializer.Serialize(project, ShortWindowCalibration.JsonOptions));
@@ -206,6 +235,13 @@ internal static partial class Program
                     .All(extension => File.Exists(Path.Combine(output, "short_window_sensitivity_" + width + extension)))));
         Check("SB3 native producer preserves all input studies", publicBefore == FileFingerprint.Sha256(Path.Combine(publicFolder, "calibration.json"))
             && projectBefore == FileFingerprint.Sha256(Path.Combine(projectFolder, "project_sensitivity.json")));
+        string labelOutput = Path.Combine(folder, "labelled-" + Guid.NewGuid().ToString("N"));
+        Check("SB3g native command retains an explicit project-label option", ShortWindowSensitivityFigureCommand(new[]
+            { "--short-window-sensitivity-figure", publicFolder, projectFolder, labelOutput, "--project-label", "Benchmark sample" }) == 0
+            && XDocument.Load(Path.Combine(labelOutput, "short_window_sensitivity_175mm.svg")).Descendants().Count(e => e.Name.LocalName == "text" && e.Value == "Benchmark sample") == 3
+            && File.ReadAllText(Path.Combine(labelOutput, "provenance.json")).Contains("Benchmark sample", StringComparison.Ordinal));
+        Check("SB3g native command refuses unknown label options", Throws<ArgumentException>(() => ShortWindowSensitivityFigureCommand(new[]
+            { "--short-window-sensitivity-figure", publicFolder, projectFolder, labelOutput + "-invalid", "--label", "Benchmark sample" })));
         Check("SB3d producer retains parameters, residuals and every fitted sample", new[] { "fit_parameters.csv", "fit_residuals.csv", "fit_curve_points.csv", "fit_study.json" }
             .All(name => File.Exists(Path.Combine(output, name))));
         var exportedPoints = PublicationFigureSourceData.Read(File.ReadAllText(Path.Combine(output, "fit_curve_points.csv")))
@@ -240,11 +276,13 @@ internal static partial class Program
         var partial = JsonSerializer.Deserialize<ShortWindowProjectSensitivityResult>(JsonSerializer.Serialize(project), ShortWindowCalibration.JsonOptions)!;
         foreach (var point in partial.Points) point.GenusRecoveryPercent = null;
         string partialSvg = ShortWindowSensitivityFigure.Build(panel, partial, PublicationSize.SingleColumn).BuildSvg();
-        Check("SB3 missing recovery names both gate series beside retained wrong-family values",
+        Check("SB3g missing drawn recovery names the stored gate beside retained wrong-family values",
             partialSvg.Contains("stored_gate recovery unavailable", StringComparison.OrdinalIgnoreCase)
-            && partialSvg.Contains("lowered_gate recovery unavailable", StringComparison.OrdinalIgnoreCase));
+            && !partialSvg.Contains("lowered_gate recovery unavailable", StringComparison.OrdinalIgnoreCase));
+        Check("SB3g narrow unavailable recovery keeps measured text geometry valid", PublicationFigureGeometry.Check(ShortWindowSensitivityFigure.Build(panel, partial, PublicationSize.SingleColumn)).IsValid);
         foreach (var point in project.Points) { point.GenusRecoveryPercent = null; point.GenusWrongPercent = null; point.GenusRuns = 0; }
         Check("SB3 unsupported genus values are shown as unavailable", ShortWindowSensitivityFigure.Build(panel, project, PublicationSize.SingleColumn).BuildSvg().Contains(">Unavailable</text>", StringComparison.Ordinal));
+        Check("SB3g wholly unavailable project panels keep measured text geometry valid", PublicationFigureGeometry.Check(ShortWindowSensitivityFigure.Build(panel, project, PublicationSize.SingleColumn)).IsValid);
         Console.WriteLine("SB3 synthetic figures: " + output);
     }
 }

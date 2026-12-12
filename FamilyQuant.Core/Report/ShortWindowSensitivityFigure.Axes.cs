@@ -6,7 +6,7 @@ namespace FamilyQuant.Report;
 
 public static partial class ShortWindowSensitivityFigure
 {
-    private static (double Min, double Max, double Step) SensitivityAxis(IEnumerable<double?> source, bool fitRange, bool log)
+    private static (double Min, double Max, double Step) SensitivityAxis(IEnumerable<double?> source, bool fitRange, bool log, int divisions = 4)
     {
         var data = source.Where(v => v.HasValue && double.IsFinite(v.Value)).Select(v => v!.Value).ToArray();
         if (log)
@@ -19,7 +19,7 @@ public static partial class ShortWindowSensitivityFigure
         }
         double minimum = fitRange ? data.DefaultIfEmpty(0).Min() : 0, maximum = data.DefaultIfEmpty(0).Max();
         if (fitRange && maximum == minimum) { minimum = Math.Max(0, minimum - 1); maximum = Math.Min(100, maximum + 1); }
-        double step = Nice(Math.Max(maximum - minimum, 1) / 4);
+        double step = Nice(Math.Max(maximum - minimum, 1) / divisions);
         return (Math.Max(0, Math.Floor(minimum / step) * step), Math.Min(100, Math.Ceiling(Math.Max(maximum, 1) / step) * step), step);
     }
 

@@ -28,10 +28,10 @@ public static partial class ShortWindowSensitivityFigure
     }
 
     private static void DrawIdentityGuides(PublicationFigure figure, ShortWindowIdentityGrid grid, string panel,
-        double left, double top, double width, double height, double xmin, double xmax, double font, bool labels, bool fanLabels = true)
+        double left, double top, double width, double height, double xmin, double xmax, double font, bool labels, bool fanLabels = true, double? labelWidth = null)
     {
         double X(double x) => left + (x - xmin) / (xmax - xmin) * width;
-        string field = panel is "0" or "1" or "A detail" ? "Public" : "Project";
+        string field = panel is "A" or "B" or "E" ? "Public" : "Project";
         for (int i = 0; i < grid.Identities.Count; i++)
         {
             var identity = grid.Identities[i]; if (identity.Value < xmin || identity.Value > xmax) continue;
@@ -45,13 +45,44 @@ public static partial class ShortWindowSensitivityFigure
         for (int i = 0; i < fractions.Length; i++)
         {
             var (point, index) = fractions[i];
-            double labelX = fanLabels ? left + width - 7 - (fractions.Length - 1 - i) * (font * 3) : X(point.Value);
+            double labelX = fanLabels ? left + (labelWidth ?? width) - 7 - (fractions.Length - 1 - i) * (font * 3) : X(point.Value);
             using var source = figure.Source(new(panel, "near-threshold identities", point.Fraction, point.Value,
                 "identity fraction", "identity_grid", field + ".ThresholdIdentities[" + index + "].Value"));
             if (fanLabels) figure.Line(labelX, top - 3, X(point.Value), top, FamilyColours.PublicationGrid, .25);
             bool atLeft = !fanLabels && point.Value == xmin;
             figure.Text(labelX + (atLeft ? 2 : 0), top - 5, point.Fraction, font, atLeft ? "start" : "middle");
             figure.TagLastAttribute("data-identity-fraction", point.Fraction);
+        }
+    }
+
+    private static void DrawWhatIfSegments(PublicationFigure figure, IReadOnlyList<Point> points, ShortWindowIdentityGrid grid, string panel,
+        double left, double top, double width, double height, double xmin, double xmax, double ymin, double ymax, bool log)
+    {
+        if (grid.ThresholdIdentities.Count < 2) return;
+        double X(double x) => left + (x - xmin) / (xmax - xmin) * width;
+        double Y(double y) => AxisY(y, top, height, ymin, ymax, log);
+        foreach (var group in points.Where(p => p.Series == "lowered_gate" && p.Value.HasValue).GroupBy(p => p.Group))
+        {
+            var measured = group.OrderBy(p => p.X).ToArray();
+            for (int i = 1; i < measured.Length; i++)
+                foreach (var (lo, hi) in new[] { (xmin, Math.Min(xmax, grid.ThresholdIdentities[0].Value)), (Math.Max(xmin, grid.ThresholdIdentities[^1].Value), xmax) })
+                {
+                    if (hi <= lo) continue;
+                    var before = measured[i - 1]; var point = measured[i];
+                    double x1 = before.X, x2 = point.X, y1 = before.Value!.Value, y2 = point.Value!.Value;
+                    if (!Clip(ref x1, ref y1, ref x2, ref y2, lo, hi, ymin, ymax)) continue;
+                    using var source = figure.Source(new(panel, point.Series + ":" + point.Group + ":measured line", N(point.X), point.Value, "%", point.Study,
+                        before.Field + ";" + point.Field, N: point.N));
+                    double distance = Math.Sqrt(Math.Pow(X(x2) - X(x1), 2) + Math.Pow(Y(y2) - Y(y1), 2));
+                    int count = Math.Max(1, (int)Math.Ceiling(distance / 3));
+                    for (int segment = 0; segment < count; segment++)
+                    {
+                        double from = segment / (double)count, to = (segment + .65) / count;
+                        double a = x1 + (x2 - x1) * from, b = x1 + (x2 - x1) * to;
+                        figure.Line(X(a), Y(y1 + (y2 - y1) * from), X(b), Y(y1 + (y2 - y1) * to), point.Colour, .4);
+                        CurveTag(figure, "what-if", a, b);
+                    }
+                }
         }
     }
 

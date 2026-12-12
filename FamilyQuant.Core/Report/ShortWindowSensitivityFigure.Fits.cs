@@ -22,7 +22,8 @@ public static partial class ShortWindowSensitivityFigure
         + "Rate asymptotes are bounded to 0-100 percent; log asymptotes to ln(minimum observed rate)-20 through ln(100). Positive steepness and extended midpoint bounds use normalized cut coordinates. "
         + "Fewer than five distinct cuts, constant/nonidentifiable data, or nonconvergence produce no guide with a reason. "
         + "Fitted guides and fitted 1% crossings never select the frozen minimum; measured discrete outcomes remain authoritative. "
-        + "The logistic is cut across the derived highest-nonexact-identity zone, replaced by measured left-continuous steps. Fitted crossings are source-only. Panel D retains measured points only.";
+        + "The primary light solid logistic is cut across the derived highest-nonexact-identity zone, replaced by measured left-continuous steps. "
+        + "The public what-if is a dashed measurement trace with open squares; all candidate fits remain in source. Fitted crossings are source-only. Panel F retains measured points only.";
 
     public static IReadOnlyList<SensitivityGuideSeries> FitStudies(ShortWindowCalibrationResult panel, ShortWindowProjectSensitivityResult project)
         => FitGroups(CollectData(panel, project).Groups);
@@ -64,11 +65,8 @@ public static partial class ShortWindowSensitivityFigure
                     using var source = figure.Source(new(panel, guide.Series + ":" + guide.Group + ":fitted", N(x2), y2,
                         "%", "logistic_guides", "Series[" + guide.Index + "].Fit.Samples[" + i + "].Value", N: guide.Fit.N,
                         Values: new Dictionary<string, double?> { ["cut"] = x2, ["r_squared"] = guide.Fit.RSquared }));
-                    if (i % (guide.Series == "lowered_gate" ? 6 : 4) < 2)
-                    {
-                        figure.Line(X(x1), Y(y1), X(x2), Y(y2), colour, stroke, .55);
-                        CurveTag(figure, "logistic", x1, x2);
-                    }
+                    figure.Line(X(x1), Y(y1), X(x2), Y(y2), colour, stroke, .4);
+                    CurveTag(figure, "logistic", x1, x2); figure.TagLastAttribute("data-line-style", "solid");
                 }
             }
             foreach (double cut in new[] { start, end }.Distinct().Where(x => x >= xmin && x <= xmax && grid.ThresholdIdentities.Count > 1))
@@ -86,7 +84,7 @@ public static partial class ShortWindowSensitivityFigure
     public static IReadOnlyList<WithholdingLadder.ExportTable> FitTables(IReadOnlyList<SensitivityGuideSeries> guides)
     {
         string V(double? value) => value?.ToString("R", CultureInfo.InvariantCulture) ?? "NA";
-        string[] Key(SensitivityGuideSeries g) => new[] { ((char)('A' + int.Parse(g.Panel, CultureInfo.InvariantCulture))).ToString(), g.Series, g.Group, g.Metric };
+        string[] Key(SensitivityGuideSeries g) => new[] { g.Panel == "2" ? g.Group == "wrong" ? "C" : "D" : ((char)('A' + int.Parse(g.Panel, CultureInfo.InvariantCulture))).ToString(), g.Series, g.Group, g.Metric };
         var fits = guides.Select(g => (IReadOnlyList<string>)Key(g).Concat(new[] { g.Fit.Status, g.Fit.Reason, g.Fit.Scale, g.Fit.Axis, V(g.Fit.MaximumFoldError), V(g.Fit.AllowedFoldError), g.Fit.N.ToString(CultureInfo.InvariantCulture),
             V(g.Fit.A), V(g.Fit.D), V(g.Fit.B), V(g.Fit.C), V(g.Fit.RSquared), V(g.Fit.ResidualSumSquares), V(g.Fit.RateCandidateSumSquares), V(g.Fit.LogCandidateSumSquares),
             g.Fit.Iterations.ToString(CultureInfo.InvariantCulture), V(g.Fit.FittedOnePercentCut), "fitted value", g.Fit.CrossingReason }).ToArray()).ToArray();
