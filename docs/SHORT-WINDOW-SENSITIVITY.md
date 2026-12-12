@@ -103,7 +103,8 @@ refuses public, project or family-mean CSVs that disagree with the study JSON an
 retains every measured point with its source/run support. A missing series is
 named even when another series remains. It
 uses the shared publication writer, full source data, label-key sidecars and
-geometry/contrast checks at both print widths. Six equal cells form three rows:
+geometry/contrast checks at both print widths. Equal-width cells, with matched
+plot heights and content-sized rows, form three rows:
 A public accepted error / B public recovery, C project genus wrong-family share
 (log) / D project genus same-family recovery, E public 1% decision detail / F
 largest family mean change. C covers positive rates in log decades; true zeros
@@ -143,6 +144,10 @@ FamilyQuant.Tests.exe --short-window-sensitivity-figure public-output project-ou
 ```
 
 The chosen label and six panel coordinates are retained in provenance/source.
+The what-if label band is reserved only when the corresponding label is present
+(normally A/B), and title/subtitle spacing follows one text line plus clearance.
+Row heights follow their actual header/footer content; panels without that band
+do not inherit empty space from A/B. Plot dimensions, fonts and values stay fixed.
 
 The synthetic project proves that the 0.89 row equals the stored result, including
 merged panel-family credit. This does not assert that an arbitrary older project

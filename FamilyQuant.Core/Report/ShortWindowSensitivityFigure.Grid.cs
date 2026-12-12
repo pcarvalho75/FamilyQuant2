@@ -10,7 +10,8 @@ namespace FamilyQuant.Report;
 public static partial class ShortWindowSensitivityFigure
 {
     private sealed record GridPanel(string Panel, int Row, int Column, double CellX, double CellY, double CellWidth, double CellHeight,
-        double Left, double Top, double Width, double Height, double XMin, double XMax, double YMin, double YMax, bool Log);
+        double Left, double Top, double Width, double Height, double XMin, double XMax, double YMin, double YMax, bool Log,
+        bool HasWhatIfLabel, double WhatIfBandHeight, double TitleSubtitleGap);
 
     private static string[] WrapWords(string text, double width, double font)
     {
@@ -52,17 +53,26 @@ public static partial class ShortWindowSensitivityFigure
         string[] subtitles = { "Public known-answer panel", "Public known-answer panel", projectLabel, projectLabel, "Public known-answer panel", projectLabel };
         var titleLines = titles.Select(t => WrapWords(t, cell - 14, font)).ToArray();
         var subtitleLines = subtitles.Select(t => WrapWords(t, cell - 14, font)).ToArray();
-        double subtitleTop = 14 + titleLines.Max(t => t.Length) * (font + 1);
-        double plotOffset = subtitleTop + subtitleLines.Max(t => t.Length) * (font + 1) + 3 * (font + 3) + 8;
+        var (groups, controls) = CollectData(panel, project);
+        double titleSubtitleGap = font + 2;
+        var subtitleTops = titleLines.Select(lines => 10 + (lines.Length - 1) * (font + 1) + titleSubtitleGap).ToArray();
+        var hasWhatIfLabels = Enumerable.Range(0, 6).Select(i => i < 2 && groups[i].Any(p => p.Group == "homology_needed"
+            && p.Series == "lowered_gate" && p.Value.HasValue)).ToArray();
+        var whatIfBands = hasWhatIfLabels.Select(present => present ? 3 * (font + 3) : 0).ToArray();
+        var headers = Enumerable.Range(0, 6).Select(i => subtitleTops[i] + subtitleLines[i].Length * (font + 1) + whatIfBands[i] + 8).ToArray();
         const string stepNote = "Windows of ≤10 residues take only the marked identities; the curve is cut there and the measured steps are shown.";
         var noteLines = WrapWords(stepNote, cell - (narrow ? 21 : 29), font);
-        double cellHeight = plotOffset + plotHeight + 43 + (noteLines.Length - 1) * (font + 1) + 12;
-        double bottom = margin + 3 * cellHeight;
+        // Reserve each content band only in its own panel; align paired plots and size each row to its actual content.
+        var footers = Enumerable.Range(0, 6).Select(i => i == 4 ? 43 + (noteLines.Length - 1) * (font + 1) + 12 : 26 + (font + 1) + 12).ToArray();
+        var rowPlotOffsets = Enumerable.Range(0, 3).Select(row => Math.Max(headers[2 * row], headers[2 * row + 1])).ToArray();
+        var rowHeights = Enumerable.Range(0, 3).Select(row => rowPlotOffsets[row] + plotHeight + Math.Max(footers[2 * row], footers[2 * row + 1])).ToArray();
+        var rowTops = Enumerable.Range(0, 3).Select(row => margin + rowHeights.Take(row).Sum()).ToArray();
+        double bottom = margin + rowHeights.Sum();
         var figure = new PublicationFigure(size, (bottom + 68) * 25.4 / 72, FigureTitle);
         figure.RegisterStudy("public", panel); figure.RegisterStudy("project", project);
         figure.RegisterStudy("identity_grid", new { Public = publicGrid, Project = projectGrid,
             Method = "All k/n from recorded minimum through rule maximum; the highest nonexact ratios bound the near-threshold step zone. Equality passes. Unsampled intervals remain gaps." });
-        var (groups, controls) = CollectData(panel, project); fittedGuides ??= FitGroups(groups);
+        fittedGuides ??= FitGroups(groups);
         figure.RegisterStudy("logistic_guides", new { Method = LogisticGuideMethod, Series = fittedGuides });
         var layouts = new List<GridPanel>();
         for (int display = 0; display < 6; display++)
@@ -78,20 +88,22 @@ public static partial class ShortWindowSensitivityFigure
                 throw new InvalidDataException("Each full-range panel needs completed exact-only and OFF conditions.");
             var guides = detail ? Array.Empty<SensitivityGuideSeries>() : fittedGuides.Where(g => g.Panel == N(index) && g.Series == "stored_gate"
                 && (index >= 2 || g.Group == "homology_needed") && (metric == null || g.Group == metric)).ToArray();
-            double left = margin + column * (cell + gap), top = margin + row * cellHeight;
+            double left = margin + column * (cell + gap), top = rowTops[row], cellHeight = rowHeights[row];
             double plotLeft = left + (narrow ? 18 : 24), totalWidth = cell - (narrow ? 21 : 29), controlWidth = narrow ? 34 : 60, axisBreak = narrow ? 8 : 10;
-            double plotWidth = detail ? totalWidth : totalWidth - controlWidth - axisBreak, plotTop = top + plotOffset;
+            double plotWidth = detail ? totalWidth : totalWidth - controlWidth - axisBreak, plotTop = top + rowPlotOffsets[row];
             double xmin = detail ? .875 : .5, last = detail ? values.Where(p => p.X >= xmin && p.X <= .91).Select(p => p.X).DefaultIfEmpty(.91).Max() : 1;
             double xmax = detail ? last + (last - xmin) * 4 / Math.Max(8, plotWidth - 4) : 1;
             var axis = detail ? (Min: .8, Max: 1.2, Step: .2) : SensitivityAxis(values.Select(p => p.Value).Concat(shownControls.Select(c => c.Value)), display == 3, log, display == 0 ? 6 : 4);
-            layouts.Add(new(name, row, column, left, top, cell, cellHeight, plotLeft, plotTop, plotWidth, plotHeight, xmin, xmax, axis.Min, axis.Max, log));
+            layouts.Add(new(name, row, column, left, top, cell, cellHeight, plotLeft, plotTop, plotWidth, plotHeight, xmin, xmax, axis.Min, axis.Max, log,
+                hasWhatIfLabels[display], whatIfBands[display], titleSubtitleGap));
             figure.Text(left, top + 10, name, 9, bold: true);
             figure.TagLastAttribute("data-panel-letter", name); figure.TagLastAttribute("data-grid-row", N(row)); figure.TagLastAttribute("data-grid-column", N(column));
             figure.TagLastAttribute("data-cell-width", N(cell)); figure.TagLastAttribute("data-cell-height", N(cellHeight));
             figure.TagLastAttribute("data-x-min", N(xmin)); figure.TagLastAttribute("data-x-max", N(xmax));
             for (int i = 0; i < titleLines[display].Length; i++)
             { figure.Text(left + 13, top + 10 + i * (font + 1), titleLines[display][i], font, bold: true); figure.TagLastAttribute("data-panel-title", name); }
-            for (int i = 0; i < subtitleLines[display].Length; i++) figure.Text(left + 13, top + subtitleTop + i * (font + 1), subtitleLines[display][i], font);
+            for (int i = 0; i < subtitleLines[display].Length; i++)
+            { figure.Text(left + 13, top + subtitleTops[display] + i * (font + 1), subtitleLines[display][i], font); figure.TagLastAttribute("data-panel-subtitle", name); }
             DrawPlot(figure, values, name, plotLeft, plotTop, plotWidth, plotHeight, xmin, xmax, axis.Min, axis.Max, axis.Step,
                 font, display is 0 or 4, guides, index < 2 ? publicGrid : projectGrid, display is 0 or 2 or 3 or 4, log, detail,
                 narrow && !detail ? totalWidth : plotWidth);

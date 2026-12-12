@@ -93,7 +93,8 @@ internal static partial class Program
             var cells = xml.Descendants().Where(e => e.Attribute("data-grid-row") != null).ToArray();
             Check("SB3g grid follows error-left recovery-right reading order " + size, cells.Length == 6
                 && cells.Select(e => (string?)e.Attribute("data-panel-letter")).SequenceEqual(new[] { "A", "B", "C", "D", "E", "F" })
-                && cells.Select(e => (string?)e.Attribute("data-cell-width")).Distinct().Count() == 1 && cells.Select(e => (string?)e.Attribute("data-cell-height")).Distinct().Count() == 1
+                && cells.Select(e => (string?)e.Attribute("data-cell-width")).Distinct().Count() == 1
+                && cells.GroupBy(e => (string?)e.Attribute("data-grid-row")).All(row => row.Select(e => (string?)e.Attribute("data-cell-height")).Distinct().Count() == 1)
                 && cells.Select(e => e.Attribute("data-grid-row")!.Value + e.Attribute("data-grid-column")!.Value).SequenceEqual(new[] { "00", "01", "10", "11", "20", "21" }));
             string PanelTitle(string name) => string.Join(" ", xml.Descendants().Where(e => (string?)e.Attribute("data-panel-title") == name).Select(e => e.Value));
             Check("SB3g exact panel titles and measured-guide legend are visible " + size,
@@ -110,9 +111,21 @@ internal static partial class Program
                 && xml.Descendants().Any(e => (string?)e.Attribute("data-profile") == "question" && (string?)e.Attribute("data-cut") == "0.85"));
             var geometry = PublicationFigureGeometry.Check(figure);
             Check("SB3 native geometry and text contrast pass " + size, geometry.IsValid && geometry.TextContrasts.All(c => c.Ratio >= 4.5), string.Join("\n", geometry.Lines));
+            Check("SB3h total print height fits the compact page target " + size, geometry.IsValid && figure.HeightMm <= (size == PublicationSize.DoubleColumn ? 205 : 225));
             string source = figure.SourceDataCsv("sensitivity.source_study.json");
             var values = PublicationFigureSourceData.Read(source);
             using var fullSource = JsonDocument.Parse(figure.SourceStudyJson());
+            double TitleSubtitleGap(string name) => xml.Descendants().Where(e => (string?)e.Attribute("data-panel-subtitle") == name)
+                .Min(e => double.Parse(e.Attribute("y")!.Value, System.Globalization.CultureInfo.InvariantCulture))
+                - xml.Descendants().Where(e => (string?)e.Attribute("data-panel-title") == name)
+                    .Max(e => double.Parse(e.Attribute("y")!.Value, System.Globalization.CultureInfo.InvariantCulture));
+            Check("SB3h what-if band reservation follows actual label presence " + size,
+                fullSource.RootElement.GetProperty("studies").GetProperty("presentation").GetProperty("Panels").EnumerateArray().All(p =>
+                    p.TryGetProperty("HasWhatIfLabel", out var present) && p.TryGetProperty("WhatIfBandHeight", out var band)
+                    && present.GetBoolean() == xml.Descendants().Any(e => (string?)e.Attribute("data-whatif-label-panel") == p.GetProperty("Panel").GetString())
+                    && (present.GetBoolean() ? band.GetDouble() > 0 : band.GetDouble() == 0)
+                    && p.GetProperty("TitleSubtitleGap").GetDouble() == (size == PublicationSize.SingleColumn ? 8 : 9)
+                    && TitleSubtitleGap(p.GetProperty("Panel").GetString()!) == p.GetProperty("TitleSubtitleGap").GetDouble()));
             Check("SB3f C2 source requires a log candidate and records the fold gate " + size,
                 fullSource.RootElement.GetProperty("studies").GetProperty("logistic_guides").GetProperty("Series").EnumerateArray()
                     .Where(g => g.GetProperty("Panel").GetString() == "2" && g.GetProperty("Group").GetString() == "wrong")
@@ -240,6 +253,13 @@ internal static partial class Program
             && detailXml.Descendants().Any(e => (string?)e.Attribute("data-panel-letter") == "E" && double.Parse(e.Attribute("data-x-max")!.Value, System.Globalization.CultureInfo.InvariantCulture) > .91));
         var labelled = ShortWindowSensitivityFigure.Build(panel, project, PublicationSize.DoubleColumn, projectLabel: "Benchmark sample");
         Check("SB3g project subtitle comes from an explicit option", XDocument.Parse(labelled.BuildSvg()).Descendants().Count(e => e.Name.LocalName == "text" && e.Value == "Benchmark sample") == 3);
+        var noWhatIfPanel = JsonSerializer.Deserialize<ShortWindowCalibrationResult>(JsonSerializer.Serialize(panel, ShortWindowCalibration.JsonOptions), ShortWindowCalibration.JsonOptions)!;
+        noWhatIfPanel.Curve.RemoveAll(p => p.Series == "lowered_gate");
+        var noWhatIfFigure = ShortWindowSensitivityFigure.Build(noWhatIfPanel, project, PublicationSize.DoubleColumn);
+        using var noWhatIfSource = JsonDocument.Parse(noWhatIfFigure.SourceStudyJson());
+        Check("SB3h absent what-if labels reserve no bands even in A and B", noWhatIfFigure.HeightMm < labelled.HeightMm
+            && noWhatIfSource.RootElement.GetProperty("studies").GetProperty("presentation").GetProperty("Panels").EnumerateArray().All(p =>
+                p.TryGetProperty("HasWhatIfLabel", out var present) && !present.GetBoolean() && p.GetProperty("WhatIfBandHeight").GetDouble() == 0));
         var distinctWhatIf = JsonSerializer.Deserialize<ShortWindowCalibrationResult>(JsonSerializer.Serialize(panel, ShortWindowCalibration.JsonOptions), ShortWindowCalibration.JsonOptions)!;
         var firstWhatIf = distinctWhatIf.Curve.Single(p => p.Series == "lowered_gate" && p.Population == "homology_needed" && p.Rule?.Form == HomologyShortWindowEvidenceForm.ShortWindowIdentity && p.Rule.Minimum == .5);
         double previous = panel.Curve.Single(p => p.Series == "stored_gate" && p.Population == "homology_needed" && p.Rule?.Form == HomologyShortWindowEvidenceForm.ShortWindowIdentity && p.Rule.Minimum == .5).AcceptedWrongFraction!.Value;
