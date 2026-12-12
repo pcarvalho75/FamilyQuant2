@@ -4,20 +4,22 @@ This file preserves historical release notes, including their original pending-p
 checkout release status. Current work and release gates are in [the roadmap](docs/ROADMAP.md), with build/test commands
 in [the catalog](docs/INDEX.md). No historical version heading is changed by this note.
 
-## 2.1.22 (preparation, not packaged or published)
+## 2.1.22 (release validation, not published)
 
 - **Large report tables stream to disk.** CSV producers and workbook worksheets write through temporary files instead of assembling each complete table in memory. Full native tables keep their rows, order and numeric formatting. Sharing tables above 1,000 rows embed a bounded summary preview in the HTML report, with a link to the full CSV in the report's companion data folder. The workbook retains the complete table. Report publication includes the companion CSVs in the same rollback operation.
 - **Captions identify their rule keys.** Withholding leak captions name the rule key used by their data instead of assigning a manuscript supplement number.
 
-**Pending desk text after SB7 merges: Rule B identity-cut study and Figure 5.** The following command names are reserved here as release-note placeholders, not as commands available in this preparation checkout:
+- **Study the short-window identity cut without changing the frozen rule.** The public calibration mode compares observed identity cuts and reference cuts with OFF and exact-only controls, retaining the full error and recovery denominators. A companion command reattributes a computed project copy at those cuts and writes native family shares, changes from stored composition and per-cut withholding-ladder results. `--series` selects the stored general gate, the lowered-gate alternative or both. The Figure 5 command reads the completed studies and writes six-panel figures at 85 and 175 mm with exact source tables; `--project-label` sets the project subtitle. Each cut and lowered-gate alternative is a transient study parameter. The frozen production Rule B minimum remains **0.89**, and the production general identity gate remains **0.80**. Source project settings and measured envelopes remain unchanged. Public accepted-error rates and project genus wrong-family shares use different denominators and are reported separately.
 
-- `--short-window-sensitivity`
-- `--short-window-project-sensitivity` with `--series`
-- `--short-window-sensitivity-figure`
+All commands below are run with `FamilyQuant.Tests.exe`. Use fresh output directories. The [study reference](docs/SHORT-WINDOW-SENSITIVITY.md) defines the series, controls, missing-value reasons and input-preservation checks.
 
-The desk will replace this placeholder with the merged command syntax, study definition, outputs and limits. No study result or Figure 5 claim is made by this draft.
+| Invocation | Purpose |
+|---|---|
+| `--calibrate-short-window-evidence <known-answers.json[.gz]> <fresh-outdir> --sensitivity [--reference-record <provenance.json>]` | Run the public identity-cut study offline on retained calibration input. The repository input is `docs/calibration/LX1-B/public-input.json.gz`; its frozen reference is `docs/calibration/LX1-B/provenance.json`. |
+| `--short-window-project-sensitivity <computed.fqproj> <sample-taxon-id> <public-sensitivity-directory> <fresh-outdir> [--no-fetch] [--series both or stored_gate or lowered_gate]` | Reattribute a byte-identical project copy. Missing lineage support remains unavailable with `--no-fetch`; otherwise missing lineages can be fetched separately. The default series is `both`. |
+| `--short-window-sensitivity-figure <public-sensitivity-directory> <project-sensitivity-directory> <fresh-outdir> [--project-label <label>]` | Render the completed studies as SVG, PNG and PDF with CSV/JSON sources, fitted-guide provenance and geometry checks, without rerunning attribution. |
 
-**Preparation status.** Version identities are prepared for 2.1.22. The release-page text is a [reviewable draft](docs/RELEASE-PAGE-2.1.22-DRAFT.md). After the desk merges SB7, the release branch must include that merge, pass the full suite and pass test-mode package checks before staging is complete. Packaging has not started; publication remains subject to Paulo's word (D181).
+**Release status.** Version identities are 2.1.22 and approved SB7 is merged. The release-page text is a [reviewable draft](docs/RELEASE-PAGE-2.1.22-DRAFT.md). Full-suite and test-mode package results are recorded separately with their exact source commit and asset hashes; this release text does not claim validation of historical feature-ledger receipt freshness. Publication remains subject to Paulo's word (D181).
 
 ## 2.1.21 (staged, not published)
 
