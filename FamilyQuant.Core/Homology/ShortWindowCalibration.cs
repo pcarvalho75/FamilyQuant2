@@ -55,6 +55,8 @@ public sealed class ShortWindowCalibrationInput
 
 public sealed class ShortWindowCalibrationPoint
 {
+    public string Series { get; set; } = "stored_gate";
+    public double GeneralIdentityGate { get; set; } = .8;
     public string Population { get; set; } = "all";
     public HomologyShortWindowEvidenceOptions? Rule { get; set; }
     public int Peptides { get; set; }
@@ -66,12 +68,18 @@ public sealed class ShortWindowCalibrationPoint
     public double? LeakFraction => Peptides > 0 ? (double)(OtherFamily / Peptides) : null;
     public double? RecoveryFraction => Peptides > 0 ? (double)(SameFamily / Peptides) : null;
     public double? AcceptedWrongFraction => SameFamily + OtherFamily > 0 ? (double)(OtherFamily / (SameFamily + OtherFamily)) : null;
+    public string AcceptedWrongUnavailableReason => SameFamily + OtherFamily > 0 ? "" : "No accepted credits.";
+    public string AcceptedWrongUnavailableLabel => AcceptedWrongUnavailableReason.Length == 0 ? "" : "none accepted";
 }
 
 public sealed record ShortWindowCalibrationFold(int RankTaxonId, int SourceTaxonId, int WithheldTargets, int RemainingTargets, int Peptides, int HomologyNeededPeptides = 0);
 
 public sealed class ShortWindowCalibrationResult
 {
+    public int? MinimumHomologyLength { get; set; }
+    public double StoredGeneralIdentityGate { get; set; } = .8;
+    public bool IdentitySensitivity { get; set; }
+    public List<ShortWindowObservedIdentity> ObservedWindows { get; set; } = new();
     public string InputSha256 { get; set; } = string.Empty;
     public string Method { get; set; } = string.Empty;
     public string SelectionBasis { get; set; } = ShortWindowCalibration.SelectionBasis;
@@ -84,7 +92,7 @@ public sealed class ShortWindowCalibrationResult
     public ShortWindowCalibrationPoint? Selected { get; set; }
 }
 
-public static class ShortWindowCalibration
+public static partial class ShortWindowCalibration
 {
     private sealed record CalibrationCase(string Query, string Family, int Genus, int SourceTaxon, string SourceProtein)
     {
@@ -101,7 +109,13 @@ public static class ShortWindowCalibration
         UnmappedMemberHandling = System.Text.Json.Serialization.JsonUnmappedMemberHandling.Disallow,
     };
 
+    public static ShortWindowCalibrationResult RunSensitivity(ShortWindowCalibrationInput input, Action<string>? progress = null)
+        => RunCore(input, true, progress);
+
     public static ShortWindowCalibrationResult Run(ShortWindowCalibrationInput input, Action<string>? progress = null)
+        => RunCore(input, false, progress);
+
+    private static ShortWindowCalibrationResult RunCore(ShortWindowCalibrationInput input, bool sensitivity, Action<string>? progress)
     {
         ArgumentNullException.ThrowIfNull(input);
         if (input.FormatVersion != 1 || !WithholdingLadder.Ranks.Contains(input.Rank, StringComparer.Ordinal)
@@ -142,9 +156,11 @@ public static class ShortWindowCalibration
             }
         }
         var rules = new List<HomologyShortWindowEvidenceOptions?> { null };
-        AddGrid(input.PamMinimums, HomologyShortWindowEvidenceForm.Pam30MsPerResidue);
-        AddGrid(input.IdentityMinimums, HomologyShortWindowEvidenceForm.ShortWindowIdentity);
-        if (rules.Count == 1) throw new ArgumentException("Supply at least one minimum for each evidence form.");
+        if (!sensitivity)
+        {
+            AddGrid(input.PamMinimums, HomologyShortWindowEvidenceForm.Pam30MsPerResidue);
+            AddGrid(input.IdentityMinimums, HomologyShortWindowEvidenceForm.ShortWindowIdentity);
+        }
         var curation = new FamilyClusterFile { MyExtendedFastaItems = input.Proteins.Select(p => new FastaItemExtended
         {
             SequenceIdentifier = p.Id, Sequence = p.Sequence, UserID = families[familyByProtein[p.Id]],
@@ -153,6 +169,9 @@ public static class ShortWindowCalibration
         }).ToList() };
         var result = new ShortWindowCalibrationResult
         {
+            IdentitySensitivity = sensitivity,
+            MinimumHomologyLength = input.MinimumHomologyLength,
+            StoredGeneralIdentityGate = input.MinIdentity,
             InputSha256 = Convert.ToHexString(SHA256.HashData(JsonSerializer.SerializeToUtf8Bytes(input, JsonOptions))),
             Method = "D154/M16: distinct (I/L-folded peptide, source " + input.Rank + ") cases; duplicate sources within a rank count once. "
                 + "Each distinct peptide has total weight one, its outcome the arithmetic mean over its source ranks. Withhold the source's entire recorded " + input.Rank
@@ -188,14 +207,9 @@ public static class ShortWindowCalibration
         result.DistinctPeptides = queries.Length; result.GenusPairs = cases.Count;
         result.HomologyNeededDistinctPeptides = cases.Where(p => p.NeedsHomology).Select(p => p.Query).Distinct(StringComparer.Ordinal).Count();
         result.HomologyNeededGenusPairs = cases.Count(p => p.NeedsHomology);
-        result.Curve = rules.SelectMany(rule => new[]
-        {
-            new ShortWindowCalibrationPoint { Population = "all", Rule = rule?.Clone(), Peptides = result.DistinctPeptides, GenusPairs = result.GenusPairs },
-            new ShortWindowCalibrationPoint { Population = "homology_needed", Rule = rule?.Clone(), Peptides = result.HomologyNeededDistinctPeptides, GenusPairs = result.HomologyNeededGenusPairs },
-        }).ToList();
         progress?.Invoke("Populations: " + result.DistinctPeptides + " distinct peptides / " + result.GenusPairs + " rank pairs; homology needed "
             + result.HomologyNeededDistinctPeptides + " distinct / " + result.HomologyNeededGenusPairs + " pairs");
-        var rawOptions = new HomologyOptions { MinIdentity = input.MinIdentity, TopHitsPerPeptide = int.MaxValue };
+        var rawOptions = new HomologyOptions { MinIdentity = sensitivity ? Math.Min(input.MinIdentity, .5) : input.MinIdentity, TopHitsPerPeptide = int.MaxValue };
         progress?.Invoke("Scoring all target candidate windows once: " + queries.Length + " queries, " + proteins.Count + " targets");
         var targetCandidates = HomologySearch.Search(queries, HomologyDatabase.Build(input.Proteins.Select(p => (p.Id, p.Sequence))), rawOptions)
             .ToDictionary(r => r.NormalizedPeptide, r => r.Hits, StringComparer.Ordinal);
@@ -203,21 +217,40 @@ public static class ShortWindowCalibration
         var decoyCandidates = HomologySearch.Search(queries, HomologyDatabase.Build(input.Proteins.Select(p =>
             (SequenceLabels.DecoyPrefix + p.Id, new string(p.Sequence.Reverse().ToArray())))), rawOptions)
             .ToDictionary(r => r.NormalizedPeptide, r => r.Hits, StringComparer.Ordinal);
+        if (sensitivity)
+        {
+            var contexts = folds.SelectMany(f => f.Cases.Select(c => (c.Query, f.Step.WithheldIdentifiers)))
+                .GroupBy(p => p.Query, StringComparer.Ordinal).ToDictionary(g => g.Key, g => g.Select(p => p.WithheldIdentifiers).ToArray(), StringComparer.Ordinal);
+            result.ObservedWindows = ObserveIdentities(targetCandidates, decoyCandidates, contexts, input.MinimumHomologyLength, input.MinIdentity);
+            AddGrid(result.ObservedWindows.Select(p => p.Identity).Where(v => v is >= .5 and <= .95).Concat(SensitivityReferenceFloors).Distinct().Order().ToList(),
+                HomologyShortWindowEvidenceForm.ShortWindowIdentity);
+            rules.Add(new() { Form = HomologyShortWindowEvidenceForm.Pam30MsPerResidue, Minimum = 100 });
+            result.Method += " " + SensitivityMethod;
+        }
+        var profiles = rules.Select(rule => (Rule: rule, Series: "stored_gate", Gate: input.MinIdentity)).ToList();
+        if (sensitivity) profiles.AddRange(rules.Select(rule => (Rule: rule, Series: "lowered_gate", Gate:
+            rule?.Form == HomologyShortWindowEvidenceForm.ShortWindowIdentity ? Math.Min(input.MinIdentity, rule.Minimum) : input.MinIdentity)));
+        result.Curve = profiles.SelectMany(profile => new[]
+        {
+            new ShortWindowCalibrationPoint { Population = "all", Rule = profile.Rule?.Clone(), Series = profile.Series, GeneralIdentityGate = profile.Gate, Peptides = result.DistinctPeptides, GenusPairs = result.GenusPairs },
+            new ShortWindowCalibrationPoint { Population = "homology_needed", Rule = profile.Rule?.Clone(), Series = profile.Series, GeneralIdentityGate = profile.Gate, Peptides = result.HomologyNeededDistinctPeptides, GenusPairs = result.HomologyNeededGenusPairs },
+        }).ToList();
         foreach (var fold in folds)
         {
             var candidates = fold.Cases.Select(p => p.Query).Distinct(StringComparer.Ordinal)
                 .ToDictionary(q => q, q => targetCandidates[q].Concat(decoyCandidates[q]).Where(h => !fold.Step.WithheldIdentifiers.Contains(
                     h.IsDecoy ? h.ProteinId[SequenceLabels.DecoyPrefix.Length..] : h.ProteinId)).ToArray(), StringComparer.Ordinal);
-            for (int index = 0; index < rules.Count; index++)
+            for (int index = 0; index < profiles.Count; index++)
             {
-                progress?.Invoke("Rank fold " + fold.Step.TaxonId + ", rule " + (index + 1) + "/" + rules.Count);
-                var options = new HomologyOptions { MinIdentity = input.MinIdentity, TopHitsPerPeptide = int.MaxValue,
-                    MinimumHomologyLength = input.MinimumHomologyLength, ShortWindowEvidence = rules[index]?.Clone() };
+                var profile = profiles[index];
+                progress?.Invoke("Rank fold " + fold.Step.TaxonId + ", rule " + (index + 1) + "/" + profiles.Count);
+                var options = new HomologyOptions { MinIdentity = profile.Gate, TopHitsPerPeptide = int.MaxValue,
+                    MinimumHomologyLength = input.MinimumHomologyLength, ShortWindowEvidence = profile.Rule?.Clone() };
                 options.Validate();
                 foreach (var test in fold.Cases)
                 {
                     string query = test.Query;
-                    var reached = HomologySearch.AcceptAndCompete(query, candidates[query], options, out _, out _)
+                    var reached = HomologySearch.AcceptAndCompete(query, candidates[query].Where(h => h.GateIdentityFraction >= profile.Gate), options, out _, out _)
                         .Where(h => !h.IsDecoy && FamilyEnvelopeQuant.CreditsAtLength(query, h, input.MinimumHomologyLength))
                         .Select(h => familyByProtein[h.ProteinId]).Distinct(StringComparer.Ordinal).ToArray();
                     Count(result.Curve[index * 2], reached, test.Family, test.AllWeight);
@@ -225,9 +258,12 @@ public static class ShortWindowCalibration
                 }
             }
         }
-        result.Selected = result.Curve.Where(p => p.Population == "homology_needed" && p.Rule != null && p.SameFamily > 0
+        result.Selected = sensitivity ? result.Curve.Single(p => p.Series == "stored_gate" && p.Population == "homology_needed"
+            && p.Rule?.Form == HomologyShortWindowEvidenceForm.ShortWindowIdentity && p.Rule.Minimum == HomologyShortWindowEvidenceDefaults.Minimum)
+            : result.Curve.Where(p => p.Population == "homology_needed" && p.Rule != null && p.SameFamily > 0
                 && p.OtherFamily <= (p.SameFamily + p.OtherFamily) * .01m)
             .OrderByDescending(p => p.SameFamily).ThenBy(p => p.OtherFamily).ThenBy(p => p.Rule!.Form).ThenBy(p => p.Rule!.Minimum).FirstOrDefault();
+        if (sensitivity) result.Method += " " + SensitivityGateExplanation(result);
         return result;
 
         static void SetWeights(CalibrationCase[] tests, bool homology)
@@ -268,11 +304,14 @@ public static class ShortWindowCalibration
         File.WriteAllText(Path.Combine(output, "method.txt"), result.Method);
         string N(double? value) => value?.ToString("R", CultureInfo.InvariantCulture) ?? string.Empty;
         string D(decimal value) => value.ToString("G29", CultureInfo.InvariantCulture);
-        var lines = new List<string> { "population,form,minimum,leak_percent,recovery_percent,accepted_wrong_percent,peptides,genus_pairs,same_family_weight,other_family_weight,shared_weight,unattributed_weight" };
+        var lines = new List<string> { "population,form,minimum,leak_percent,recovery_percent,accepted_wrong_percent,peptides,genus_pairs,same_family_weight,other_family_weight,shared_weight,unattributed_weight,series,general_identity_gate" };
         lines.AddRange(result.Curve.Select(p => string.Join(",", p.Population, p.Rule?.Form.ToString() ?? "Off", p.Rule == null ? "" : N(p.Rule.Minimum),
-            N(p.LeakFraction * 100), N(p.RecoveryFraction * 100), N(p.AcceptedWrongFraction * 100), p.Peptides, p.GenusPairs, D(p.SameFamily), D(p.OtherFamily), D(p.Shared), D(p.Unattributed))));
+            N(p.LeakFraction * 100), N(p.RecoveryFraction * 100), N(p.AcceptedWrongFraction * 100), p.Peptides, p.GenusPairs, D(p.SameFamily), D(p.OtherFamily), D(p.Shared), D(p.Unattributed), p.Series, N(p.GeneralIdentityGate))));
         File.WriteAllLines(Path.Combine(output, "curve.csv"), lines);
         File.WriteAllText(Path.Combine(output, "selection.json"), JsonSerializer.Serialize(result.Selected, JsonOptions));
         File.WriteAllText(Path.Combine(output, "folds.json"), JsonSerializer.Serialize(result.Folds, JsonOptions));
+        if (result.IdentitySensitivity)
+            File.WriteAllLines(Path.Combine(output, "identity_windows.csv"), new[] { "window_length,identical_IL_residues,identity,candidate_windows,distinct_peptides,stored_gate_candidate_windows" }
+                .Concat(result.ObservedWindows.Select(p => string.Join(",", p.Length, p.Identities, N(p.Identity), p.CandidateWindows, p.DistinctPeptides, p.StoredGateCandidateWindows))));
     }
 }

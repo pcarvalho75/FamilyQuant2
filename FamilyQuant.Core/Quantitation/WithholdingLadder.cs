@@ -294,7 +294,8 @@ namespace FamilyQuant
         }
 
         private static WithholdingLadderResult RunWith(IReadOnlyList<QuantRow> rows, FamilyClusterFile curation, WithholdingLadderPlan plan,
-            Homology.HomologyOptions options, OperationContext? operation, Action<string>? log, IReadOnlyDictionary<int, string>? labels)
+            Homology.HomologyOptions options, OperationContext? operation, Action<string>? log, IReadOnlyDictionary<int, string>? labels,
+            Action<CurationHomologyHits>? fullDatabase = null)
         {
             options = options.Clone();
             if (options.SharedDomainAttribution != null) options.SharedDomainContext = new SharedDomainAttributionContext(curation);
@@ -316,6 +317,7 @@ namespace FamilyQuant
             StepMapping full = MapStep(rowList, curation, items, options, null, plan.Steps[0].WithheldIdentifiers, operation, "ladder-0");
             result.IdentityThreshold = full.IdentityThreshold;
             FamilyPeptideAttribution fullAttribution = Attribute(peptides, full);
+            if (fullDatabase != null) fullDatabase(full.Hits ?? throw new InvalidOperationException("No full-database search was retained."));
             full.Hits = null;
             full.Targets = null;
             var mappings = new List<(WithholdingStep Step, StepMapping Mapping, FamilyPeptideAttribution Attribution)>
