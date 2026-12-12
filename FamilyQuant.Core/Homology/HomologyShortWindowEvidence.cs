@@ -53,7 +53,7 @@ public sealed class HomologyShortWindowEvidenceOptions
             : hit.MatchedSubsequence.Length > ShortWindowMaximumLength || WindowIdentity(query, hit.MatchedSubsequence) >= Minimum;
     }
 
-    private static double WindowIdentity(string query, string window)
+    internal static double WindowIdentity(string query, string window)
     {
         if (query.Length == 0 || query.Length != window.Length) return 0;
         int identical = 0;

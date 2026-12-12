@@ -6,6 +6,7 @@ using System.Text;
 using FamilyQuant.DeNovo;
 using FamilyQuant.Evidence;
 using FamilyQuant.Panels;
+using FamilyQuant.Report;
 
 namespace FamilyQuant
 {
@@ -22,16 +23,16 @@ namespace FamilyQuant
     /// described as used unless the family-assignment producer supplies that fact.</summary>
     public static class PanelAuditCsv
     {
-        public static string BuildCsv(FamilyClusterFile file) => BuildCsvCore(file, null);
+        public static ReportCsvContent BuildCsv(FamilyClusterFile file) => BuildCsvCore(file, null);
 
         /// <summary>Exports explicitly supplied audit facts, after checking their target identities.</summary>
-        public static string BuildCsv(FamilyClusterFile file, IReadOnlyList<PanelFamilyAuditEvidence> assignments)
+        public static ReportCsvContent BuildCsv(FamilyClusterFile file, IReadOnlyList<PanelFamilyAuditEvidence> assignments)
         {
             ArgumentNullException.ThrowIfNull(assignments);
             return BuildCsvCore(file, assignments);
         }
 
-        private static string BuildCsvCore(FamilyClusterFile file, IReadOnlyList<PanelFamilyAuditEvidence>? supplied)
+        private static ReportCsvContent BuildCsvCore(FamilyClusterFile file, IReadOnlyList<PanelFamilyAuditEvidence>? supplied)
         {
             ArgumentNullException.ThrowIfNull(file);
             bool subclassCurrent = SubclassAssignment.IsCurrent(file);
@@ -54,7 +55,7 @@ namespace FamilyQuant
                     || SequenceLabels.IsDecoy(pair.Identifier))
                     throw new InvalidOperationException("Protein audit data does not match the current target list.");
             }
-            var csv = new StringBuilder();
+            using var csv = new ReportCsvBuilder();
             void Append(params string?[] cells) => csv.Append(string.Join(",", cells.Select(x => SpreadsheetSafeCsv.Encode(x)))).Append("\r\n");
             Append("Accession", "Protein name", "Panel family", "Subclass", "Family evidence used", "Family reason", "Subclass reason", "Evidence recorded");
             for (int i = 0; i < file.MyExtendedFastaItems.Count; i++)
@@ -103,7 +104,7 @@ namespace FamilyQuant
                     conflicts.Contains(item.UserID) ? "The current User ID has conflicting panel family or outside members."
                         : label?.Reason ?? (subclassCurrent ? "" : "Subclass labels are unavailable or out of date."), string.Join(" | ", recorded));
             }
-            return csv.ToString();
+            return csv.Complete();
         }
 
         public static string ExplainScopeExclusion(Evidence.ProteinEvidence? evidence, IReadOnlyList<string> scope,

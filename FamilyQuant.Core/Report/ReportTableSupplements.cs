@@ -24,7 +24,7 @@ public static class ReportTableSupplements
 
     /// <summary>Capture a lightweight recipe only. Long tables moved out of Word keep their frozen
     /// CSV sheets and do not allocate a second unrounded table.</summary>
-    public static ReportTable WithStoredPercentages(ReportTable table, string csv, IReadOnlyList<string> sourceColumns) =>
+    public static ReportTable WithStoredPercentages(ReportTable table, ReportCsvContent csv, IReadOnlyList<string> sourceColumns) =>
         table with { SupplementSource = new(csv, sourceColumns.ToArray()) };
 
     public static IReadOnlyList<ReportSupplementSheet> Complete(ReportDocument document, IReadOnlyList<ReportSupplementSheet> existing)
@@ -80,30 +80,32 @@ public static class ReportTableSupplements
             columns.Add("Stored value for " + table.Columns[binding.Index] + " (Word: multiply by 100; 6 significant digits)");
             columns.Add(table.Columns[binding.Index] + " (Word display)");
         }
-        var rows = new List<IReadOnlyList<string>>();
-        for (int row = 0; row < table.Rows.Count; row++)
+        IEnumerable<IReadOnlyList<string>> Rows()
         {
-            if (table.Rows[row].Count != table.Columns.Count)
-                throw new InvalidDataException("A printed table has inconsistent row widths.");
-            var cells = table.Rows[row].ToList();
-            foreach (var binding in bindings)
+            for (int row = 0; row < table.Rows.Count; row++)
             {
-                string stored = native.Rows[row][binding.Native], displayed = table.Rows[row][binding.Index];
-                if (stored.Length > 0)
+                if (table.Rows[row].Count != table.Columns.Count)
+                    throw new InvalidDataException("A printed table has inconsistent row widths.");
+                var cells = table.Rows[row].ToList();
+                foreach (var binding in bindings)
                 {
-                    if (!double.TryParse(stored, NumberStyles.Float, CultureInfo.InvariantCulture, out double value)
-                        || !double.IsFinite(value) || !double.IsFinite(value * 100))
-                        throw new InvalidDataException("A native supplement value is not finite.");
-                    double percent = value * 100;
-                    if (displayed != percent.ToString("G6", CultureInfo.InvariantCulture))
-                        throw new InvalidDataException("A printed percentage does not match its native supplement value and rounding rule.");
-                    cells[binding.Index] = percent.ToString("R", CultureInfo.InvariantCulture);
+                    string stored = native.Rows[row][binding.Native], displayed = table.Rows[row][binding.Index];
+                    if (stored.Length > 0)
+                    {
+                        if (!double.TryParse(stored, NumberStyles.Float, CultureInfo.InvariantCulture, out double value)
+                            || !double.IsFinite(value) || !double.IsFinite(value * 100))
+                            throw new InvalidDataException("A native supplement value is not finite.");
+                        double percent = value * 100;
+                        if (displayed != percent.ToString("G6", CultureInfo.InvariantCulture))
+                            throw new InvalidDataException("A printed percentage does not match its native supplement value and rounding rule.");
+                        cells[binding.Index] = percent.ToString("R", CultureInfo.InvariantCulture);
+                    }
+                    // Missing native values remain empty, never reconstructed from a display or made zero.
+                    cells.Add(stored); cells.Add(displayed);
                 }
-                // Missing native values remain empty, never reconstructed from a display or made zero.
-                cells.Add(stored); cells.Add(displayed);
+                yield return cells;
             }
-            rows.Add(cells);
         }
-        return table with { Columns = columns, Rows = rows, SupplementSource = null };
+        return table with { Columns = columns, Rows = ReportDiskRows.Create(Rows()), SupplementSource = null };
     }
 }

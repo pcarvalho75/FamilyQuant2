@@ -8,16 +8,21 @@ namespace FamilyQuant.Report;
 /// <summary>Additive effective-key exports. Existing UserID export names and contents are never reused.</summary>
 public static class ReportEffectivePanelExports
 {
-    public static IReadOnlyDictionary<string, string> Build(EffectivePanelFamilyResult result)
+    public static IReadOnlyDictionary<string, ReportCsvContent> Build(EffectivePanelFamilyResult result)
     {
         string N(double? value) => value?.ToString("R", CultureInfo.InvariantCulture) ?? "";
         string I(int value) => value.ToString(CultureInfo.InvariantCulture);
-        string Csv(string[] columns, IEnumerable<IReadOnlyList<string>> rows) => Row(columns) + string.Concat(rows.Select(Row));
+        ReportCsvContent Csv(string[] columns, IEnumerable<IReadOnlyList<string>> rows)
+        {
+            using var writer = new ReportCsvBuilder(); writer.Append(Row(columns));
+            foreach (var row in rows) writer.Append(Row(row));
+            return writer.Complete();
+        }
         string Row(IReadOnlyList<string> cells) => string.Join(",", cells.Select(CsvFormatting.AlwaysQuoted)) + "\n";
         var families = result.Families.Where(f => f.Kind == EffectivePanelFamilyKind.PanelFamily).OrderBy(f => f.PanelFamilyKey, StringComparer.Ordinal).ToArray();
         var shares = result.RunShares.Families.ToDictionary(f => f.FamilyUserId);
         var counts = result.ProteinCounts.Families.ToDictionary(f => f.FamilyUserId);
-        return new Dictionary<string, string>(StringComparer.Ordinal)
+        return new Dictionary<string, ReportCsvContent>(StringComparer.Ordinal)
         {
             ["effective_panel_families.csv"] = Csv(new[] { "effective_panel_key", "stored_family_label", "source_user_ids", "policy", "available_runs", "mean_fraction", "sample_sd_fraction", "cv_ratio", "pooled_primary_signal", "pooled_share_fraction", "status" },
                 families.Select(f => { var s = shares[f.StudyFamilyId]; return (IReadOnlyList<string>)new[] { f.PanelFamilyKey!, f.DisplayName, string.Join(";", f.SourceUserIds.Select(I)), result.Policy.ToString(),

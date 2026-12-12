@@ -423,7 +423,8 @@ namespace FamilyQuant
                 }
             if (notes.Count > 0) text.Append("Leaks of 1% or more to one family, lettered in the cells: ").Append(string.Join("; ", notes.Take(2))).Append(". ");
             if (notes.Count > 2) text.Append("Further leaks are in leak_detail.csv. ");
-            // The rule set in the plain words of the comparison titles (panel D); its key only names the S7 rows.
+            // The rule set in the plain words of the comparison titles (panel D); its key only names its rows in the rule tables,
+            // never a supplement number, which the manuscript assigns.
             if (result.AppliedOptions != null)
             {
                 var details = new List<string>();
@@ -431,7 +432,7 @@ namespace FamilyQuant
                     details.Add("Pfam overlap at least " + (100 * domainRule.MinimumOverlapFraction).ToString("0.###", CultureInfo.InvariantCulture) + "%");
                 if (result.AppliedOptions.ShortWindowEvidence is { } evidenceRule)
                     details.Add("window identity at least " + evidenceRule.Minimum.ToString("0.###", CultureInfo.InvariantCulture));
-                if (result.RuleKey.Length > 0) details.Add("S7 rows \"" + result.RuleKey + "\"");
+                if (result.RuleKey.Length > 0) details.Add("rule key \"" + result.RuleKey + "\"");
                 text.Append(RuleFigureTitle(result, "Rule set")).Append(details.Count > 0 ? " (" + string.Join("; ", details) + ")" : "").Append(". ");
             }
             text.Append("Reduced-database PSM untested. ")

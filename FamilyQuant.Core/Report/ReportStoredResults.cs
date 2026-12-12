@@ -13,13 +13,13 @@ public static class ReportStoredResults
     {
         if (manifest.PeptideSharing is { } sharing)
             current = PeptideSharingReport.Apply(current, sharing, curation == null ? familyLabels : PeptideSharingReport.Labels(sharing, curation));
-        var exports = new Dictionary<string, string>(current.CsvExports, StringComparer.Ordinal);
+        var exports = new Dictionary<string, ReportCsvContent>(current.CsvExports, StringComparer.Ordinal);
         var sections = current.Sections.ToDictionary(s => s.Id, s => s.Blocks.ToList(), StringComparer.Ordinal);
         var results = sections[ReportSectionIds.Results];
         var sensitivity = sections[ReportSectionIds.Sensitivity];
         var supplement = sections[ReportSectionIds.Supplements];
         ReportSection? conflicts = null;
-        ReportTable Table(string id, string title, string file, string csv, string caption, string[] columns, string[] headings)
+        ReportTable Table(string id, string title, string file, ReportCsvContent csv, string caption, string[] columns, string[] headings)
         {
             exports.Add(file, csv);
             var table = ReportCsvTable.Build(id, title, csv, caption, columns) with { Columns = headings };

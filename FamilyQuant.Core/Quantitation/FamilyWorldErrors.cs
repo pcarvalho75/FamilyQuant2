@@ -1,3 +1,4 @@
+using FamilyQuant.Report;
 using FamilyQuant.DeNovo;
 using FamilyQuant.Homology;
 using FamilyQuant.Operations;
@@ -225,7 +226,7 @@ namespace FamilyQuant
         /// The result table's export: one row per family with its three parts and the family-world error, then the
         /// global rows that close on the measured total. Every row states both passes' rules.
         /// </summary>
-        public string BuildCompositionCsv()
+        public ReportCsvContent BuildCompositionCsv()
         {
             string Num(double v) => v.ToString("R", CultureInfo.InvariantCulture);
             string Opt(double? v) => v.HasValue ? Num(v.Value) : string.Empty;
@@ -234,7 +235,7 @@ namespace FamilyQuant
             string Fraction(double v) => MeasuredTotalEnvelope > 0 ? Num(v / MeasuredTotalEnvelope) : string.Empty;
             string Q(string v) => CsvFormatting.AlwaysQuoted(v);
             string rule = Q(CompositionRules + " | " + Rules);
-            var csv = new StringBuilder();
+            using var csv = new ReportCsvBuilder();
             csv.Append(string.Join(",", new[]
             {
                 "row", "kind", "family", "curated_user_ids", "identified_envelope", "database_de_novo_envelope",
@@ -260,14 +261,14 @@ namespace FamilyQuant
             Global("de novo in the UniProt families, shared between families", SharedEnvelope);
             Global("identified, in no family", UnattributedIdentifiedEnvelope);
             Global("de novo, unexplained", UnexplainedEnvelope);
-            return csv.ToString();
+            return csv.Complete();
         }
 
         /// <summary>
         /// The export: one row per family with its error beside it, then the rows that close on the unattributed
         /// envelope (family parts + shared + every other outcome = 1). Every row states the rules.
         /// </summary>
-        public string BuildCsv()
+        public ReportCsvContent BuildCsv()
         {
             string Num(double v) => v.ToString("R", CultureInfo.InvariantCulture);
             string Opt(double? v) => v.HasValue ? Num(v.Value) : string.Empty;
@@ -276,7 +277,7 @@ namespace FamilyQuant
             string Fraction(double v) => ResidualEnvelope > 0 ? Num(v / ResidualEnvelope) : string.Empty;
             string Q(string v) => CsvFormatting.AlwaysQuoted(v);
             string rule = Q(Rules);
-            var csv = new StringBuilder();
+            using var csv = new ReportCsvBuilder();
             csv.Append(string.Join(",", new[]
             {
                 "row", "family", "envelope", "fraction_of_unattributed", "split_envelope", "credited_envelope_every_family",
@@ -292,7 +293,7 @@ namespace FamilyQuant
                 csv.Append(string.Join(",", Q("closing"), Q(FamilyWorldErrors.OutcomeLabel(o.Outcome)), Num(o.Envelope), Fraction(o.Envelope),
                     string.Empty, string.Empty, Int(o.Peptides), string.Empty, string.Empty, string.Empty, string.Empty, string.Empty,
                     string.Empty, string.Empty, string.Empty, rule, Q(string.Empty), string.Empty, string.Empty)).Append('\n');
-            return csv.ToString();
+            return csv.Complete();
         }
     }
 

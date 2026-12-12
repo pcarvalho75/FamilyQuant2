@@ -77,9 +77,9 @@ internal sealed class DeliveryWorkspace
             }
     }
 
-    internal static string Sha256(string path)
+    internal static string Sha256(string path, FileShare share = FileShare.Read)
     {
-        using var input = File.OpenRead(path);
+        using var input = new FileStream(path, FileMode.Open, FileAccess.Read, share);
         return Convert.ToHexString(SHA256.HashData(input));
     }
 

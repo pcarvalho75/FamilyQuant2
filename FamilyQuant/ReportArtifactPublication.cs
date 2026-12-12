@@ -3,6 +3,7 @@ using FamilyQuant.Report;
 using System;
 using System.Collections.Generic;
 using System.IO;
+using System.Linq;
 
 namespace FamilyQuant;
 
@@ -20,7 +21,8 @@ public sealed class ReportPublicationRecoveryException : IOException
 public static class ReportArtifactPublication
 {
     public static void Publish(string stagedWord, string stagedWorkbook, string wordDestination,
-        OperationContext operation, Action<int>? afterPublication = null)
+        OperationContext operation, Action<int>? afterPublication = null,
+        IReadOnlyList<(string Source, string Destination)>? companionFiles = null)
     {
         ArgumentNullException.ThrowIfNull(operation);
         string stageWord = Path.GetFullPath(stagedWord), stageBook = Path.GetFullPath(stagedWorkbook);
@@ -35,11 +37,22 @@ public static class ReportArtifactPublication
             || string.Equals(stageWord, destinationWord, StringComparison.OrdinalIgnoreCase)
             || string.Equals(stageBook, destinationBook, StringComparison.OrdinalIgnoreCase))
             throw new ArgumentException("Report artifacts must be staged together beside their destination on the same volume.");
-        var source = new[] { stageWord, stageBook, stageHtml };
-        var destination = new[] { destinationWord, destinationBook, destinationHtml };
-        var backup = new[] { Path.Combine(directory, ".previous-word-" + Guid.NewGuid().ToString("N")),
-            Path.Combine(directory, ".previous-workbook-" + Guid.NewGuid().ToString("N")),
-            Path.Combine(directory, ".previous-html-" + Guid.NewGuid().ToString("N")) };
+        var companions = companionFiles ?? Array.Empty<(string Source, string Destination)>();
+        string nativeDirectory = Path.Combine(Path.GetDirectoryName(destinationWord)!, Path.GetFileNameWithoutExtension(destinationWord) + "_data");
+        foreach (var companion in companions)
+        {
+            string from = Path.GetFullPath(companion.Source), to = Path.GetFullPath(companion.Destination);
+            if (!from.StartsWith(directory + Path.DirectorySeparatorChar, StringComparison.OrdinalIgnoreCase)
+                || !string.Equals(Path.GetDirectoryName(to), nativeDirectory, StringComparison.OrdinalIgnoreCase)
+                || Path.GetFileName(from) != Path.GetFileName(to) || !File.Exists(from))
+                throw new ArgumentException("Native report files must be complete in the report's private stage and target its companion data folder.");
+        }
+        if (companions.Count > 0) Directory.CreateDirectory(nativeDirectory);
+        var source = new[] { stageWord, stageBook, stageHtml }.Concat(companions.Select(c => Path.GetFullPath(c.Source))).ToArray();
+        var destination = new[] { destinationWord, destinationBook, destinationHtml }.Concat(companions.Select(c => Path.GetFullPath(c.Destination))).ToArray();
+        if (destination.Distinct(StringComparer.OrdinalIgnoreCase).Count() != destination.Length)
+            throw new ArgumentException("Report destinations must be unique.");
+        var backup = source.Select(_ => Path.Combine(directory, ".previous-artifact-" + Guid.NewGuid().ToString("N"))).ToArray();
         var published = new bool[source.Length];
         var existed = new bool[source.Length];
         bool recovery = false;
@@ -60,7 +73,7 @@ public static class ReportArtifactPublication
                         operation.ThrowIfCancellationRequested();
                         File.Move(source[i], destination[i], true);
                         published[i] = true;
-                        afterPublication?.Invoke(i + 1);
+                        if (i < 3) afterPublication?.Invoke(i + 1);
                         operation.ThrowIfCancellationRequested();
                     }
                 }

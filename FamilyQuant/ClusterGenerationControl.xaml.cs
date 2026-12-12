@@ -1,4 +1,5 @@
 using Microsoft.Win32;
+using FamilyQuant.Report;
 using PatternTools;
 using PatternTools.PLP;
 using System;
@@ -449,8 +450,8 @@ namespace FamilyQuant
                 operation.Report("export", "Preparing the visible protein report");
                 await Task.Run(() =>
                 {
-                    string csv = CsvReport.Build(rows, mode, heading);
-                    AppOperationFiles.WriteFile(dialog.FileName, temporary => File.WriteAllText(temporary, csv, Encoding.UTF8), operation);
+                    using var csv = CsvReport.Build(rows, mode, heading);
+                    AppOperationFiles.WriteFile(dialog.FileName, temporary => csv.WriteTo(temporary, operation.CancellationToken, includeByteOrderMark: true), operation);
                 }, operation.CancellationToken);
                 ShowCurationOperationResult(rows.Count.ToString("N0", CultureInfo.CurrentCulture) + " protein rows exported to " + dialog.FileName
                     + "; shares are fractional values with an invariant decimal point. The table displays the same numbers as percentages in your own language; open the CSV in a spreadsheet, R or Python.");
@@ -502,7 +503,7 @@ namespace FamilyQuant
         {
             return QueueFullXicAsync(rows, perRunTic, startedAtUtc, operationLogPath);
         }
-        public string? FullXicCompositionCsv()
+        public ReportCsvContent? FullXicCompositionCsv()
         {
             SyncQuantitationChoices(); return Quantitation.FullXicCompositionCsv();
         }
@@ -529,9 +530,9 @@ namespace FamilyQuant
             await RunCurationAsync("Export family composition", async operation =>
             {
                 operation.Report("export", "Preparing the full-XIC family composition");
-                string csv = FullXicCompositionCsv() ?? throw new InvalidOperationException("Full XIC is unavailable for the current families.");
+                using var csv = FullXicCompositionCsv() ?? throw new InvalidOperationException("Full XIC is unavailable for the current families.");
                 await Task.Run(() => AppOperationFiles.WriteFile(dialog.FileName,
-                    temporary => File.WriteAllText(temporary, csv, Encoding.UTF8), operation), operation.CancellationToken);
+                    temporary => csv.WriteTo(temporary, operation.CancellationToken, includeByteOrderMark: true), operation), operation.CancellationToken);
                 ShowCurationOperationResult("Family composition exported to " + dialog.FileName
                     + ". The CSV names the denominator and shared-peptide rule; shared and unattributed signal keep their own rows when applicable.");
             });

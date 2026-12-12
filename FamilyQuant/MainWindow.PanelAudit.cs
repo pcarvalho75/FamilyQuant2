@@ -19,8 +19,12 @@ public partial class MainWindow
         using var operation = AppOperationHost.For(this).Begin("Export panel assignment audit");
         try
         {
-            await Task.Run(() => AppOperationFiles.WriteFile(dialog.FileName,
-                path => File.WriteAllText(path, PanelAuditCsv.BuildCsv(file), new UTF8Encoding(true)), operation.Context));
+            await Task.Run(() =>
+            {
+                using var csv = PanelAuditCsv.BuildCsv(file);
+                AppOperationFiles.WriteFile(dialog.FileName,
+                    path => csv.WriteTo(path, operation.Context.CancellationToken, includeByteOrderMark: true), operation.Context);
+            });
             ShellMessages.Report(this, "Panel assignment audit saved to " + dialog.FileName + ".", "Export complete", image: MessageBoxImage.Information);
         }
         catch (OperationCanceledException) when (operation.Context.IsCancellationRequested) { }

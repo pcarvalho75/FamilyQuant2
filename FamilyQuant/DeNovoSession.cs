@@ -400,8 +400,8 @@ public abstract class DeNovoSession : ScreenViewModel
         {
             if (LastReconciliation?.Overlap == null) throw new InvalidOperationException(
                 "There is no overlap study to export; run a reconciliation in Step 2 first.");
-            File.WriteAllText(path, DeNovoOverlapStudy.BuildSummaryCsv(LastReconciliation.Overlap),
-                              new UTF8Encoding(false));
+            using var csv = DeNovoOverlapStudy.BuildSummaryCsv(LastReconciliation.Overlap);
+            csv.WriteTo(path);
         }
 
         public List<string> KeptRunNames() => DeNovoInspectionSelection.KeptRunNames(LastReconciliation);

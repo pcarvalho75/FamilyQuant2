@@ -4,7 +4,11 @@ using System.Linq;
 
 namespace FamilyQuant.Report;
 
-public sealed record HtmlPeptideSharingTable(string[] Columns, string[][] Rows, string[] Notes);
+public sealed record HtmlPeptideSharingTable(string[] Columns, string[][] Rows, string[] Notes)
+{
+    public string? DetailCsv { get; init; }
+    public bool SummaryOnly { get; init; }
+}
 
 public static partial class HtmlReportPayloadBuilder
 {
@@ -14,9 +18,18 @@ public static partial class HtmlReportPayloadBuilder
         {
             if (!HasBlock(PeptideSharingReport.Id) || Workbook("export:" + PeptideSharingReport.CsvFile) is not { } frame) return null;
             string[] columns = { "basis", "scope", "rule", "statistic", "run", "numerator", "base", "value", "unit", "sample_sd", "available_runs" };
+            bool summary = frame.Table.Rows.Count > 1000;
+            int statistic = Column(frame, "statistic");
+            var rows = frame.Table.Rows.Select((cells, index) => (cells, index));
+            if (summary) rows = rows.Where(row => row.cells[statistic] != "Per run").Take(500);
             return new(columns.Select(c => c.Replace('_', ' ')).ToArray(),
-                Enumerable.Range(0, frame.Table.Rows.Count).Select(row => columns.Select(column => Cell(frame, row, Column(frame, column))).ToArray()).ToArray(),
-                ProvenanceNotes(frame));
+                rows.Select(row => columns.Select(column => Cell(frame, row.index, Column(frame, column))).ToArray()).ToArray(),
+                ProvenanceNotes(frame))
+            {
+                SummaryOnly = summary,
+                DetailCsv = summary ? (context.CsvDirectoryName == "" ? "" : Uri.EscapeDataString(context.CsvDirectoryName
+                    ?? Path.GetFileNameWithoutExtension(Uri.UnescapeDataString(links.Word)) + "_data") + "/") + PeptideSharingReport.CsvFile : null,
+            };
         }
 
         private string[] ProvenanceNotes(Frame frame)

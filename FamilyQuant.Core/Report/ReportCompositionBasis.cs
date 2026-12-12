@@ -14,6 +14,8 @@ public sealed record ReportCompositionBasis(bool UsesPanel, bool IsIdentity, Qua
     IReadOnlyDictionary<int, IReadOnlyList<int>> SourceUserIds)
 {
     public const string PanelNotice = "The headline and composition figures use effective panel-family totals; the original source UserID studies remain in the supplement under their original export names.";
+    public string FamilyKey(int id) => Map?.UserFamilies.GetValueOrDefault(id)?.PanelFamilyKey is string panel
+        ? FamilyColours.PanelKey(panel) : FamilyColours.UserKey(id);
 
     public FamilyReportThresholdResult? SourceMembership()
     {
@@ -90,7 +92,7 @@ public sealed record ReportCompositionBasis(bool UsesPanel, bool IsIdentity, Qua
     public ReportResultPacket Apply(ReportResultPacket original)
     {
         if (!UsesPanel || Studies.FamilyRunShares == null || Grouping == null) return original;
-        var exports = new Dictionary<string, string>(original.CsvExports, StringComparer.Ordinal);
+        var exports = new Dictionary<string, ReportCsvContent>(original.CsvExports, StringComparer.Ordinal);
         string csv = ReportStudyExports.Headline(Grouping, Studies.FamilyProteinCounts, Labels);
         exports.Add("panel_family_composition_headline.csv", csv);
         exports.Add("panel_family_run_means.csv", ReportStudyExports.MeanShares(Studies.FamilyRunShares, Labels, Grouping));

@@ -38,8 +38,8 @@ public partial class FamilySensitivityControl : UserControl
         using var operation = host.Begin("Export sensitivity table");
         try
         {
-            string text = ViewModel.BuildCsv();
-            await AppOperationFiles.RunSta(() => AppOperationFiles.WriteFile(dialog.FileName, path => File.WriteAllText(path, text), operation.Context));
+            using var text = ViewModel.BuildCsv();
+            await AppOperationFiles.RunSta(() => AppOperationFiles.WriteFile(dialog.FileName, path => text.WriteTo(path, operation.Context.CancellationToken), operation.Context));
             ViewModel.ShowStatus("Written to " + dialog.FileName + ".");
         }
         catch (OperationCanceledException) { ViewModel.ShowStatus("Cancelled. The previous export was kept."); }

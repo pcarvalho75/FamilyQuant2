@@ -97,13 +97,13 @@ internal static partial class Program
             var reopened = ProjectStore.ReadFqproj(project);
             var roundtrip = new AnalyticsViewModel(Array.Empty<QuantRow>(), reopened.manifest, reopened.fcf);
             Check("project roundtrip retains the chosen length and its CSV/FASTA without recomputation", roundtrip.DatabaseGap.MinimumTagLength == FamilyWorldOptions.LengthChoices[0]
-                && roundtrip.DatabaseGap.BuildCsv() == model.DatabaseGap.BuildCsv() && roundtrip.DatabaseGap.BuildSuggestedFasta() == model.DatabaseGap.BuildSuggestedFasta() && edits > 0);
+                && roundtrip.DatabaseGap.BuildCsv().Equals(model.DatabaseGap.BuildCsv()) && roundtrip.DatabaseGap.BuildSuggestedFasta() == model.DatabaseGap.BuildSuggestedFasta() && edits > 0);
             var legacy = JsonSerializer.Deserialize<FamilyWorldSummary>(JsonSerializer.Serialize(tables[0]))!;
             var unavailable = new DatabaseGapViewModel(legacy, file, FamilyWorldOptions.LengthChoices[^1]);
             Check("uncomputed length is explicit and cannot retain a previous table or FASTA", !unavailable.HasData && !unavailable.CanExportFasta
                 && unavailable.Rows.Count == 0 && unavailable.EmptyMessage.Contains("No stored table", StringComparison.Ordinal));
             unavailable.MinimumTagLength = legacy.MinimumTagLength;
-            Check("a legacy project can choose its computed table again", unavailable.HasData && unavailable.BuildCsv() == legacy.BuildCompositionCsv());
+            Check("a legacy project can choose its computed table again", unavailable.HasData && unavailable.BuildCsv().Equals(legacy.BuildCompositionCsv()));
             Check("length selection never modifies the stored computed tables or world bytes", originalTables == JsonSerializer.Serialize(root) && originalWorld == file.ToJsonText());
             DatabaseGapLengthShellRoundtrip(project, output);
         }

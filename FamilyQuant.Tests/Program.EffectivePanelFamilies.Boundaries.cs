@@ -92,7 +92,7 @@ internal static partial class Program
             Check("effective native data repeat byte-for-byte across cultures", native == JsonSerializer.Serialize(pt));
             var ptCsv = ReportEffectivePanelExports.Build(pt);
             CultureInfo.CurrentCulture = CultureInfo.GetCultureInfo("en-US");
-            Check("effective-key exports are culture invariant", ptCsv.All(p => ReportEffectivePanelExports.Build(result)[p.Key] == p.Value));
+            Check("effective-key exports are culture invariant", ptCsv.All(p => ReportEffectivePanelExports.Build(result)[p.Key].Equals(p.Value)));
         }
         finally { CultureInfo.CurrentCulture = previousCulture; }
 
@@ -105,7 +105,7 @@ internal static partial class Program
         var before = ReportStoredResults.Apply(current, manifest, sourceNames, grouping);
         manifest.EffectivePanelFamilies = result;
         var after = ReportStoredResults.Apply(current, manifest, sourceNames, grouping);
-        Check("old UserID CSV names, order and bytes remain unchanged beside additive effective exports", before.CsvExports.All(p => after.CsvExports[p.Key] == p.Value)
+        Check("old UserID CSV names, order and bytes remain unchanged beside additive effective exports", before.CsvExports.All(p => after.CsvExports[p.Key].Equals(p.Value))
             && after.CsvExports.Keys.Take(before.CsvExports.Count).SequenceEqual(before.CsvExports.Keys)
             && after.CsvExports.Keys.Count(k => k.StartsWith("effective_panel_", StringComparison.Ordinal)) == 6);
         Check("the headline and composition data retain their UserID basis", JsonSerializer.Serialize(before.Sections) == JsonSerializer.Serialize(after.Sections));
@@ -124,7 +124,7 @@ internal static partial class Program
         Check("the report states its headline unit once for a multi-UserID panel family", export.Document.Sections.SelectMany(s => s.Blocks).OfType<ReportParagraph>()
             .Count(p => p.Text == ReportCompositionBasis.PanelNotice) == 1);
         ReportProjectExporter.Write(export, Path.Combine(directory, "effective-panel.docx"));
-        Check("the exported report retains all original CSVs and adds effective-key native values", before.CsvExports.All(p => export.CsvExports[p.Key] == p.Value)
+        Check("the exported report retains all original CSVs and adds effective-key native values", before.CsvExports.All(p => export.CsvExports[p.Key].Equals(p.Value))
             && export.CsvExports["effective_panel_families.csv"].Contains("\"0.5\"", StringComparison.Ordinal));
     }
 }

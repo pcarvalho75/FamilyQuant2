@@ -168,6 +168,8 @@ public sealed record HtmlCoverageSpan(int Start, int End, string Label, string K
 /// replacement for canonical membership or an instruction to calculate a missing study.</summary>
 public sealed record HtmlReportContext
 {
+    /// <summary>Relative native CSV folder; empty for standalone bundles, null for the report's _data folder.</summary>
+    public string? CsvDirectoryName { get; init; }
     public IReadOnlyList<ReferenceComparisonDrawing> ReferenceDrawings { get; init; } = Array.Empty<ReferenceComparisonDrawing>();
     public AnalyticsData? ChartAnalytics { get; init; } // U3b chart inputs from the same prepared native report.
     public bool UsesPanel { get; init; }

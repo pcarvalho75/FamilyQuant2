@@ -46,7 +46,7 @@ public sealed record ReportTable(string Id, string Title, IReadOnlyList<string> 
 public sealed record ReportListColumn(int ColumnIndex, string Name, IReadOnlyList<IReadOnlyList<string>> Items,
     IReadOnlyList<string>? RowKeys = null);
 
-public sealed record ReportSupplementSource(string Csv, IReadOnlyList<string> Columns);
+public sealed record ReportSupplementSource(ReportCsvContent Csv, IReadOnlyList<string> Columns);
 
 /// <summary>Original PNG export, never transcoded by the document writer. Size controls layout only.</summary>
 public sealed record ReportFigure(string Id, string Title, byte[] PngBytes, string Caption,

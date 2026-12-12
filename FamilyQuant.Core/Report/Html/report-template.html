@@ -3630,6 +3630,14 @@
           }
           if (data.peptideSharing) {
             const host = $("peptide-sharing-table"), table = node("table"), head = node("thead"), header = node("tr"), body = node("tbody");
+            if (data.peptideSharing.summaryOnly) {
+              const note = node("p", "", "Summary preview. Complete native rows are in the CSV. ");
+              const link = node("a", "", "Open complete CSV"); link.href = data.peptideSharing.detailCsv;
+              link.title = "Open all stored peptide-sharing rows, including per-run numerators, bases and exact fractions.";
+              note.append(link); host.before(note);
+              $("peptide-sharing-view").lastElementChild.disabled = true;
+              $("peptide-sharing-values-toggle").textContent = "Run means and sharing counts: summary preview";
+            }
             const columnHelp = {
               "basis": "The identified-only headline or identified plus de novo measured-envelope base.",
               "scope": "The population or family being reported. Assignment conflicts are kept separate from ordinary families and Others.",

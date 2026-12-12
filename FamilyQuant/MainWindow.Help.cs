@@ -247,8 +247,10 @@ public partial class MainWindow
                 "   also listed in the supplement.\n" +
                 "   Produces: a Word report, a companion supplement workbook and an interactive\n" +
                 "   HTML report beside it. Open the HTML file in a browser; it works offline.\n" +
-                "   Long lists have their own supplement sheets, one row per item; the report points\n" +
-                "   to those sheets and CSV exports retain their values. Report narrative is written by the program from\n" +
+                "   Long lists have their own supplement sheets, one row per item.\n" +
+                "   Large sharing tables show a summary preview in HTML and link to the complete\n" +
+                "   native CSV in the report's companion _data folder. Keep that folder beside HTML.\n" +
+                "   CSV exports retain their values. Report narrative is written by the program from\n" +
                 "   project data, without AI. Your panel and report details also appear in the report.\n" +
                 "   File > Save keeps the project, report details, choices and threshold.\n\n" +
                 "EXPORT THE INTERPRETATION INPUT\n" +

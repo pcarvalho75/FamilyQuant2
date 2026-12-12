@@ -1,4 +1,5 @@
 using System;
+using System.Collections;
 using System.Collections.Generic;
 using System.Globalization;
 using System.IO;
@@ -29,9 +30,8 @@ public static class ReportListSheets
                 _ => null,
             };
             if (separator == null) continue;
-            result.Add(new(index, name, rows.Select(row => (IReadOnlyList<string>)(row[index].Length == 0 ? Array.Empty<string>()
-                : row[index].Split(new[] { separator }, StringSplitOptions.None))).ToArray(),
-                Enumerable.Range(1, rows.Count).Select(i => i.ToString(CultureInfo.InvariantCulture)).ToArray()));
+            result.Add(new(index, name, ReportDiskRows.Create(rows.Select(row => (IReadOnlyList<string>)(row[index].Length == 0 ? Array.Empty<string>()
+                : row[index].Split(new[] { separator }, StringSplitOptions.None)))), new RowKeys(rows.Count)));
         }
         return result;
     }
@@ -41,19 +41,32 @@ public static class ReportListSheets
     private static string Id(ReportTable table, ReportListColumn column) => "list:" + table.Id + ":" + column.Name;
     private static string Name(ReportTable table, ReportListColumn column) => ReportSupplementLayout.SheetName(Id(table, column), "List " + column.Name);
 
+    private sealed class RowKeys(int count) : IReadOnlyList<string>
+    {
+        public int Count => count;
+        public string this[int index] => index >= 0 && index < Count ? (index + 1).ToString(CultureInfo.InvariantCulture) : throw new ArgumentOutOfRangeException(nameof(index));
+        public IEnumerator<string> GetEnumerator() { for (int i = 0; i < Count; i++) yield return this[i]; }
+        IEnumerator IEnumerable.GetEnumerator() => GetEnumerator();
+    }
+
     public static ReportTable WordView(ReportTable table)
     {
         var columns = Columns(table);
         if (columns.Count == 0) return table;
-        var rows = table.Rows.Select(r => r.ToArray()).ToArray();
-        foreach (var column in columns)
+        foreach (var column in columns) Validate(table, column);
+        IEnumerable<IReadOnlyList<string>> Rows()
         {
-            Validate(table, column);
-            for (int row = 0; row < rows.Length; row++)
-                rows[row][column.ColumnIndex] = column.Items[row].Count.ToString(CultureInfo.InvariantCulture)
-                    + " items; sheet '" + Name(table, column) + "'";
+            int row = 0;
+            foreach (var source in table.Rows)
+            {
+                var cells = source.ToArray();
+                foreach (var column in columns)
+                    cells[column.ColumnIndex] = column.Items[row].Count.ToString(CultureInfo.InvariantCulture)
+                        + " items; sheet '" + Name(table, column) + "'";
+                row++; yield return cells;
+            }
         }
-        return table with { Rows = rows, ListColumns = columns };
+        return table with { Rows = ReportDiskRows.Create(Rows()), ListColumns = columns };
     }
 
     public static IReadOnlyList<ReportSupplementSheet> ForTable(ReportTable table, string owner, string sourceSheet)
@@ -66,16 +79,21 @@ public static class ReportListSheets
         foreach (var column in Columns(table))
         {
             Validate(table, column);
-            var rows = new List<IReadOnlyList<string>>();
-            for (int row = 0; row < table.Rows.Count; row++)
-                for (int item = 0; item < column.Items[row].Count; item++)
-                    rows.Add(new[] { sourceSheet, table.Id, column.RowKeys?[row] ?? (row + 1).ToString(CultureInfo.InvariantCulture),
-                        familyId >= 0 ? table.Rows[row][familyId] : owner.StartsWith(ReportSectionIds.FamilyPrefix, StringComparison.Ordinal)
-                            ? owner[ReportSectionIds.FamilyPrefix.Length..] : "",
-                        familyName >= 0 ? table.Rows[row][familyName] : "", (item + 1).ToString(CultureInfo.InvariantCulture), column.Items[row][item] });
+            IEnumerable<IReadOnlyList<string>> Rows()
+            {
+                for (int row = 0; row < table.Rows.Count; row++)
+                {
+                    var items = column.Items[row];
+                    for (int item = 0; item < items.Count; item++)
+                        yield return new[] { sourceSheet, table.Id, column.RowKeys?[row] ?? (row + 1).ToString(CultureInfo.InvariantCulture),
+                            familyId >= 0 ? table.Rows[row][familyId] : owner.StartsWith(ReportSectionIds.FamilyPrefix, StringComparison.Ordinal)
+                                ? owner[ReportSectionIds.FamilyPrefix.Length..] : "",
+                            familyName >= 0 ? table.Rows[row][familyName] : "", (item + 1).ToString(CultureInfo.InvariantCulture), items[item] };
+                }
+            }
             string id = Id(table, column);
             result.Add(new(id, owner, Name(table, column), new ReportTable(id, table.Title + " - " + column.Name + " items",
-                new[] { "Source sheet", "Source table ID", "Source data row", "Family key / ID", "Family label", "Item number", "Item" }, rows,
+                new[] { "Source sheet", "Source table ID", "Source data row", "Family key / ID", "Family label", "Item number", "Item" }, ReportDiskRows.Create(Rows()),
                 "One row per original item, in source order. Source data rows exclude the header. Counts and references replace joined lists; native CSV exports are unchanged."))
             { SourceTableId = table.Id });
         }
