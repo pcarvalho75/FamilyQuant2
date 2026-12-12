@@ -11,6 +11,8 @@ Version 27 delivered 16 steps, now in the archive:
 - OOM2 in the 2.1.22 line;
 - the Rule B study's public panel and code (reviewed by Kimi, approved by Grok), and Paulo's decision to keep 0.89 (D180).
 
+**Closed 2026-12-11 18:52 (Pacific).** Every step of version 28 is done: 2.1.21 and 2.1.22 published, Ana's folder delivered (with the 2.1.22 report.html), Fig. 5 approved and in the figure set and the archive, the final report written (SCPBrowserWebsite/reports/FamilyQuant_2.1.21_Report.md), the team wound down. Left with Paulo: upload the 2.1.22 website folder; remove worktrees when he chooses.
+
 ## The goal, in Paulo's and Ana's words
 
 - Paulo, 12-10, relayed by the manuscript session: "Yes, build them" (the three analyses below, as FamilyQuant features).
