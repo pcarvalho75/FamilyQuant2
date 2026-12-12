@@ -206,6 +206,12 @@ internal static partial class Program
             && logXml.Descendants().Any(e => e.Name.LocalName == "text" && e.Value == "0 at every cut")
             && !logFigure.BuildSvg().Contains("NaN", StringComparison.Ordinal)
             && PublicationFigureSourceData.ReplotSvg(logFigure.SourceDataCsv("log.source_study.json")) == logFigure.BuildSvg());
+        var zeroSteps = PublicationFigureSourceData.Read(logFigure.SourceDataCsv("log.source_study.json"))
+            .Where(r => r["panel"] == "C2" && r["series_or_family"].StartsWith("stored_gate:", StringComparison.Ordinal)
+                && r["series_or_family"].Contains("measured step", StringComparison.Ordinal) && r["value"] == "0").ToArray();
+        Check("SB3e vertical positive-to-zero steps reach the zero rail", zeroSteps.Length > 0 && zeroSteps.All(row =>
+            double.Parse(XDocument.Parse("<g>" + row["drawing_svg"] + "</g>").Descendants().Single(e => e.Name.LocalName == "line").Attribute("y2")!.Value,
+                System.Globalization.CultureInfo.InvariantCulture) == DotY(double.Parse(row["x_or_category"], System.Globalization.CultureInfo.InvariantCulture))));
         var detailPanel = JsonSerializer.Deserialize<ShortWindowCalibrationResult>(JsonSerializer.Serialize(panel, ShortWindowCalibration.JsonOptions), ShortWindowCalibration.JsonOptions)!;
         foreach (var point in detailPanel.Curve.Where(p => p.Series == "stored_gate" && p.Population == "homology_needed" && p.Rule?.Minimum is .88 or .89 or .91))
         { point.OtherFamily = point.Rule!.Minimum == .88 ? 1.02m : point.Rule.Minimum == .89 ? .93m : .92m; point.SameFamily = 100 - point.OtherFamily; }

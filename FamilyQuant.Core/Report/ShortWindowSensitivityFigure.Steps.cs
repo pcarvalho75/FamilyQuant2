@@ -104,7 +104,8 @@ public static partial class ShortWindowSensitivityFigure
                 var after = measured.FirstOrDefault(p => p.X > boundary && p.X <= next);
                 var at = measured.LastOrDefault(p => p.X <= boundary && p.X >= (i > 0 ? boundaries[i - 1] : boundary));
                 if (after == null) continue; // No interpolation across an unsampled interval.
-                if (at != null && at.Value != after.Value && (!cleanInset || boundary > xmin)) Draw(boundary, at.Value!.Value, boundary, after.Value!.Value, after);
+                if (at != null && at.Value != after.Value && (!cleanInset || boundary > xmin))
+                    Draw(boundary, at.Value!.Value, boundary, after.Value!.Value, after, logScale && (at.Value == 0 || after.Value == 0));
                 if (i + 1 < boundaries.Length) Draw(boundary, after.Value!.Value, next, after.Value.Value, after, logScale && after.Value == 0);
             }
 
