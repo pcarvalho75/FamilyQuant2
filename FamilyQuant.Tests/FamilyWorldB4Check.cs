@@ -24,7 +24,7 @@ namespace FamilyQuant.Tests
             {
                 int flag = Array.IndexOf(args, Argument);
                 string At(int offset, string fallback) => TestArguments.EmptyFallsBack(args, flag, offset, fallback);
-                string projectPath = At(1, "C:/Users/paulo/Desktop/FamilyQuant/BrProt_Talk/all+DeepNovo/scientific_results.fqproj");
+                string projectPath = At(1, "D:/manuscritanalysis/familyquant/devdata/Desktop_FamilyQuant/BrProt_Talk/all+DeepNovo/scientific_results.fqproj");
                 string worldPath = At(2, "D:/FamilyQuant-data/out-evidence/b4-ana-world.fcf");
                 string outDir = At(3, "D:/FamilyQuant-data/out-opus/b6/b4-world");
                 Directory.CreateDirectory(outDir);

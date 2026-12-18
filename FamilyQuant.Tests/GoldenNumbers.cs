@@ -15,7 +15,7 @@ namespace FamilyQuant.Tests
         private const string CompareArgument = "--golden";
         private const string RecordArgument = "--golden-record";
         private const string VerifyArgument = "--golden-verify";
-        private const string DefaultProject = "C:/Users/paulo/Desktop/FamilyQuant/BrProt_Talk/all+DeepNovo/scientific_results.fqproj";
+        private const string DefaultProject = "D:/manuscritanalysis/familyquant/devdata/Desktop_FamilyQuant/BrProt_Talk/all+DeepNovo/scientific_results.fqproj";
         private const string DefaultSnapshot = "D:/FamilyQuant-data/golden";
         private const string DefaultOutput = "D:/FamilyQuant-data/out-evidence/golden-current";
         private const string ReferenceRoot = "D:/FamilyQuant-data/reference-1.5.0.6";

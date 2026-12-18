@@ -879,7 +879,7 @@ namespace FamilyQuant.Tests
             if (check == null) throw new ArgumentNullException(nameof(check));
 
             string effectiveBase = string.IsNullOrWhiteSpace(baseDirectory)
-                ? @"C:\Users\paulo\Desktop\FamilyQuant"
+                ? @"D:\manuscritanalysis\familyquant\devdata\Desktop_FamilyQuant"
                 : baseDirectory;
             if (!Directory.Exists(effectiveBase))
             {

@@ -21,7 +21,7 @@ namespace FamilyQuant.Tests
         {
             int flag = Array.IndexOf(args, Argument);
             string At(int offset, string fallback) => TestArguments.EmptyFallsBack(args, flag, offset, fallback);
-            string projectPath = At(1, "C:/Users/paulo/Desktop/FamilyQuant/BrProt_Talk/all+DeepNovo/scientific_results.fqproj");
+            string projectPath = At(1, "D:/manuscritanalysis/familyquant/devdata/Desktop_FamilyQuant/BrProt_Talk/all+DeepNovo/scientific_results.fqproj");
             string scopeText = args.Length > flag + 2 ? args[flag + 2] : string.Empty;
             string outDir = Path.GetFullPath(At(3, "D:/FamilyQuant-data/out-opus/b6/project"));
             string input = Path.Combine(outDir, "input-with-world.fqproj");

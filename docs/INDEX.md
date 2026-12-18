@@ -364,7 +364,7 @@ Companion options for `--screens` are `--screen-fcf <input.fcf>`, `--screen-proj
 The frozen golden comparison used by this lane is:
 
 ```powershell
-& $testExe --golden C:/Users/paulo/Desktop/FamilyQuant/BrProt_Talk/all+DeepNovo/scientific_results.fqproj D:/FamilyQuant-data/golden D:/FamilyQuant-data/out-shell/HK1/golden
+& $testExe --golden D:/manuscritanalysis/familyquant/devdata/Desktop_FamilyQuant/BrProt_Talk/all+DeepNovo/scientific_results.fqproj D:/FamilyQuant-data/golden D:/FamilyQuant-data/out-shell/HK1/golden
 ```
 
 Choose a fresh lane-owned output for a new validation. This reads a stored project and writes scratch exports. A `4/0/0` result proves those four files match the frozen snapshot; it does not prove fresh extraction or update a reference hash.
